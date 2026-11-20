@@ -43,6 +43,8 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   beliebig viele weitere, benannte Bilder (`$images['name']`) – in Weboberfläche, API,
   Python-Client, Seeder (`Footer-Image`, `Images`) und Backup; beim Duplizieren und beim
   Gruppenwechsel werden sie mitkopiert.
+- **Matrix-Theme durchgehend grün:** Menülinie, Links, Häkchen, Fokusrahmen, Kontrollkästchen,
+  Markierung und Trennlinien waren dort noch blau bzw. grau.
 - **Sprachauswahl** als Auswahlfeld mit Flaggen in der Menüleiste (auch im mobilen Menü).
 - **Beträge in Rechnungen** einheitlich mit zwei Nachkommastellen – auch in den
   Eingabefeldern, die eine Eingabe wie `45.5` beim Verlassen zu `45.50` ergänzen.

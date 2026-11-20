@@ -71,6 +71,42 @@ input, select, textarea {
 }
 .text-red-600, .text-red-700 { color: #ff5555 !important; }
 .bg-red-600, .bg-red-500, .bg-red-700 { background-color: #330000 !important; color: #ff5555 !important; }
+/* Akzentfarben der Standardoberfläche (Indigo/Blau) in Grün: aktive Menülinie, Links wie
+   "Teilen", Häkchen, Fokusrahmen, Kontrollkästchen, Markierung. */
+.text-indigo-500, .text-indigo-600, .text-indigo-700, .text-blue-600,
+.focus\:text-indigo-800:focus, .hover\:text-indigo-800:hover { color: #33ff66 !important; }
+.bg-indigo-50, .bg-indigo-100, .focus\:bg-indigo-100:focus { background-color: #0b2b14 !important; }
+.bg-blue-600 { background-color: #1f8a3d !important; }
+.border-indigo-200, .border-indigo-400, .focus\:border-indigo-500:focus, .focus\:border-indigo-700:focus {
+    border-color: #33ff66 !important;
+}
+.focus\:ring-indigo-500:focus { --tw-ring-color: #33ff66 !important; }
+input:focus, select:focus, textarea:focus {
+    border-color: #33ff66 !important;
+    --tw-ring-color: #33ff66 !important;
+}
+input[type="checkbox"], input[type="radio"] {
+    color: #33ff66 !important;
+    --tw-ring-color: #33ff66 !important;
+    --tw-ring-offset-color: #000 !important;
+}
+input[type="checkbox"]:checked, input[type="radio"]:checked {
+    background-color: #1f8a3d !important;
+    border-color: #33ff66 !important;
+}
+:focus-visible { outline-color: #33ff66 !important; }
+::selection { background-color: #1f8a3d; color: #000; }
+html { accent-color: #33ff66; color-scheme: dark; }
+/* Native Bedienelemente (Chrome/Edge/Safari) grün tönen: Pfeile der Zahlenfelder und
+   Kalendersymbol der Datumsfelder. Firefox zeigt sie über color-scheme dunkel. */
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button {
+    filter: sepia(1) saturate(5) hue-rotate(65deg);
+}
+input::-webkit-calendar-picker-indicator {
+    filter: invert(48%) sepia(90%) saturate(900%) hue-rotate(80deg) brightness(110%);
+}
+/* Linien ohne eigene Farbklasse (z. B. Trennlinien von divide-y) erben die Grundfarbe. */
+*, ::before, ::after { border-color: #1f8a3d; }
 CSS;
     }
 
