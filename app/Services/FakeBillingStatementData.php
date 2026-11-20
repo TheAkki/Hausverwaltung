@@ -194,6 +194,8 @@ class FakeBillingStatementData
             'costsByCategory' => $costsByCategory,
             'costsByMonth' => $costsByMonth,
             'headerImage' => null,
+            'footerImage' => null,
+            'images' => [],
             'managementUnitTotalArea' => 65.5 + 12.0,
             'managementGroupTotalArea' => 340.0,
             'managementUnitRelevantUnits' => 2,

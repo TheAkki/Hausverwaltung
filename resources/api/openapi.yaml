@@ -1502,11 +1502,12 @@ paths:
     get:
       tags: [Vorlagen]
       summary: Systemweite und eigene Abrechnungsvorlagen
+      description: Jede Vorlage enthält ihre weiteren Bilder unter `images` (id, name, original_name).
       responses:
         '200': { $ref: '#/components/responses/List' }
     post:
       tags: [Vorlagen]
-      summary: Vorlage anlegen (JSON oder multipart mit Kopfbild)
+      summary: Vorlage anlegen (JSON oder multipart mit Kopf- und Fußbild)
       requestBody:
         required: true
         content:
@@ -1518,7 +1519,8 @@ paths:
                 - $ref: '#/components/schemas/BillingTemplateInput'
                 - type: object
                   properties:
-                    header_image: { type: string, format: binary }
+                    header_image: { type: string, format: binary, description: 'Kopfbild ($headerImage), max. 2 MB' }
+                    footer_image: { type: string, format: binary, description: 'Fußbild ($footerImage), max. 2 MB' }
       responses:
         '201': { $ref: '#/components/responses/Object' }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -1544,6 +1546,7 @@ paths:
                 - type: object
                   properties:
                     remove_header_image: { type: boolean }
+                    remove_footer_image: { type: boolean }
       responses:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1577,6 +1580,68 @@ paths:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /billing-templates/{billingTemplate}/footer-image:
+    post:
+      tags: [Vorlagen]
+      summary: Fußbild hochladen bzw. ersetzen ($footerImage)
+      parameters:
+        - $ref: '#/components/parameters/BillingTemplate'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [footer_image]
+              properties:
+                footer_image: { type: string, format: binary, description: 'Bild, max. 2 MB' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /billing-templates/{billingTemplate}/images:
+    post:
+      tags: [Vorlagen]
+      summary: Weiteres Bild hochladen ($images['name']); ein vorhandener Name ersetzt das Bild
+      parameters:
+        - $ref: '#/components/parameters/BillingTemplate'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary, description: 'Bild, max. 2 MB' }
+                name: { type: string, pattern: '^[a-z0-9][a-z0-9_-]*$', maxLength: 50, description: 'Name im Template; ohne Angabe aus dem Dateinamen gebildet' }
+      responses:
+        '201': { description: 'Bild angelegt (id, name, original_name)' }
+        '200': { description: Gleichnamiges Bild ersetzt }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /billing-templates/{billingTemplate}/images/{image}:
+    parameters:
+      - $ref: '#/components/parameters/BillingTemplate'
+      - { name: image, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Vorlagen]
+      summary: Weiteres Bild abrufen
+      responses:
+        '200':
+          description: Bilddatei
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Vorlagen]
+      summary: Weiteres Bild entfernen
+      responses:
+        '204': { description: Entfernt }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /management-groups/{managementGroup}/report:
     get:

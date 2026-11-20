@@ -26,8 +26,11 @@ class DocumentationTest extends TestCase
         $response->assertSee('Mietvertrag', false);
         $response->assertSee('seeddata.yaml', false);
         $response->assertSee('Ein eigenes Theme erstellen', false);
-        $response->assertSee('Kopf-Bild hochladen und anzeigen', false);
+        $response->assertSee('Bilder hochladen und anzeigen', false);
         $response->assertSee('$headerImage', false);
+        // KI-generiert: Fuß-Bild und weitere Bilder (Konzept "#### Template").
+        $response->assertSee('$footerImage', false);
+        $response->assertSee("\$images['name']", false);
         $response->assertSee('Templates und Benutzergruppen', false);
         $response->assertSee('Template überprüfen', false);
         $response->assertSee('Kostenzuweisung', false);

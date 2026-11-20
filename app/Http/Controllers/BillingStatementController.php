@@ -231,10 +231,9 @@ class BillingStatementController extends Controller
             'leases' => $leases,
             'costsByCategory' => $costsByCategory,
             'costsByMonth' => $costsByMonth,
-            // Embedded as a data URI (not a plain storage URL): DomPDF/mPDF don't fetch
-            // "remote" URLs by default (SSRF protection) – see BillingTemplate::
-            // headerImageDataUri() for why this also avoids a self-request deadlock.
-            'headerImage' => $template->headerImageDataUri(),
+            // $headerImage, $footerImage, $images: embedded as data URIs (not plain
+            // storage URLs) – mPDF doesn't fetch "remote" URLs, see FileStorage::dataUri().
+            ...$template->imageVariables(),
             'managementUnitTotalArea' => $precomputed['areaUnit'],
             'managementGroupTotalArea' => $precomputed['areaGroup'],
             // Anzahl der abrechnungsrelevanten Mieteinheiten – Nenner des Abrechnungsschlüssels

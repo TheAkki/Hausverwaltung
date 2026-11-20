@@ -84,6 +84,8 @@ class FakeApi:
                 (r"/invoice-issuers", lambda body, query, files: self._add("invoice-issuers", {**body, "accounts": []})),
                 (r"/invoice-issuer-accounts", self.create_issuer_account),
                 (r"/cost-categories", self.create_category), (r"/billing-templates", self.create_template),
+                (r"/billing-templates/(\d+)/(header-image|footer-image)", self.template_slot_image),
+                (r"/billing-templates/(\d+)/images", self.template_image),
                 (r"/management-groups", self.creator("management-groups")), (r"/billing-intervals", self.creator("intervals")),
                 (r"/accounts", self.creator("accounts")), (r"/account-transfers", self.creator("transfers")),
                 (r"/management-units", self.creator("management-units")), (r"/rental-units", self.creator("rental-units")),
@@ -180,7 +182,26 @@ class FakeApi:
         return self._add("cost-categories", {"name": name, "user_group_id": body["user_group_id"]})
 
     def create_template(self, body, query, files):
-        return self._add("billing-templates", {**body, "has_image": bool(files)})
+        files = files or {}
+        return self._add("billing-templates", {
+            **body, "has_image": "header_image" in files,
+            "header_image_path": "kopf.png" if "header_image" in files else None,
+            "footer_image_path": "fuss.png" if "footer_image" in files else None, "images": [],
+        })
+
+    # KI-generiert
+    def template_slot_image(self, template_id, slot, body, query, files):
+        template = self._get("billing-templates", template_id)
+        template[f"{slot.replace('-', '_')}_path"] = files[slot.replace("-", "_")][0]
+        return dict(template)
+
+    # KI-generiert
+    def template_image(self, template_id, body, query, files):
+        template = self._get("billing-templates", template_id)
+        image = {"id": self.next_id, "name": body["name"], "original_name": files["image"][0]}
+        self.next_id += 1
+        template["images"] = [i for i in template.get("images", []) if i["name"] != body["name"]] + [image]
+        return image
 
     def update_template(self, template_id, body, query, files):
         template = self._get("billing-templates", template_id)

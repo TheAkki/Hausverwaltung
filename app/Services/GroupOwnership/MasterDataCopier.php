@@ -7,7 +7,6 @@ use App\Models\CostCategory;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
 use App\Models\Tenant;
-use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -113,15 +112,13 @@ final class MasterDataCopier
      */
     private function replicateInto(Model $model, int $groupId): Model
     {
-        $copy = $model->replicate();
-        $copy->setAttribute('user_group_id', $groupId);
-
-        if ($copy instanceof BillingTemplate) {
-            // Eigene Datei: das Löschen der einen Vorlage darf das Bild der anderen nicht entfernen.
-            $copy->header_image_path = FileStorage::duplicate($copy->header_image_path);
-            $copy->is_default = false;
+        if ($model instanceof BillingTemplate) {
+            // Eigene Dateien: das Löschen der einen Vorlage darf die Bilder der anderen nicht entfernen.
+            return $model->copyWithFiles(fn (BillingTemplate $copy) => $copy->user_group_id = $groupId);
         }
 
+        $copy = $model->replicate();
+        $copy->setAttribute('user_group_id', $groupId);
         $copy->save();
 
         return $copy;

@@ -708,6 +708,9 @@ lang: "de"
         Name: ""
         [Standard]: false | true
         [Image]: LOCAL_PATH
+        [Footer-Image]: LOCAL_PATH
+        [Images]:            # weitere Bilder, im Template als $images['name']
+          name: LOCAL_PATH   # name: Kleinbuchstaben, Ziffern, "-" und "_"
         [Header]: ""
         [CSS-Content]: ""
         [Content]: ""
@@ -818,6 +821,7 @@ Templates werden innerhalb einer Gruppe definiert. Da Templates schnell sehr gro
 Die Datei wird dann Definiert durch "From-File". Der Name in der Datei kann überschrieben werden, wenn die Option "Name" angegeben ist. Auch die Option "Standard" kann überschrieben werden.
 Für die Fälle, dass das Template nicht in einer seperaten Datei abliegt können Header, Footer, Content und Bild angegebn werden. Der Content soll von der Formatierung getrennt sein. Damit lassen sich Templates besser kopieren, wenn anpassungen gemacht werden müssen. Beim Erstellen der Betriebskostenabrechnung muss dann der Content und die Formatierung zusammen gebracht werden.        
 Die optionale Eigenschaft "CSS-Content" beinhaltet Formatierungsanweisungen.
+"Image" ist das Kopfbild ($headerImage), "Footer-Image" das Fußbild ($footerImage). Unter "Images" stehen weitere Bilder als Name: Pfad; das Template bindet sie mit $images['name'] ein. Ein Bild mit einem schon vorhandenen Namen ersetzt das bisherige.
 
 ### Buchungen
 Optional gibt es die Möglichkeit auch Buchungen in eine externe Datei auszulagern um die Seed Datei zu verringern. Die Syntax ist folgend aufgebaut.

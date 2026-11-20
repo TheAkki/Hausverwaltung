@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Group;
 use App\Models\Tenant;
 use App\Rules\ValidIban;
 use Illuminate\Http\RedirectResponse;
@@ -13,19 +14,35 @@ use Illuminate\View\View;
  */
 class TenantController extends Controller
 {
+    private const PER_PAGE = 20;
+
     public function __construct()
     {
         $this->authorizeResource(Tenant::class, 'tenant');
     }
 
     /**
-     * Display a listing of the resource.
+     * Mieter nach der Gruppe, in der sie angelegt sind (alphabetisch), darin nach Name.
+     * $countsByGroup: Anzahl je Gruppe über alle Seiten, für die Kopfzeile der Gruppe.
      */
     public function index(Request $request): View
     {
-        $tenants = Tenant::visibleTo($request->user())->orderBy('last_name')->paginate(20);
+        $visible = fn () => Tenant::visibleTo($request->user());
 
-        return view('tenants.index', compact('tenants'));
+        $tenants = $visible()
+            ->with('userGroup')
+            ->orderBy(Group::select('name')->whereColumn('groups.id', 'tenants.user_group_id'))
+            ->orderBy('user_group_id')
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->paginate(self::PER_PAGE);
+
+        $countsByGroup = $visible()
+            ->selectRaw('user_group_id, count(*) as tenant_count')
+            ->groupBy('user_group_id')
+            ->pluck('tenant_count', 'user_group_id');
+
+        return view('tenants.index', compact('tenants', 'countsByGroup'));
     }
 
     /**

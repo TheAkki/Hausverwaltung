@@ -30,12 +30,14 @@
                     <p class="text-xs text-gray-500">{{ __('Globales Standard-Template') }}</p>
                 @endif
 
-                @if ($billingTemplate->headerImageUrl())
-                    <div>
-                        <p class="text-xs text-gray-500 mb-1">{{ __('Kopf-Bild') }}</p>
-                        <img src="{{ $billingTemplate->headerImageUrl() }}" alt="" class="h-16">
-                    </div>
-                @endif
+                @foreach ([__('Kopf-Bild') => $billingTemplate->headerImageUrl(), __('Fuß-Bild') => $billingTemplate->footerImageUrl()] as $label => $url)
+                    @if ($url)
+                        <div>
+                            <p class="text-xs text-gray-500 mb-1">{{ $label }}</p>
+                            <img src="{{ $url }}" alt="" class="h-16">
+                        </div>
+                    @endif
+                @endforeach
 
                 @if ($billingTemplate->header)
                     <div>
@@ -62,6 +64,8 @@
                         <pre class="text-xs bg-gray-50 p-4 rounded overflow-x-auto">{{ $billingTemplate->footer }}</pre>
                     </div>
                 @endif
+
+                @include('billing-templates._images', ['editable' => false])
             </div>
         </div>
     </div>

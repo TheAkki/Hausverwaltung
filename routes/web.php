@@ -9,6 +9,7 @@ use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BillingIntervalController;
 use App\Http\Controllers\BillingStatementController;
 use App\Http\Controllers\BillingTemplateController;
+use App\Http\Controllers\BillingTemplateImageController;
 use App\Http\Controllers\CostCategoryController;
 use App\Http\Controllers\CostController;
 use App\Http\Controllers\FileDownloadController;
@@ -98,6 +99,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/files/invoices/{invoice}', [FileDownloadController::class, 'invoice'])->name('files.invoice');
     Route::get('/files/lease-documents/{leaseDocument}', [FileDownloadController::class, 'leaseDocument'])->name('files.lease-document');
     Route::get('/files/billing-templates/{billingTemplate}/header-image', [FileDownloadController::class, 'billingTemplateImage'])->name('files.billing-template-image');
+    Route::get('/files/billing-templates/{billingTemplate}/footer-image', [FileDownloadController::class, 'billingTemplateFooterImage'])->name('files.billing-template-footer-image');
+    Route::get('/files/billing-template-images/{billingTemplateImage}', [FileDownloadController::class, 'billingTemplateExtraImage'])->name('files.billing-template-extra-image');
     Route::get('/files/settlement-claims/{settlementClaim}', [FileDownloadController::class, 'settlementClaim'])->name('files.settlement-claim');
     Route::get('/files/account-transfers/{accountTransfer}', [FileDownloadController::class, 'accountTransfer'])->name('files.account-transfer');
     Route::post('/account-transfers/{accountTransfer}/file', [AccountTransferController::class, 'storeFile'])->name('account-transfers.file.store');
@@ -181,6 +184,10 @@ Route::middleware('auth')->group(function () {
         ->parameters(['billing-templates' => 'billingTemplate']);
     Route::post('/billing-templates/{billingTemplate}/duplicate', [BillingTemplateController::class, 'duplicate'])
         ->name('billing-templates.duplicate');
+    Route::post('/billing-templates/{billingTemplate}/images', [BillingTemplateImageController::class, 'store'])
+        ->name('billing-templates.images.store');
+    Route::delete('/billing-templates/{billingTemplate}/images/{image}', [BillingTemplateImageController::class, 'destroy'])
+        ->name('billing-templates.images.destroy');
     // The edit form spoofs PUT (@method('PUT')), which applies to every button inside
     // it regardless of its own formaction – so this must accept PUT, not just POST.
     Route::match(['post', 'put'], '/billing-templates/{billingTemplate}/preview', [BillingTemplateController::class, 'preview'])

@@ -1,7 +1,7 @@
 """Stammdaten einer Gruppe: Vermieter, Mieter, Rechnungssteller, Kategorien, Vorlagen."""
 
 from .base import SEPARATOR, Base, without_none
-from .report import EXISTING, UPDATED
+from .report import CREATED, EXISTING, UPDATED
 from .session import FAILED, Record
 
 TENANT_KEY_FIELDS = ("first_name", "last_name", "street", "postal_code", "city")
@@ -104,19 +104,55 @@ class MasterData(Base):
             body["parent_id"] = self.category_id(parent, group.id)
         return self._created("/cost-categories", body)
 
-    def billing_template(self, group: Record, name: str, header_image: str | None = None, **fields) -> Record:
-        """Vorlage der Betriebskostenabrechnung, optional mit Kopfbild (Pfad zur Bilddatei).
+    def billing_template(self, group: Record, name: str, header_image: str | None = None,
+                         footer_image: str | None = None, images: dict | None = None, **fields) -> Record:
+        """Vorlage der Betriebskostenabrechnung, optional mit Kopf- und Fußbild (Pfade zu
+        Bilddateien) und weiteren Bildern ``images={"unterschrift": "dateien/u.png"}``,
+        im Template als ``$images['unterschrift']`` verfügbar.
 
         Gibt es die Vorlage schon, werden geänderte Texte (``content``, ``css_content``,
-        ``header``, ``footer``) übernommen; das Kopfbild bleibt dann unverändert."""
+        ``header``, ``footer``) übernommen. Ein vorhandenes Kopf- oder Fußbild bleibt, ein
+        fehlendes wird ergänzt. Weitere Bilder werden ergänzt; eins mit gleichem Namen,
+        aber anderem Dateinamen wird ersetzt."""
+        slot_images = {"header_image": header_image, "footer_image": footer_image}
         record = self.session.ensure(
             "Vorlage", name, [group],
             find=lambda: self.first_match(self.session.cached("/billing-templates"), {"name": name, "user_group_id": group.id}),
-            create=lambda: self._create_template(group, name, header_image, fields),
+            create=lambda: self._create_template(group, name, slot_images, fields),
         )
         if record.existed and self._template_changed(record, fields):
             self.session.apply("Vorlage", name, [group], lambda: self._update_template(record, group, fields))
+        if record.existed:
+            self._complete_slot_images(record, slot_images)
+        for image_name, path in (images or {}).items():
+            self.session.apply("Vorlagenbild", f"{name}: {image_name}", [record],
+                               lambda image_name=image_name, path=path: self._put_template_image(record, image_name, path))
         return record
+
+    def _complete_slot_images(self, template: Record, slots: dict) -> None:
+        """Ergänzt Kopf- bzw. Fußbild einer vorhandenen Vorlage, die noch keins hat."""
+        for field, path in slots.items():
+            if path is not None and not template.data.get(f"{field}_path"):
+                self.session.apply("Vorlagenbild", f"{template.label}: {field}", [template],
+                                   lambda field=field, path=path: self._upload_slot_image(template, field, path))
+
+    def _upload_slot_image(self, template: Record, field: str, path: str) -> str:
+        endpoint = f"/billing-templates/{template.id}/{field.replace('_', '-')}"
+        template.data.update(self.client.upload(endpoint, {}, {field: self.file(path)}))
+        self.session.forget("/billing-templates")
+        return CREATED
+
+    def _put_template_image(self, template: Record, image_name: str, path: str) -> str:
+        file_name, content = self.file(path)
+        current = next((i for i in template.data.get("images") or [] if i.get("name") == image_name), None)
+        if current is not None and current.get("original_name") == file_name:
+            return EXISTING
+        endpoint = f"/billing-templates/{template.id}/images"
+        image = self.client.upload(endpoint, {"name": image_name}, {"image": (file_name, content)})
+        others = [i for i in template.data.get("images") or [] if i.get("name") != image_name]
+        template.data["images"] = [*others, image]
+        self.session.forget("/billing-templates")
+        return UPDATED if current is not None else CREATED
 
     def _template_changed(self, template: Record, fields: dict) -> bool:
         return not self.matches(template.data, {field: fields[field] for field in TEMPLATE_TEXT_FIELDS if field in fields})
@@ -128,9 +164,10 @@ class MasterData(Base):
         template.data.update(self.client.put(f"/billing-templates/{template.id}", body))
         return UPDATED
 
-    def _create_template(self, group: Record, name: str, header_image: str | None, fields: dict) -> dict:
+    def _create_template(self, group: Record, name: str, slot_images: dict, fields: dict) -> dict:
         body = {**fields, "name": name, "user_group_id": group.id}
         self.session.forget("/billing-templates")
-        if header_image is None:
+        files = {field: self.file(path) for field, path in slot_images.items() if path is not None}
+        if not files:
             return self.client.post("/billing-templates", body)
-        return self.client.upload("/billing-templates", body, {"header_image": self.file(header_image)})
+        return self.client.upload("/billing-templates", body, files)

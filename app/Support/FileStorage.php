@@ -109,6 +109,23 @@ final class FileStorage
         return $copy;
     }
 
+    /**
+     * Eine gespeicherte Datei als data:-URI, etwa für Bilder in der Betriebskosten-
+     * abrechnung: mPDF lädt keine URLs nach, und ein Abruf der eigenen Seite würde unter
+     * "php artisan serve" (ein Prozess) sich selbst blockieren. null, wenn es die Datei
+     * nicht gibt.
+     */
+    public static function dataUri(?string $path): ?string
+    {
+        if ($path === null || ! self::disk()->exists($path)) {
+            return null;
+        }
+
+        $mimeType = self::disk()->mimeType($path) ?: 'application/octet-stream';
+
+        return 'data:'.$mimeType.';base64,'.base64_encode((string) self::disk()->get($path));
+    }
+
     public static function delete(?string $path): void
     {
         if ($path !== null) {

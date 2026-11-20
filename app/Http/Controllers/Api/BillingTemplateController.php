@@ -4,24 +4,23 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\BillingTemplate;
-use App\Support\FileStorage;
+use App\Services\BillingTemplateImages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
  * REST-API-CRUD für Abrechnungsvorlagen, gespiegelt von BillingTemplateController
- * (ohne Vorschau/Prüfung/Duplizieren). Das Kopfbild kann beim Anlegen mitgeschickt
- * oder per eigenem POST-Endpunkt ersetzt werden, da PHP multipart/form-data bei PUT
- * nicht auswertet.
+ * (ohne Vorschau/Prüfung/Duplizieren). Kopf- und Fußbild können beim Anlegen
+ * mitgeschickt oder per eigenem POST-Endpunkt ersetzt werden, da PHP
+ * multipart/form-data bei PUT nicht auswertet. Weitere Bilder:
+ * BillingTemplateImageController. Antworten enthalten die weiteren Bilder (images).
  */
 class BillingTemplateController extends Controller
 {
-    private const IMAGE_RULES = ['image', 'max:2048'];
-
     public function __construct()
     {
-        $this->authorizeResource(BillingTemplate::class, 'billingTemplate', ['except' => ['storeHeaderImage']]);
+        $this->authorizeResource(BillingTemplate::class, 'billingTemplate', ['except' => ['storeHeaderImage', 'storeFooterImage']]);
     }
 
     public function index(Request $request): JsonResponse
@@ -29,77 +28,70 @@ class BillingTemplateController extends Controller
         $groupIds = $request->user()->groups->pluck('id');
 
         return response()->json(
-            BillingTemplate::whereNull('user_group_id')->orWhereIn('user_group_id', $groupIds)->orderBy('name')->get()
+            BillingTemplate::with('images')
+                ->where(fn ($query) => $query->whereNull('user_group_id')->orWhereIn('user_group_id', $groupIds))
+                ->orderBy('name')->get()
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, BillingTemplateImages $images): JsonResponse
     {
-        $validated = $request->validate([
-            ...$this->rules($request),
-            'header_image' => ['nullable', ...self::IMAGE_RULES],
-        ]);
+        $validated = $request->validate([...$this->rules($request), ...BillingTemplateImages::slotRules()]);
 
         $template = BillingTemplate::create([
-            ...collect($validated)->except('header_image')->all(),
+            ...collect($validated)->except(array_keys(BillingTemplateImages::slotRules()))->all(),
             // Wie im Web: "Standard" ist der systemweiten Vorlage vorbehalten.
             'is_default' => false,
-            'header_image_path' => $request->hasFile('header_image')
-                ? FileStorage::store($request->file('header_image'), FileStorage::BILLING_TEMPLATE_IMAGES)
-                : null,
+            ...$images->slotValues($request),
         ]);
 
-        return response()->json($template, 201);
+        return response()->json($template->load('images'), 201);
     }
 
     public function show(BillingTemplate $billingTemplate): JsonResponse
     {
-        return response()->json($billingTemplate);
+        return response()->json($billingTemplate->load('images'));
     }
 
-    public function update(Request $request, BillingTemplate $billingTemplate): JsonResponse
+    public function update(Request $request, BillingTemplate $billingTemplate, BillingTemplateImages $images): JsonResponse
     {
-        $validated = $request->validate([
-            ...$this->rules($request),
-            'remove_header_image' => ['boolean'],
+        $validated = $request->validate([...$this->rules($request), ...BillingTemplateImages::slotRules()]);
+
+        $billingTemplate->update([
+            ...collect($validated)->except(array_keys(BillingTemplateImages::slotRules()))->all(),
+            'is_default' => false,
+            ...$images->slotValues($request, $billingTemplate),
         ]);
 
-        if ($request->boolean('remove_header_image')) {
-            $this->deleteHeaderImage($billingTemplate);
-            $validated['header_image_path'] = null;
-        }
-
-        $billingTemplate->update([...collect($validated)->except('remove_header_image')->all(), 'is_default' => false]);
-
-        return response()->json($billingTemplate);
+        return response()->json($billingTemplate->load('images'));
     }
 
     public function destroy(BillingTemplate $billingTemplate): JsonResponse
     {
-        $this->deleteHeaderImage($billingTemplate);
-
+        // Die Bilddateien entfernt BillingTemplateObserver.
         $billingTemplate->delete();
 
         return response()->json(status: 204);
     }
 
-    public function storeHeaderImage(Request $request, BillingTemplate $billingTemplate): JsonResponse
+    public function storeHeaderImage(Request $request, BillingTemplate $billingTemplate, BillingTemplateImages $images): JsonResponse
+    {
+        return $this->storeSlotImage($request, $billingTemplate, $images, 'header_image');
+    }
+
+    public function storeFooterImage(Request $request, BillingTemplate $billingTemplate, BillingTemplateImages $images): JsonResponse
+    {
+        return $this->storeSlotImage($request, $billingTemplate, $images, 'footer_image');
+    }
+
+    private function storeSlotImage(Request $request, BillingTemplate $billingTemplate, BillingTemplateImages $images, string $field): JsonResponse
     {
         $this->authorize('update', $billingTemplate);
 
-        $request->validate(['header_image' => ['required', ...self::IMAGE_RULES]]);
+        $request->validate([$field => ['required', ...BillingTemplateImages::imageRules()]]);
+        $images->putSlot($billingTemplate, BillingTemplateImages::SLOTS[$field], $request->file($field));
 
-        $this->deleteHeaderImage($billingTemplate);
-        $billingTemplate->update([
-            'header_image_path' => FileStorage::store($request->file('header_image'), FileStorage::BILLING_TEMPLATE_IMAGES),
-        ]);
-
-        return response()->json($billingTemplate);
-    }
-
-    private function deleteHeaderImage(BillingTemplate $billingTemplate): void
-    {
-        FileStorage::delete($billingTemplate->header_image_path);
+        return response()->json($billingTemplate->load('images'));
     }
 
     /**

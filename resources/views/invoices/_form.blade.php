@@ -80,12 +80,12 @@
 <div class="grid grid-cols-2 gap-4">
     <div>
         <x-input-label for="effective_amount" :value="__('Wirksamer Betrag (optional)')" />
-        <x-text-input id="effective_amount" name="effective_amount" type="number" step="0.01" class="mt-1 block w-full" :value="old('effective_amount', $invoice?->effective_amount)" />
+        <x-text-input id="effective_amount" name="effective_amount" type="number" step="0.01" data-money class="mt-1 block w-full" :value="old('effective_amount', money_input($invoice?->effective_amount))" />
     </div>
     @unless ($invoice)
         <div id="amount-field">
             <x-input-label for="amount" :value="__('Rechnungsbetrag')" />
-            <x-text-input id="amount" name="amount" type="number" step="0.01" class="mt-1 block w-full" :value="old('amount')" />
+            <x-text-input id="amount" name="amount" type="number" step="0.01" data-money class="mt-1 block w-full" :value="old('amount')" />
             <x-input-error :messages="$errors->get('amount')" class="mt-2" />
         </div>
     @endunless
@@ -147,7 +147,7 @@
     <template id="occurrence-row-template">
         <div class="flex items-center gap-2 occurrence-row">
             <input type="date" name="occurrences[__INDEX__][occurrence_date]" class="border-gray-300 rounded-md shadow-sm text-sm" required>
-            <input type="number" step="0.01" name="occurrences[__INDEX__][amount]" placeholder="{{ __('Betrag') }}" class="border-gray-300 rounded-md shadow-sm text-sm" required>
+            <input type="number" step="0.01" data-money name="occurrences[__INDEX__][amount]" placeholder="{{ __('Betrag') }}" class="border-gray-300 rounded-md shadow-sm text-sm" required>
             <button type="button" class="remove-occurrence text-red-600 text-sm">{{ __('Entfernen') }}</button>
         </div>
     </template>

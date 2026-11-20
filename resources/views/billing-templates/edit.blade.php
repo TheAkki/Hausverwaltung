@@ -17,6 +17,10 @@
                     </div>
                 </form>
             </div>
+
+            <div class="mt-6 bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+                @include('billing-templates._images', ['editable' => true])
+            </div>
         </div>
     </div>
 </x-app-layout>

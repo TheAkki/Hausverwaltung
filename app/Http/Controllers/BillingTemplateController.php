@@ -10,9 +10,9 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\Tenant;
+use App\Services\BillingTemplateImages;
 use App\Services\BillingTemplateRenderer;
 use App\Services\FakeBillingStatementData;
-use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,8 +24,9 @@ use Illuminate\View\View;
 use Mpdf\Tag as MpdfTag;
 
 /**
- * CRUD for Abrechnungsvorlagen (billing statement templates), including header image
- * upload/removal and duplication of an existing template. Self-created templates are
+ * CRUD for Abrechnungsvorlagen (billing statement templates), including Kopf- und
+ * Fußbild (BillingTemplateImages; weitere Bilder: BillingTemplateImageController) and
+ * duplication of an existing template. Self-created templates are
  * assigned to one of the creating user's Benutzergruppen; the built-in/"internal"
  * template (no group) remains visible/duplicable by everyone but not directly editable.
  */
@@ -64,18 +65,9 @@ class BillingTemplateController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, BillingTemplateImages $images): RedirectResponse
     {
-        $validated = $request->validate([
-            'user_group_id' => ['required', 'integer', Rule::in($request->user()->groups->pluck('id'))],
-            'name' => ['required', 'string', 'max:255'],
-            'content' => ['required', 'string'],
-            'css_content' => ['nullable', 'string'],
-            'header' => ['nullable', 'string'],
-            'footer' => ['nullable', 'string'],
-            'header_image' => ['nullable', 'image', 'max:2048'],
-            'is_default' => ['boolean'],
-        ]);
+        $validated = $request->validate($this->rules($request));
 
         // "Standard" bedeutet für ein selbst erstelltes (gruppenzugehöriges) Template
         // "Standard-Template für die Verwaltungsgruppen dieser Benutzergruppe" – nicht
@@ -84,12 +76,7 @@ class BillingTemplateController extends Controller
         $makeDefaultForGroup = $request->boolean('is_default');
         $validated['is_default'] = false;
 
-        if ($request->hasFile('header_image')) {
-            $validated['header_image_path'] = FileStorage::store($request->file('header_image'), FileStorage::BILLING_TEMPLATE_IMAGES);
-        }
-        unset($validated['header_image']);
-
-        $billingTemplate = BillingTemplate::create($validated);
+        $billingTemplate = BillingTemplate::create([...$this->withoutImageFields($validated), ...$images->slotValues($request)]);
 
         if ($makeDefaultForGroup) {
             $this->makeDefaultForOwnManagementGroups($billingTemplate);
@@ -119,33 +106,14 @@ class BillingTemplateController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, BillingTemplate $billingTemplate): RedirectResponse
+    public function update(Request $request, BillingTemplate $billingTemplate, BillingTemplateImages $images): RedirectResponse
     {
-        $validated = $request->validate([
-            'user_group_id' => ['required', 'integer', Rule::in($request->user()->groups->pluck('id'))],
-            'name' => ['required', 'string', 'max:255'],
-            'content' => ['required', 'string'],
-            'css_content' => ['nullable', 'string'],
-            'header' => ['nullable', 'string'],
-            'footer' => ['nullable', 'string'],
-            'header_image' => ['nullable', 'image', 'max:2048'],
-            'remove_header_image' => ['boolean'],
-            'is_default' => ['boolean'],
-        ]);
+        $validated = $request->validate($this->rules($request));
 
         $makeDefaultForGroup = $request->boolean('is_default');
         $validated['is_default'] = false;
 
-        if ($request->hasFile('header_image')) {
-            FileStorage::delete($billingTemplate->header_image_path);
-            $validated['header_image_path'] = FileStorage::store($request->file('header_image'), FileStorage::BILLING_TEMPLATE_IMAGES);
-        } elseif ($request->boolean('remove_header_image') && $billingTemplate->header_image_path) {
-            FileStorage::delete($billingTemplate->header_image_path);
-            $validated['header_image_path'] = null;
-        }
-        unset($validated['header_image'], $validated['remove_header_image']);
-
-        $billingTemplate->update($validated);
+        $billingTemplate->update([...$this->withoutImageFields($validated), ...$images->slotValues($request, $billingTemplate)]);
 
         if ($makeDefaultForGroup) {
             $this->makeDefaultForOwnManagementGroups($billingTemplate);
@@ -155,32 +123,57 @@ class BillingTemplateController extends Controller
     }
 
     /**
-     * Duplicate the specified resource, including its header image if any. The copy is
-     * assigned to one of the duplicating user's own Benutzergruppen (a duplicate is
-     * itself a newly self-created template, even when duplicating the built-in one).
+     * Duplicate the specified resource, including all its images (each as its own file).
+     * The copy is assigned to one of the duplicating user's own Benutzergruppen (a
+     * duplicate is itself a newly self-created template, even when duplicating the
+     * built-in one).
      */
     public function duplicate(Request $request, BillingTemplate $billingTemplate): RedirectResponse
     {
         $this->authorize('view', $billingTemplate);
 
-        $copy = $billingTemplate->replicate(['is_default']);
-        $copy->name = __(':name (Kopie)', ['name' => $billingTemplate->name]);
-        $copy->is_default = false;
-        $copy->user_group_id = $request->user()->groups->first()?->id;
-
-        $copy->header_image_path = FileStorage::duplicate($billingTemplate->header_image_path);
-
-        $copy->save();
+        $copy = $billingTemplate->copyWithFiles(function (BillingTemplate $copy) use ($request, $billingTemplate) {
+            $copy->name = __(':name (Kopie)', ['name' => $billingTemplate->name]);
+            $copy->user_group_id = $request->user()->groups->first()?->id;
+        });
 
         return redirect()->route('billing-templates.show', $copy);
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    private function rules(Request $request): array
+    {
+        return [
+            'user_group_id' => ['required', 'integer', Rule::in($request->user()->groups->pluck('id'))],
+            'name' => ['required', 'string', 'max:255'],
+            'content' => ['required', 'string'],
+            'css_content' => ['nullable', 'string'],
+            'header' => ['nullable', 'string'],
+            'footer' => ['nullable', 'string'],
+            'is_default' => ['boolean'],
+            ...BillingTemplateImages::slotRules(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function withoutImageFields(array $validated): array
+    {
+        $imageFields = array_keys(BillingTemplateImages::slotRules());
+
+        return collect($validated)->except($imageFields)->all();
     }
 
     /**
      * Renders the current (possibly unsaved) Header/Inhalt/Fußzeile from the edit
      * form with fake data, so a user can preview their in-progress template without
      * saving first and without needing a real Verwaltungsgruppe/-einheit/Abrechnung.
-     * The template's own already-uploaded Kopf-Bild (if any) is reused as-is, since a
-     * file input can't be "resubmitted" alongside a plain preview request.
+     * The template's own already-uploaded images (Kopf-, Fußbild, weitere) are reused
+     * as-is, since a file input can't be "resubmitted" alongside a plain preview request.
      */
     public function preview(Request $request, BillingTemplate $billingTemplate, FakeBillingStatementData $fakeData, BillingTemplateRenderer $renderer): Response
     {
@@ -193,8 +186,7 @@ class BillingTemplateController extends Controller
             'css_content' => ['nullable', 'string'],
         ]);
 
-        $data = $fakeData->build();
-        $data['headerImage'] = $billingTemplate->headerImageDataUri();
+        $data = [...$fakeData->build(), ...$billingTemplate->imageVariables()];
 
         $html = $renderer->render($validated['content'] ?? '', $validated['header'] ?? null, $validated['footer'] ?? null, $data, $validated['css_content'] ?? null);
 
@@ -227,8 +219,7 @@ class BillingTemplateController extends Controller
             'css_content' => ['nullable', 'string'],
         ]);
 
-        $data = $fakeData->build();
-        $data['headerImage'] = $billingTemplate->headerImageDataUri();
+        $data = [...$fakeData->build(), ...$billingTemplate->imageVariables()];
 
         try {
             foreach (['header', 'content', 'footer', 'css_content'] as $part) {
@@ -475,8 +466,7 @@ class BillingTemplateController extends Controller
      */
     public function destroy(BillingTemplate $billingTemplate): RedirectResponse
     {
-        FileStorage::delete($billingTemplate->header_image_path);
-
+        // Die Bilddateien entfernt BillingTemplateObserver.
         $billingTemplate->delete();
 
         return redirect()->route('billing-templates.index');

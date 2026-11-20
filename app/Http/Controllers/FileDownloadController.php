@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
+use App\Models\BillingTemplateImage;
 use App\Models\Invoice;
 use App\Models\LeaseDocument;
 use App\Models\SettlementClaim;
@@ -40,6 +41,20 @@ class FileDownloadController extends Controller
         $this->authorize('view', $billingTemplate);
 
         return FileStorage::response($billingTemplate->header_image_path, basename((string) $billingTemplate->header_image_path), inline: true);
+    }
+
+    public function billingTemplateFooterImage(BillingTemplate $billingTemplate): StreamedResponse
+    {
+        $this->authorize('view', $billingTemplate);
+
+        return FileStorage::response($billingTemplate->footer_image_path, basename((string) $billingTemplate->footer_image_path), inline: true);
+    }
+
+    public function billingTemplateExtraImage(BillingTemplateImage $billingTemplateImage): StreamedResponse
+    {
+        $this->authorize('view', $billingTemplateImage->billingTemplate);
+
+        return FileStorage::response($billingTemplateImage->file_path, $billingTemplateImage->original_name, inline: true);
     }
 
     public function settlementClaim(Request $request, SettlementClaim $settlementClaim): StreamedResponse

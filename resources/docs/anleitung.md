@@ -50,7 +50,7 @@ Die **Mieteinnahmen**-Tabelle lässt sich zwischen drei Gruppierungen umschalten
 
 ## Mieter und Mietverträge
 
-- Unter **Mieter** verwaltest du Namen, Anschrift sowie optional Firma, E-Mail, Handynummer und IBAN/BIC der Mietparteien.
+- Unter **Mieter** verwaltest du Namen, Anschrift sowie optional Firma, E-Mail, Handynummer und IBAN/BIC der Mietparteien. Die Liste ist nach der Gruppe gegliedert, in der die Mieter angelegt sind; jede Gruppe zeigt ihre Anzahl.
 - Ein **Mietvertrag** verbindet eine Mieteinheit mit einem oder mehreren Mietern. Er hat ein Startdatum, optional ein Enddatum, sowie eine Mietanpassungsart (Fix, Staffel oder Index). Zusätzlich können Kaution, Mindestlaufzeit, Kündigungsfrist und freie Notizen hinterlegt werden.
 - Beim Anlegen eines Mietvertrags über den Dialog **Mietvertrag erstellen** sind die Felder umso stärker vorbelegt und schreibgeschützt, je konkreter der Ausgangspunkt ist (z. B. direkt aus einer Mieteinheit heraus).
 - Mit dem Anlegen eines Mietvertrags wird automatisch das erste **Mietintervall** erzeugt. Ein Mietintervall enthält die aktuell gültige Kaltmiete, die Betriebskostenvorauszahlung, die Personenzahl sowie optional eine Notiz.
@@ -108,21 +108,32 @@ Das eingebaute „Intern"-Template kann von jedem dupliziert, aber nicht direkt 
 
 Die Checkbox **„Als Standard-Template der ausgewählten Gruppe verwenden"** setzt dieses Template als Standard-Template für **alle** Verwaltungsgruppen, die deiner ausgewählten Benutzergruppe gehören (nicht für die gesamte Anwendung).
 
-### Kopf-Bild hochladen und anzeigen
+### Bilder hochladen und anzeigen
 
-Beim Erstellen oder Bearbeiten eines Templates gibt es das Feld **„Kopf-Bild (optional)"** – ein normaler Datei-Upload (JPG/PNG/GIF/…, maximal 2 MB). Nach dem Speichern erscheint dort eine Vorschau des hochgeladenen Bildes mit der Möglichkeit, es wieder zu entfernen.
+Jedes Template kann ein **Kopf-Bild**, ein **Fuß-Bild** und beliebig viele **weitere Bilder** haben (je Bild maximal 2 MB, JPG/PNG/GIF).
 
-Das Hochladen allein zeigt das Bild aber noch nirgends an: In der Kopfzeile, Fußzeile oder im Inhalt (jeweils Blade-Syntax) steht dafür die Variable `$headerImage` zur Verfügung (`null`, wenn keins hochgeladen wurde). Du musst sie also selbst referenzieren, zum Beispiel in der Kopfzeile:
+- **Kopf- und Fuß-Bild** lädst du beim Erstellen oder Bearbeiten über die Felder „Kopf-Bild (optional)“ und „Fuß-Bild (optional)“ hoch. Nach dem Speichern siehst du eine Vorschau und kannst das Bild wieder entfernen.
+- **Weitere Bilder**, etwa eine Unterschrift oder einen Stempel, lädst du auf der Seite „Template bearbeiten“ im Abschnitt **„Weitere Bilder“** hoch. Jedes Bild bekommt einen Namen (Kleinbuchstaben, Ziffern, „-“ und „_“). Lässt du ihn leer, wird er aus dem Dateinamen gebildet: „Unterschrift Max.png“ wird zu `unterschrift-max`. Lädst du ein Bild unter einem vorhandenen Namen hoch, ersetzt es das bisherige – das Template musst du dafür nicht ändern.
+
+Das Hochladen allein zeigt die Bilder noch nirgends an. In Kopfzeile, Fußzeile und Inhalt stehen dafür Variablen zur Verfügung:
+
+- `$headerImage` und `$footerImage` – das Kopf- bzw. Fuß-Bild, `null`, wenn keins hochgeladen wurde.
+- `$images['name']` – ein weiteres Bild unter seinem Namen.
 
 ```blade
-@if ($headerImage)
-    <img src="{{ $headerImage }}" style="height: 20mm;">
+@if ($footerImage)
+    <img src="{{ $footerImage }}" style="height: 15mm;">
 @endif
+
+<p>Mit freundlichen Grüßen</p>
+<img src="{{ $images['unterschrift'] }}" style="height: 12mm;">
 ```
 
-Das mitgelieferte Standard-Template nutzt aktuell keine Kopf-/Fußzeile und zeigt daher auch kein Bild an – dafür legst du am besten ein eigenes Template an (oder ergänzt das Standard-Template um eine Kopfzeile wie oben).
+Verwendet das Template einen Namen, den es nicht gibt, meldet **„Template überprüfen“** das als Fehler. Soll ein Bild nur erscheinen, wenn es vorhanden ist, frage es mit `@if (isset($images['unterschrift']))` ab.
 
-`$headerImage` liefert das Bild dabei als eingebettete Daten-URI, nicht als Speicher-Link – so wird es zuverlässig sowohl in der HTML-Vorschau als auch im PDF-Export angezeigt, ohne dass dafür eine Netzwerkanfrage nötig ist.
+Das mitgelieferte Standard-Template nutzt aktuell keine Kopf-/Fußzeile und zeigt daher auch kein Bild an – dafür legst du am besten ein eigenes Template an (oder ergänzt eine Kopie des Standard-Templates).
+
+Die Bilder kommen als eingebettete Daten-URI, nicht als Speicher-Link – so erscheinen sie zuverlässig sowohl in der HTML-Vorschau als auch im PDF-Export. Beim Duplizieren eines Templates und beim Wechsel einer Verwaltungsgruppe in eine andere Gruppe werden alle Bilder mitkopiert; das Backup sichert sie ebenfalls.
 
 ### Template schreiben, prüfen und ausprobieren
 
@@ -239,4 +250,4 @@ Der **Admin-Account** kann zusätzlich über **„Alle Einstellungen exportieren
 
 ## Mehrsprachigkeit
 
-Über das Benutzermenü kannst du zwischen Deutsch und Englisch umschalten.
+Die Sprache wählst du in der Menüleiste über das Auswahlfeld mit der Flagge (auf dem Smartphone im aufgeklappten Menü). Zur Auswahl stehen Deutsch und Englisch.

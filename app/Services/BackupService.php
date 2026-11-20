@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\AccountTransfer;
 use App\Models\BillingInterval;
 use App\Models\BillingTemplate;
+use App\Models\BillingTemplateImage;
 use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Group;
@@ -170,10 +171,8 @@ class BackupService
                 ->map(fn (Theme $theme) => $theme->only(['name', 'slug', 'css']))->all(),
             // Gruppeneigene Vorlagen und Kategorien stecken seit Version 2 in ihrer
             // Gruppe; hier nur noch die systemweiten.
-            'billing_templates' => BillingTemplate::whereNull('user_group_id')->orderBy('id')->get()->map(fn (BillingTemplate $template) => [
-                ...$template->only(self::TEMPLATE_FIELDS),
-                'header_image' => $this->fileEntry($template->header_image_path, null),
-            ])->all(),
+            'billing_templates' => BillingTemplate::whereNull('user_group_id')->orderBy('id')->get()
+                ->map(fn (BillingTemplate $template) => $this->exportTemplate($template))->all(),
             'cost_categories' => CostCategory::whereNull('user_group_id')->orderBy('id')->get()
                 ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing']))->all(),
             'groups' => Group::orderBy('id')->get()->map(fn (Group $group) => $this->exportGroup($group))->all(),
@@ -257,14 +256,13 @@ class BackupService
                     continue;
                 }
 
-                BillingTemplate::create([
+                $this->importTemplate($template, [
                     'name' => $template['name'],
                     'content' => $template['content'],
                     'css_content' => $template['css_content'] ?? null,
                     'header' => $template['header'] ?? null,
                     'footer' => $template['footer'] ?? null,
                     'is_default' => (bool) ($template['is_default'] ?? false),
-                    'header_image_path' => $this->restoreFile($template['header_image'] ?? null, FileStorage::BILLING_TEMPLATE_IMAGES),
                 ]);
             }
 
@@ -358,10 +356,7 @@ class BackupService
                 ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing', 'is_tax_relevant']))
                 ->all(),
             'billing_templates' => BillingTemplate::where('user_group_id', $group->id)->orderBy('id')->get()
-                ->map(fn (BillingTemplate $template) => [
-                    ...$template->only(self::TEMPLATE_FIELDS),
-                    'header_image' => $this->fileEntry($template->header_image_path, null),
-                ])->all(),
+                ->map(fn (BillingTemplate $template) => $this->exportTemplate($template))->all(),
             'management_groups' => $managementGroups
                 ->map(fn (ManagementGroup $managementGroup) => $this->exportManagementGroup($managementGroup))->all(),
         ];
@@ -657,10 +652,9 @@ class BackupService
         }
 
         foreach ($groupData['billing_templates'] ?? [] as $templateData) {
-            BillingTemplate::create([
+            $this->importTemplate($templateData, [
                 'user_group_id' => $group->id,
                 ...collect($templateData)->only(self::TEMPLATE_FIELDS)->all(),
-                'header_image_path' => $this->restoreFile($templateData['header_image'] ?? null, FileStorage::BILLING_TEMPLATE_IMAGES),
             ]);
         }
 
@@ -1106,6 +1100,53 @@ class BackupService
     /**
      * @return array{path: string, original_name: ?string}|null
      */
+    /**
+     * Eine Vorlage samt Kopf-, Fußbild und weiteren Bildern (Dateien im ZIP unter files/).
+     *
+     * @return array<string, mixed>
+     */
+    private function exportTemplate(BillingTemplate $template): array
+    {
+        return [
+            ...$template->only(self::TEMPLATE_FIELDS),
+            'header_image' => $this->fileEntry($template->header_image_path, null),
+            'footer_image' => $this->fileEntry($template->footer_image_path, null),
+            'images' => $template->images()->get()
+                ->map(fn (BillingTemplateImage $image) => ['name' => $image->name, 'file' => $this->fileEntry($image->file_path, $image->original_name)])
+                ->filter(fn (array $image) => $image['file'] !== null)
+                ->values()->all(),
+        ];
+    }
+
+    /**
+     * Legt eine Vorlage aus dem Import an und stellt ihre Bilder wieder her; Backups
+     * ohne Fußbild oder weitere Bilder (ältere Versionen) bleiben lesbar.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $attributes
+     */
+    private function importTemplate(array $data, array $attributes): BillingTemplate
+    {
+        $template = BillingTemplate::create([
+            ...$attributes,
+            'header_image_path' => $this->restoreFile($data['header_image'] ?? null, FileStorage::BILLING_TEMPLATE_IMAGES),
+            'footer_image_path' => $this->restoreFile($data['footer_image'] ?? null, FileStorage::BILLING_TEMPLATE_IMAGES),
+        ]);
+
+        foreach ($data['images'] ?? [] as $image) {
+            // Nur Namen, die auch die Oberfläche zulässt (Datei aus fremder Quelle).
+            if (preg_match(BillingTemplateImage::NAME_PATTERN, (string) ($image['name'] ?? '')) !== 1) {
+                continue;
+            }
+            $path = $this->restoreFile($image['file'] ?? null, FileStorage::BILLING_TEMPLATE_IMAGES);
+            if ($path !== null) {
+                $template->images()->create(['name' => $image['name'], 'file_path' => $path, 'original_name' => $image['file']['original_name'] ?? null]);
+            }
+        }
+
+        return $template;
+    }
+
     private function fileEntry(?string $storagePath, ?string $originalName): ?array
     {
         if ($storagePath === null || ! FileStorage::disk()->exists($storagePath)) {

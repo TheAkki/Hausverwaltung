@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Hochgeladene Dateien (Belege, Mietvertragsdokumente, Kopfbilder der Vorlagen).
+ * Hochgeladene Dateien (Belege, Mietvertragsdokumente, Bilder der Vorlagen).
  *
  * Sie liegen auf einer nicht öffentlichen Disk und werden nur über Routen mit
  * Berechtigungsprüfung ausgeliefert (FileDownloadController). Die öffentliche Disk
@@ -12,6 +12,13 @@ return [
 
     // Disk, auf der hochgeladene Dateien früher lagen; nur für den Umzug (Migration).
     'legacy_disk' => 'public',
+
+    // Weitere Bilder je Abrechnungsvorlage ($images['name'] im Template): Höchstzahl und
+    // Größe je Bild in KB (gilt auch für Kopf- und Fußbild).
+    'template_images' => [
+        'max_per_template' => (int) env('HV_TEMPLATE_IMAGES_MAX', 20),
+        'max_kilobytes' => 2048,
+    ],
 
     'directories' => [
         'invoices' => 'invoices',

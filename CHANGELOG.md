@@ -39,6 +39,14 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   öffentlich unter `/storage`, sondern werden nur an Berechtigte ausgeliefert; vorhandene
   Dateien zieht die Migration um.
 - **Bedienungsanleitung** mit Screenshots aus Beispieldaten (`php artisan docs:screenshots`).
+- **Bilder in Abrechnungsvorlagen:** neben dem Kopfbild ein Fußbild (`$footerImage`) und
+  beliebig viele weitere, benannte Bilder (`$images['name']`) – in Weboberfläche, API,
+  Python-Client, Seeder (`Footer-Image`, `Images`) und Backup; beim Duplizieren und beim
+  Gruppenwechsel werden sie mitkopiert.
+- **Sprachauswahl** als Auswahlfeld mit Flaggen in der Menüleiste (auch im mobilen Menü).
+- **Beträge in Rechnungen** einheitlich mit zwei Nachkommastellen – auch in den
+  Eingabefeldern, die eine Eingabe wie `45.5` beim Verlassen zu `45.50` ergänzen.
+- **Mieterliste** nach der Gruppe gegliedert, in der die Mieter angelegt sind.
 - **Schneller auf schwacher Hardware:** SQLite läuft im WAL-Modus mit
   `synchronous=normal` (einstellbar über `DB_JOURNAL_MODE`, `DB_SYNCHRONOUS`,
   `DB_BUSY_TIMEOUT`). Jede ändernde Anfrage wird in einer Transaktion gespeichert;

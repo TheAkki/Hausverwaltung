@@ -24,21 +24,26 @@
     <x-input-label for="is_default" :value="__('Als Standard-Template der ausgewählten Gruppe verwenden')" />
 </div>
 
-<div>
-    <x-input-label for="header_image" :value="__('Kopf-Bild (optional)')" />
-    @if ($billingTemplate?->headerImageUrl())
-        <div class="flex items-center gap-3 mt-1 mb-2">
-            <img src="{{ $billingTemplate->headerImageUrl() }}" alt="" class="h-12">
-            <label class="text-xs text-gray-500 flex items-center gap-1">
-                <input type="checkbox" name="remove_header_image" value="1">
-                {{ __('Bild entfernen') }}
-            </label>
-        </div>
-    @endif
-    <input id="header_image" name="header_image" type="file" accept="image/*" class="mt-1 block w-full text-sm">
-    <p class="text-xs text-gray-500 mt-1">{{ __('Im Kopf-/Fußzeilen-Blade als') }} <code>&lt;img src="@{{ $headerImage }}"&gt;</code> {{ __('einbindbar (funktioniert auch im PDF-Export).') }}</p>
-    <x-input-error :messages="$errors->get('header_image')" class="mt-2" />
-</div>
+@foreach ([
+    ['field' => 'header_image', 'label' => __('Kopf-Bild (optional)'), 'url' => $billingTemplate?->headerImageUrl(), 'variable' => '$headerImage'],
+    ['field' => 'footer_image', 'label' => __('Fuß-Bild (optional)'), 'url' => $billingTemplate?->footerImageUrl(), 'variable' => '$footerImage'],
+] as $slot)
+    <div>
+        <x-input-label :for="$slot['field']" :value="$slot['label']" />
+        @if ($slot['url'])
+            <div class="flex items-center gap-3 mt-1 mb-2">
+                <img src="{{ $slot['url'] }}" alt="" class="h-12">
+                <label class="text-xs text-gray-500 flex items-center gap-1">
+                    <input type="checkbox" name="remove_{{ $slot['field'] }}" value="1">
+                    {{ __('Bild entfernen') }}
+                </label>
+            </div>
+        @endif
+        <input id="{{ $slot['field'] }}" name="{{ $slot['field'] }}" type="file" accept="image/*" class="mt-1 block w-full text-sm">
+        <p class="text-xs text-gray-500 mt-1">{{ __('Im Kopf-/Fußzeilen-Blade als') }} <code>&lt;img src="&#123;&#123; {{ $slot['variable'] }} &#125;&#125;"&gt;</code> {{ __('einbindbar (funktioniert auch im PDF-Export).') }}</p>
+        <x-input-error :messages="$errors->get($slot['field'])" class="mt-2" />
+    </div>
+@endforeach
 
 <div>
     <p class="text-xs text-gray-500 mb-2">{{ __('In den Template-Feldern rückt Tab ein und Umschalt+Tab aus. Zum Verlassen eines Feldes per Tastatur erst Esc, dann Tab drücken.') }}</p>
@@ -51,7 +56,7 @@
     <x-input-label for="content" :value="__('Inhalt (Blade-Syntax)')" />
     <textarea id="content" name="content" data-tab-indent rows="20" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm font-mono text-sm [tab-size:4]">{{ old('content', $billingTemplate?->content) }}</textarea>
     <p class="text-xs text-gray-500 mt-1">
-        {{ __('Verfügbare Variablen: $managementGroup, $managementUnit, $billingInterval, $leases, $costsByCategory, $costsByMonth, $headerImage.') }}
+        {{ __('Verfügbare Variablen: $managementGroup, $managementUnit, $billingInterval, $leases, $costsByCategory, $costsByMonth, $headerImage, $footerImage, $images.') }}
         <a href="{{ route('billing-templates.help') }}" target="_blank" class="underline hover:text-gray-700">{{ __('Hilfe: Templates schreiben') }}</a>
     </p>
     <x-input-error :messages="$errors->get('content')" class="mt-2" />

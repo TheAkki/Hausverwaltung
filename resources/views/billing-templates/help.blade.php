@@ -312,6 +312,17 @@ Gesamtsumme: &#123;&#123; euro($summe) &#125;&#125;</code>
                         <dd class="text-gray-600">{{ __('Das hochgeladene Kopf-Bild, einbindbar mit') }} <code>&lt;img src="@{{ $headerImage }}"&gt;</code>, {{ __('oder') }} <code>null</code>, {{ __('wenn keins hochgeladen wurde.') }}</dd>
                     </div>
                     <div>
+                        <dt class="font-mono text-xs font-semibold">$footerImage</dt>
+                        <dd class="text-gray-600">{{ __('Das hochgeladene Fuß-Bild, einbindbar mit') }} <code>&lt;img src="@{{ $footerImage }}"&gt;</code>, {{ __('oder') }} <code>null</code>, {{ __('wenn keins hochgeladen wurde.') }}</dd>
+                    </div>
+                    <div>
+                        <dt class="font-mono text-xs font-semibold">$images</dt>
+                        <dd class="text-gray-600">
+                            {{ __('Die weiteren Bilder der Vorlage als Liste Name => Bild, einbindbar mit') }} <code>&lt;img src="@{{ $images['unterschrift'] }}"&gt;</code>.
+                            {{ __('Ob es ein Bild gibt, prüft') }} <code>@@if (isset($images['unterschrift']))</code>; {{ __('ein unbekannter Name meldet „Template überprüfen“ als Fehler.') }}
+                        </dd>
+                    </div>
+                    <div>
                         <dt class="font-mono text-xs font-semibold">$managementUnitTotalArea</dt>
                         <dd class="text-gray-600">{{ __('Gesamtfläche aller Mieteinheiten der Verwaltungseinheit (in m²), unabhängig von deren Abrechnungsrelevanz.') }}</dd>
                     </div>

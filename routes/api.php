@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthTokenController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BillingIntervalController;
 use App\Http\Controllers\Api\BillingTemplateController;
+use App\Http\Controllers\Api\BillingTemplateImageController;
 use App\Http\Controllers\Api\CostCategoryController;
 use App\Http\Controllers\Api\CostController;
 use App\Http\Controllers\Api\CurrentUserController;
@@ -124,6 +125,14 @@ Route::name('api.')->group(function () {
         Route::apiResource('billing-templates', BillingTemplateController::class)->parameters(['billing-templates' => 'billingTemplate']);
         Route::post('/billing-templates/{billingTemplate}/header-image', [BillingTemplateController::class, 'storeHeaderImage'])
             ->name('billing-templates.header-image.store');
+        Route::post('/billing-templates/{billingTemplate}/footer-image', [BillingTemplateController::class, 'storeFooterImage'])
+            ->name('billing-templates.footer-image.store');
+        Route::post('/billing-templates/{billingTemplate}/images', [BillingTemplateImageController::class, 'store'])
+            ->name('billing-templates.images.store');
+        Route::get('/billing-templates/{billingTemplate}/images/{image}', [BillingTemplateImageController::class, 'show'])
+            ->name('billing-templates.images.show');
+        Route::delete('/billing-templates/{billingTemplate}/images/{image}', [BillingTemplateImageController::class, 'destroy'])
+            ->name('billing-templates.images.destroy');
 
         Route::get('/management-groups/{managementGroup}/report', [ReportController::class, 'financialOverview'])
             ->name('reports.financial-overview');

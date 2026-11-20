@@ -14,7 +14,7 @@
 
                         <div>
                             <x-input-label for="amount" :value="__('Rechnungsbetrag')" />
-                            <x-text-input id="amount" name="amount" type="number" step="0.01" class="mt-1 block w-full" :value="old('amount', $invoice->amount)" required />
+                            <x-text-input id="amount" name="amount" type="number" step="0.01" data-money class="mt-1 block w-full" :value="old('amount', money_input($invoice->amount))" required />
                             <x-input-error :messages="$errors->get('amount')" class="mt-2" />
                         </div>
 

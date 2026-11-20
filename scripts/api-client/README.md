@@ -100,7 +100,7 @@ def importieren(hv):
 | `invoice_issuer(gruppe, …)` | Rechnungssteller | Name, PLZ, Ort |
 | `issuer_account(rechnungssteller, kundennummer, …)` | Kundenaccount, z. B. Strom und Wasser getrennt | Kundennummer |
 | `category(gruppe, name, …)` | eigene Kategorie, Unterkategorie als `"Haupt::Unter"` | Name |
-| `billing_template(gruppe, name, header_image=…, content=…)` | Vorlage der Betriebskostenabrechnung mit Kopfbild; geänderte Texte werden beim nächsten Lauf übernommen, das Kopfbild bleibt | Name |
+| `billing_template(gruppe, name, header_image=…, footer_image=…, images={"unterschrift": "dateien/u.png"}, content=…)` | Vorlage der Betriebskostenabrechnung mit Kopf-, Fußbild und weiteren Bildern (`$images['unterschrift']`); geänderte Texte werden beim nächsten Lauf übernommen, ein vorhandenes Kopf-/Fußbild bleibt, ein fehlendes wird ergänzt; weitere Bilder werden ergänzt bzw. bei anderem Dateinamen ersetzt | Name |
 | `management_group(gruppe, beschreibung, …)` | Verwaltungsgruppe | Beschreibung |
 | `management_group_landlord(vg, …)` | abweichender Vermieter der Verwaltungsgruppe | – |
 | `billing_interval(vg, beginn, ende)` | Abrechnungsjahr; schließt an die vorhandenen an | Beginn und Ende |

@@ -95,9 +95,10 @@ class LocalizationTest extends TestCase
             ->filter(fn ($file) => \in_array($file->getExtension(), ['php'], true))
             ->values();
 
-        // Matches __('...') / __("...") / @lang('...') / @lang("...") and captures the first
+        // Matches __('...') / __("...") / @lang('...') / @lang("...") / trans_choice('...')
+        // (trans_choice ergänzt, KI-generiert) and captures the first
         // (literal string) argument, tolerating escaped quotes within it.
-        $pattern = '/(?:__|@lang)\(\s*(?:\'((?:[^\'\\\\]|\\\\.)*)\'|"((?:[^"\\\\]|\\\\.)*)")/';
+        $pattern = '/(?:__|@lang|trans_choice)\(\s*(?:\'((?:[^\'\\\\]|\\\\.)*)\'|"((?:[^"\\\\]|\\\\.)*)")/';
 
         $keysWithLocations = [];
 

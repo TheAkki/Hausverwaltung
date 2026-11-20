@@ -5,8 +5,9 @@ namespace Database\Seeders\Concerns;
 use App\Models\BillingTemplate;
 use App\Models\Group;
 use App\Models\ManagementGroup;
-use App\Support\FileStorage;
+use App\Services\BillingTemplateImages;
 use Illuminate\Http\File;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -52,7 +53,9 @@ trait SeedsBillingTemplates
                 'footer' => $templateData['Footer'] ?? $template->footer,
             ]);
 
-            $this->seedTemplateImage($template, $templateData['Image'] ?? null);
+            $this->seedTemplateImage($template, 'header_image_path', $templateData['Image'] ?? null);
+            $this->seedTemplateImage($template, 'footer_image_path', $templateData['Footer-Image'] ?? null);
+            $this->seedTemplateExtraImages($template, $templateData['Images'] ?? null);
 
             if ((bool) ($templateData['Standard'] ?? false)) {
                 ManagementGroup::where('user_group_id', $sharegroup->id)
@@ -103,8 +106,8 @@ trait SeedsBillingTemplates
     /**
      * Resolves a "From-File" reference on a template entry: loads the referenced YAML
      * file (absolute path, or relative to the project root – same convention as the
-     * "Image" local path) and uses it as the template's Name/Standard/Image/Header/
-     * Content/Footer, since templates can get very large and this lets them live in
+     * "Image" local path) and uses it as the template's Name/Standard/Image/Footer-Image/
+     * Images/Header/Content/Footer, since templates can get very large and this lets them live in
      * their own file instead of bloating seeddata.yaml itself. The file may wrap its
      * fields in a single top-level "Template"/"Template-*" key, which is unwrapped
      * automatically. "Name" and "Standard" given directly on the seeddata.yaml entry
@@ -164,11 +167,12 @@ trait SeedsBillingTemplates
 
     /**
      * Uploads the image at the given local filesystem path (absolute, relative to the
-     * project root, or relative to ".claude/") as the template's header image. Does
-     * nothing if no path is given at all (optional field); throws if one is given but
-     * doesn't resolve to a real file (see resolveLocalAssetPath()).
+     * project root, or relative to ".claude/") as the template's Kopf- bzw. Fußbild
+     * ($column, siehe BillingTemplateImages::SLOTS). Does nothing if no path is given at
+     * all (optional field); throws if one is given but doesn't resolve to a real file
+     * (see resolveLocalAssetPath()).
      */
-    private function seedTemplateImage(BillingTemplate $template, mixed $localPath): void
+    private function seedTemplateImage(BillingTemplate $template, string $column, mixed $localPath): void
     {
         $localPath = trim((string) $localPath);
 
@@ -176,12 +180,31 @@ trait SeedsBillingTemplates
             return;
         }
 
-        $resolvedPath = $this->resolveLocalAssetPath($localPath);
+        app(BillingTemplateImages::class)->putSlot($template, $column, new File($this->resolveLocalAssetPath($localPath)));
+    }
 
-        FileStorage::delete($template->header_image_path);
+    /**
+     * "Images": weitere Bilder als Name => lokaler Pfad, im Template als $images['name']
+     * verfügbar (Konzept.md "#### Template"). Ein gleichnamiges Bild wird ersetzt.
+     */
+    private function seedTemplateExtraImages(BillingTemplate $template, mixed $images): void
+    {
+        if ($images === null) {
+            return;
+        }
 
-        $template->update([
-            'header_image_path' => FileStorage::store(new File($resolvedPath), FileStorage::BILLING_TEMPLATE_IMAGES),
-        ]);
+        if (! is_array($images) || array_is_list($images)) {
+            throw new \RuntimeException("Template \"{$template->name}\": \"Images\" muss eine Zuordnung Name: Pfad sein.");
+        }
+
+        foreach ($images as $name => $localPath) {
+            $file = new File($this->resolveLocalAssetPath(trim((string) $localPath)));
+
+            try {
+                app(BillingTemplateImages::class)->put($template, $file, (string) $name);
+            } catch (ValidationException $e) {
+                throw new \RuntimeException("Template \"{$template->name}\", Bild \"{$name}\": {$e->getMessage()}", previous: $e);
+            }
+        }
     }
 }
