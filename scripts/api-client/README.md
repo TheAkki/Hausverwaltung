@@ -108,7 +108,8 @@ def importieren(hv):
 | `allocation_key(vg, kategorie, schlüssel)` | Abrechnungsschlüssel: `person_count`, `area`, `individual`, `rental_unit` | – |
 | `management_unit(vg, straße, plz, ort)` | Haus | Anschrift |
 | `rental_unit(haus, typ, beschreibung, …)` | Wohnung, Garage, Stellplatz | Typ und Beschreibung |
-| `lease(einheit, beginn, tenants=[…] oder coupled_to=…, intervals=[…])` | Mietvertrag mit Mietintervallen | Mieteinheit und Beginn |
+| `lease(einheit, beginn, tenants=[…] oder coupled_to=…, intervals=[…], documents=[…])` | Mietvertrag mit Mietintervallen und Dokumenten (Pfade relativ zur Datendatei) | Mieteinheit und Beginn |
+| `lease_document(vertrag, pfad)` | weiteres Dokument eines Mietvertrags, z. B. ein Übergabeprotokoll; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
 | `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg | Abrechnungsjahr und Datum |
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung, optional mit Beleg | Konten, Datum, Betrag |
 | `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung |

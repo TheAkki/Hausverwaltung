@@ -9,6 +9,7 @@
 - Programmiere defensiv. Überprüfe alle Eingaben des Anwenders.
 - Scanne bekannte Sicherheitslücken und warne entsprechend
 - Berücksichtige auch, dass es nicht zu unbefugten Datenzugriffen kommen darf
+- Achte auf Performance auch auf schwachen Geräten
 
 ## Tests
 - Jede neue Funktion/Änderung braucht Unit-Tests.

@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Lease;
 use App\Models\LeaseDocument;
-use App\Support\FileStorage;
+use App\Services\LeaseDocuments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
  * Handles uploading and removing LeaseDocuments (e.g. the signed contract PDF)
- * attached to a Lease.
+ * attached to a Lease – same logic as REST-API and Seeder (LeaseDocuments).
  */
 class LeaseDocumentController extends Controller
 {
+    public function __construct(private readonly LeaseDocuments $documents) {}
+
     /**
      * Store a newly uploaded document for the given lease.
      */
@@ -21,16 +23,8 @@ class LeaseDocumentController extends Controller
     {
         $this->authorize('update', $lease);
 
-        $validated = $request->validate([
-            'file' => ['required', ...FileStorage::uploadRules()],
-        ]);
-
-        $path = FileStorage::store($validated['file'], FileStorage::LEASE_DOCUMENTS);
-
-        $lease->documents()->create([
-            'file_path' => $path,
-            'original_name' => $validated['file']->getClientOriginalName(),
-        ]);
+        $file = $request->validate(LeaseDocuments::rules())[LeaseDocuments::FIELD_FILE];
+        $this->documents->attach($lease, $file, $file->getClientOriginalName());
 
         return redirect()->route('leases.show', $lease);
     }
@@ -40,12 +34,10 @@ class LeaseDocumentController extends Controller
      */
     public function destroy(LeaseDocument $leaseDocument): RedirectResponse
     {
-        $this->authorize('update', $leaseDocument->lease);
-
-        FileStorage::delete($leaseDocument->file_path);
-
         $lease = $leaseDocument->lease;
-        $leaseDocument->delete();
+        $this->authorize('update', $lease);
+
+        $this->documents->remove($leaseDocument);
 
         return redirect()->route('leases.show', $lease);
     }

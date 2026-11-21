@@ -2,8 +2,10 @@
 Abrechnungsschlüssel, Verwaltungs- und Mieteinheiten, Mietverträge, Forderungen und
 Umbuchungen."""
 
+import os
+
 from .base import Base, management_group_of
-from .report import EXISTING, UPDATED
+from .report import CREATED, EXISTING, UPDATED
 from .session import Record, date_only, same
 
 LANDLORD_SCOPE_OVERRIDE = "override"
@@ -101,11 +103,12 @@ class Structure(Base):
         )
 
     def lease(self, rental_unit: Record, start_date: str, tenants=(), coupled_to: Record | None = None,
-              intervals=(), **fields) -> Record:
+              intervals=(), documents=(), **fields) -> Record:
         """Mietvertrag mit Mietern oder – für eine nicht abrechnungsrelevante Mieteinheit –
         gekoppelt an einen anderen Mietvertrag. ``intervals`` sind die Mietintervalle
         (Kaltmiete, Vorauszahlung, Personen ab einem Datum); das erste legt die
-        Anwendung selbst an, es wird auf die angegebenen Werte gesetzt."""
+        Anwendung selbst an, es wird auf die angegebenen Werte gesetzt. ``documents``
+        sind Dateien (z. B. Vertrag, Übergabeprotokoll), relativ zur Datendatei."""
         lease = self.session.ensure(
             "Mietvertrag", f"{rental_unit.label} ab {start_date}", [rental_unit, coupled_to, *tenants],
             find=lambda: self._find_lease(rental_unit, start_date),
@@ -114,7 +117,26 @@ class Structure(Base):
         )
         if intervals:
             self.session.apply("Mietintervalle", lease.label, [lease], lambda: self._sync_intervals(lease, list(intervals)))
+        if isinstance(documents, str):
+            documents = [documents]
+        for path in documents:
+            self.lease_document(lease, path)
         return lease
+
+    def lease_document(self, lease: Record, path: str) -> bool:
+        """Dokument eines Mietvertrags hochladen, relativ zur Datendatei. Hat der
+        Mietvertrag schon ein Dokument mit diesem Dateinamen, bleibt es (wie beim Seeder);
+        weitere Dateien kommen hinzu."""
+        return self.session.apply("Mietvertragsdokument", f"{lease.label}: {os.path.basename(path)}", [lease],
+                                  lambda: self._upload_document(lease, path))
+
+    def _upload_document(self, lease: Record, path: str) -> str:
+        name, content = self.file(path)
+        if any(document.get("original_name") == name for document in self._lease_details(lease).get("documents") or []):
+            return EXISTING
+        self.client.upload(f"{self._lease_path(lease)}/documents", {}, {"file": (name, content)})
+        self.session.forget(self._lease_path(lease))
+        return CREATED
 
     def _find_lease(self, rental_unit: Record, start_date: str) -> dict | None:
         return next((lease for lease in self.session.cached("/leases", {"show_expired": True})
@@ -191,7 +213,7 @@ class Structure(Base):
         return f"/leases/{lease.id}"
 
     def _lease_details(self, lease: Record) -> dict:
-        """Mietvertrag mit Intervallen und Forderungen, einmal geladen bis zur nächsten
+        """Mietvertrag mit Intervallen, Forderungen und Dokumenten, einmal geladen bis zur nächsten
         eigenen Änderung daran."""
         cached = self.session.cached(self._lease_path(lease))
         return cached[0] if cached else {}

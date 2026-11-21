@@ -12,6 +12,7 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Services\RecordReceipt;
 use App\Services\RentPaymentBooker;
 use Symfony\Component\Yaml\Yaml;
 
@@ -498,7 +499,7 @@ trait SeedsBuchungen
                 ->first();
 
             if ($claim === null) {
-                SettlementClaim::create([
+                $claim = SettlementClaim::create([
                     'lease_id' => $lease->id,
                     'billing_interval_id' => $billingInterval->id,
                     'date' => $date,
@@ -507,6 +508,32 @@ trait SeedsBuchungen
             } else {
                 $claim->update($values);
             }
+
+            $this->attachForderungFile($claim, $forderungData['Forderung'] ?? null, "Forderung-{$key} des Mietvertrags \"{$lease->rentalUnit->label()}\" (Id {$lease->id})");
+        }
+    }
+
+    /**
+     * "Forderung": Beleg der Forderung als lokaler Pfad (z. B. die Betriebskosten-
+     * abrechnung als PDF). Ohne Angabe bleibt ein vorhandener Beleg unverändert; derselbe
+     * Dateiname wird bei einem erneuten Lauf nicht noch einmal hochgeladen.
+     */
+    private function attachForderungFile(SettlementClaim $claim, mixed $reference, string $context): void
+    {
+        if ($reference === null) {
+            return;
+        }
+
+        $path = is_string($reference) ? trim($reference) : '';
+
+        if ($path === '') {
+            throw new \RuntimeException("{$context}: \"Forderung\" muss ein Pfad zu einer Datei sein.");
+        }
+
+        try {
+            app(RecordReceipt::class)->attachPath($claim, $this->resolveLocalAssetPath($path));
+        } catch (\RuntimeException|\InvalidArgumentException $exception) {
+            throw new \RuntimeException("{$context}: {$exception->getMessage()}", previous: $exception);
         }
     }
 

@@ -227,6 +227,16 @@ Account-1:
     Ort: "Musterstadt"
 ```
 
+**Dateien** gibst du als Pfad relativ zur `seeddata.yaml` an; erlaubt sind PDF, Word und Bilder bis 10 MB. Ein Mietvertrag nimmt unter `Dateien` eine Liste von Dokumenten (oder einen einzelnen Pfad), eine Rechnung unter `Rechnung` ihren Beleg, eine Forderung unter `Forderung` ihren Beleg. Ein erneuter Lauf lädt eine Datei mit demselben Namen nicht noch einmal hoch:
+
+```yaml
+        Mietvertrag-1:
+          # … wie oben
+          Dateien:
+            - dokumente/mietvertrag.pdf
+            - dokumente/uebergabeprotokoll.jpg
+```
+
 Attribute in eckigen Klammern (z. B. `[Beschreibung]`) sind optional; ein Sternchen im Namen (z. B. `Mieteinheit-*`) bedeutet, dass beliebig viele nummerierte Einträge dieser Art vorkommen können (`Mieteinheit-1`, `Mieteinheit-2`, …). Die vollständige, ausführlich kommentierte Schemabeschreibung findest du im Abschnitt "Testdaten" der `Konzept.md` im Projektverzeichnis.
 
 **Hinweis:** Wird die Datenbank komplett neu aufgebaut (z. B. `php artisan migrate:fresh --seed`), gehen alle Daten verloren, die nicht aus `seeddata.yaml` rekonstruierbar sind (z. B. Buchungsdaten, die du zuvor nur über die Oberfläche bestätigt hast). Für ein reines Nachziehen von Änderungen an `seeddata.yaml` reicht in der Regel `php artisan db:seed --class=TestDataSeeder` – das ergänzt bzw. aktualisiert Daten, ohne Bestehendes zu löschen.

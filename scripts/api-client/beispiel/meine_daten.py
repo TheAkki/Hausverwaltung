@@ -41,14 +41,14 @@ def importieren(hv):
     eg = hv.rental_unit(gebaeude, "Wohnung", "EG links", size=62.5, floor=0, is_relevant_for_billing=True)
     og = hv.rental_unit(gebaeude, "Wohnung", "OG rechts", size=71.0, floor=1, is_relevant_for_billing=True)
 
-    # Mietverträge mit Mietintervallen (Mieterhöhung ab 2026); rent_adjustment_type:
-    # fixed = Festmiete, stepped = Staffelmiete, indexed = Indexmiete
+    # Mietverträge mit Mietintervallen (Mieterhöhung ab 2026) und Dokumenten (documents);
+    # rent_adjustment_type: fixed = Festmiete, stepped = Staffelmiete, indexed = Indexmiete
     vertrag_eg = hv.lease(eg, "2025-01-01", tenants=[meier], rent_adjustment_type="fixed", cold_rent=500.0, intervals=[
         {"start_date": "2025-01-01", "end_date": "2025-12-31", "rent_amount": 500.0, "occupant_count": 2,
          "utility_advance_payment": 120.0, "notes": None},
         {"start_date": "2026-01-01", "end_date": None, "rent_amount": 520.0, "occupant_count": 2,
          "utility_advance_payment": 130.0, "notes": "Mieterhöhung"},
-    ])
+    ], documents=["dokumente/mietvertrag-eg-links.pdf"])
     vertrag_og = hv.lease(og, "2025-04-01", tenants=[schulz], rent_adjustment_type="fixed", cold_rent=610.0, intervals=[
         {"start_date": "2025-04-01", "end_date": None, "rent_amount": 610.0, "occupant_count": 1,
          "utility_advance_payment": 110.0, "notes": None},

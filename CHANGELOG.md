@@ -15,9 +15,15 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   und Zuordnung der Mieteingänge.
 - **Rechnungen:** einmalig und wiederkehrend, mit Kostenkategorien, Betragsintervallen,
   Belegen, Buchungen und Prognose künftiger Beträge. Die Betragsintervalle werden an der
-  Rechnung gespeichert.
+  Rechnung gespeichert. Auch beim Bearbeiten steht der Beleg deutlich mit „Öffnen“ und
+  „Herunterladen“; das Rechnungsdatum auf der Mietvertragsseite führt zur Detailseite.
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.
+- **Dateien beim Seeden:** Dokumente eines Mietvertrags (`Dateien`, Liste oder ein
+  einzelner Pfad) und der Beleg einer Forderung (`Forderung`) werden hochgeladen; ein
+  erneuter Lauf legt keine Kopien an. Dieselbe Logik nutzen Weboberfläche und API; die
+  API liefert Mietvertragsdokumente unter `GET /api/lease-documents/{id}` aus, der
+  Python-Client lädt sie mit `lease(…, documents=[…])` bzw. `lease_document()` hoch.
 - **Konten und Verträge:** Kontensystem mit Umbuchungen, Wartungsverträge.
 - **Übersichten:** offene Zahlungen, nicht zugeordnete Buchungen (Termine, deren
   Kostenzeilen nicht den Rechnungsbetrag ergeben), Ausgaben je Abrechnungszeitraum,

@@ -18,7 +18,8 @@ final class InvoiceReceipt
 
     public const MAX_KILOBYTES = FileStorage::MAX_KILOBYTES;
 
-    private const BYTES_PER_KILOBYTE = 1024;
+    /** Bezeichnung des Belegs in Fehlermeldungen. */
+    private const FILE_LABEL = 'Der Beleg';
 
     /**
      * Validierungsregeln für ein hochgeladenes Belegfeld.
@@ -58,7 +59,7 @@ final class InvoiceReceipt
             return;
         }
 
-        $this->assertAcceptable($path);
+        FileStorage::assertAcceptablePath($path, self::FILE_LABEL);
         $this->attach($invoice, new File($path), $name);
     }
 
@@ -68,22 +69,5 @@ final class InvoiceReceipt
     public function remove(Invoice $invoice): void
     {
         FileStorage::delete($invoice->file_path);
-    }
-
-    private function assertAcceptable(string $path): void
-    {
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-
-        if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
-            throw new \InvalidArgumentException(
-                'Der Beleg "'.basename($path).'" hat keinen erlaubten Dateityp ('.implode(', ', self::ALLOWED_EXTENSIONS).').'
-            );
-        }
-
-        if (filesize($path) > self::MAX_KILOBYTES * self::BYTES_PER_KILOBYTE) {
-            throw new \InvalidArgumentException(
-                'Der Beleg "'.basename($path).'" ist größer als '.(self::MAX_KILOBYTES / self::BYTES_PER_KILOBYTE).' MB.'
-            );
-        }
     }
 }

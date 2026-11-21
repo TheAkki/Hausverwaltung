@@ -30,6 +30,11 @@ final class FileStorage
 
     public const MAX_KILOBYTES = 10240;
 
+    private const BYTES_PER_KILOBYTE = 1024;
+
+    /** Bezeichnung einer Datei in Fehlermeldungen von assertAcceptablePath(). */
+    public const DEFAULT_FILE_LABEL = 'Die Datei';
+
     /**
      * Validierungsregeln für ein hochgeladenes Beleg- bzw. Dokumentfeld.
      *
@@ -124,6 +129,34 @@ final class FileStorage
         $mimeType = self::disk()->mimeType($path) ?: 'application/octet-stream';
 
         return 'data:'.$mimeType.';base64,'.base64_encode((string) self::disk()->get($path));
+    }
+
+    /**
+     * Prüft eine Datei aus dem lokalen Dateisystem (Seeder) mit denselben Grenzen wie
+     * uploadRules(): erlaubter Dateityp und höchstens MAX_KILOBYTES. $label benennt die
+     * Datei in der Fehlermeldung (z. B. "Der Beleg").
+     *
+     * @throws \InvalidArgumentException bei unzulässigem Dateityp, zu großer oder fehlender Datei
+     */
+    public static function assertAcceptablePath(string $path, string $label = self::DEFAULT_FILE_LABEL): void
+    {
+        $name = basename($path);
+
+        if (! is_file($path)) {
+            throw new \InvalidArgumentException("{$label} \"{$name}\" wurde nicht gefunden.");
+        }
+
+        if (! in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::ALLOWED_EXTENSIONS, true)) {
+            throw new \InvalidArgumentException(
+                "{$label} \"{$name}\" hat keinen erlaubten Dateityp (".implode(', ', self::ALLOWED_EXTENSIONS).').'
+            );
+        }
+
+        if (filesize($path) > self::MAX_KILOBYTES * self::BYTES_PER_KILOBYTE) {
+            throw new \InvalidArgumentException(
+                "{$label} \"{$name}\" ist größer als ".(self::MAX_KILOBYTES / self::BYTES_PER_KILOBYTE).' MB.'
+            );
+        }
     }
 
     public static function delete(?string $path): void

@@ -68,10 +68,9 @@
 <div>
     <x-input-label for="file" :value="__('Datei (optional)')" />
     @if ($invoice?->file_path)
-        <p class="text-sm mt-1">
-            <a href="{{ route('files.invoice', $invoice) }}" class="text-gray-600 hover:underline">{{ __('Aktuelle Datei ansehen') }}</a>
-            <span class="text-gray-500">{{ __('– beim Hochladen einer neuen Datei wird sie ersetzt') }}</span>
-        </p>
+        {{-- Vorhandener Beleg so deutlich wie auf der Detailseite (Öffnen/Herunterladen). --}}
+        @include('invoices._receipt')
+        <p class="text-sm text-gray-500 mt-2" data-receipt-replace-hint>{{ __('Beim Hochladen einer neuen Datei wird der Beleg ersetzt.') }}</p>
     @endif
     <input id="file" name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="mt-1 block w-full text-sm">
     <x-input-error :messages="$errors->get('file')" class="mt-2" />

@@ -113,6 +113,7 @@ Route::name('api.')->group(function () {
         Route::post('/leases/{lease}/rent-payments/book', [RentPaymentBookingController::class, 'store'])->name('leases.rent-payments.book');
 
         Route::post('/leases/{lease}/documents', [LeaseDocumentController::class, 'store'])->name('leases.documents.store');
+        Route::get('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'show'])->name('lease-documents.show');
         Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
 
         Route::post('/settlement-claims', [SettlementClaimController::class, 'store'])->name('settlement-claims.store');

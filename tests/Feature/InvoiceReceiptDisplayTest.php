@@ -10,16 +10,18 @@ use App\Models\InvoiceIssuer;
 use App\Models\ManagementGroup;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
 /**
  * Der Beleg einer Rechnung steht auf der Detailseite deutlich sichtbar mit "Öffnen"
  * (neuer Tab) und "Herunterladen" (Original-Dateiname); ohne Beleg ein Hinweis mit
- * Link zum Hochladen.
+ * Link zum Hochladen. Die Bearbeitungsseite zeigt einen vorhandenen Beleg genauso
+ * deutlich; das Datum in der Rechnungsliste eines Mietvertrags führt zur Detailseite.
  */
 class InvoiceReceiptDisplayTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesApiFixtures, RefreshDatabase;
 
     private User $user;
 
@@ -97,5 +99,75 @@ class InvoiceReceiptDisplayTest extends TestCase
             ->assertOk()
             ->assertSee('Receipt')
             ->assertSee('Download');
+    }
+
+    // KI-generiert
+    public function test_the_edit_page_shows_the_receipt_as_clearly_as_the_detail_page(): void
+    {
+        $invoice = $this->invoice('invoices/abc.pdf', 'Rechnung Concordia.pdf');
+        $openUrl = route('files.invoice', [$invoice, FileDownloadController::INLINE => 1]);
+
+        $this->actingAs($this->user)->get(route('invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('data-receipt', false)
+            ->assertSee('Rechnung Concordia.pdf')
+            ->assertSee('href="'.e($openUrl).'" target="_blank" rel="noopener"', false)
+            ->assertSee('href="'.route('files.invoice', $invoice).'"', false)
+            ->assertSee('Öffnen')
+            ->assertSee('Herunterladen')
+            ->assertSee('Beim Hochladen einer neuen Datei wird der Beleg ersetzt.')
+            ->assertSee('id="file"', false);
+    }
+
+    // KI-generiert
+    public function test_the_edit_page_without_receipt_offers_only_the_upload_field(): void
+    {
+        $invoice = $this->invoice(null);
+
+        $this->actingAs($this->user)->get(route('invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('id="file"', false)
+            ->assertDontSee('data-receipt', false)
+            ->assertDontSee('data-receipt-replace-hint', false)
+            ->assertDontSee('Kein Beleg hinterlegt.');
+    }
+
+    // KI-generiert
+    public function test_the_create_page_shows_no_receipt_box(): void
+    {
+        $this->actingAs($this->user)->get(route('invoices.create'))
+            ->assertOk()
+            ->assertSee('id="file"', false)
+            ->assertDontSee('data-receipt', false);
+    }
+
+    // KI-generiert
+    public function test_the_replace_hint_on_the_edit_page_is_translated(): void
+    {
+        $invoice = $this->invoice('invoices/abc.pdf', 'beleg.pdf');
+
+        $this->actingAs($this->user)->withSession(['locale' => 'en'])->get(route('invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('Uploading a new file replaces the receipt.')
+            ->assertSee('Download');
+    }
+
+    // KI-generiert
+    public function test_the_invoice_date_on_the_lease_page_links_to_the_detail_page(): void
+    {
+        $lease = $this->makeLease($this->user);
+        $invoice = Invoice::create([
+            'invoice_issuer_id' => $this->makeIssuer($this->user)->id,
+            'costable_type' => $lease->getMorphClass(),
+            'costable_id' => $lease->id,
+            'invoice_date' => '2026-02-03',
+            'amount' => 50,
+            'periodicity' => 'once',
+        ]);
+
+        $this->actingAs($this->user)->get(route('leases.show', $lease))
+            ->assertOk()
+            ->assertSee('<a href="'.route('invoices.show', $invoice).'" class="hover:underline">03.02.2026</a>', false)
+            ->assertDontSee('href="'.route('invoices.edit', $invoice).'"', false);
     }
 }

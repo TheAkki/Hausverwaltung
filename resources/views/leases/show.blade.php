@@ -313,7 +313,7 @@
                         @forelse ($invoices as $invoice)
                             <tr>
                                 <td class="py-2">
-                                    <a href="{{ route('invoices.edit', $invoice) }}" class="hover:underline">{{ $invoice->invoice_date->format('d.m.Y') }}</a>
+                                    <a href="{{ route('invoices.show', $invoice) }}" class="hover:underline">{{ $invoice->invoice_date->format('d.m.Y') }}</a>
                                 </td>
                                 <td class="py-2">{{ $invoice->invoiceIssuer->fullName() }}</td>
                                 <td class="py-2 whitespace-nowrap">{{ euro($invoice->amount) }} €</td>

@@ -93,6 +93,7 @@ class FakeApi:
                 (r"/settlement-claims", self.creator("settlement-claims")), (r"/invoices", self.create_invoice),
                 (r"/invoices/(\d+)/file", self.attach_file), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
+                (r"/leases/(\d+)/documents", self.add_lease_document),
                 (r"/account-transfers/(\d+)/file", self.file_attacher("transfers")),
                 (r"/invoices/(\d+)/bookings", self.book), (r"/leases/(\d+)/rent-payments/book", self.book_rent),
             ],
@@ -231,7 +232,15 @@ class FakeApi:
     def show_lease(self, lease_id, body, query, files):
         return {**self._get("leases", lease_id),
                 "lease_intervals": [i for i in self.data["lease-intervals"] if i["lease_id"] == int(lease_id)],
-                "settlement_claims": [c for c in self.data["settlement-claims"] if c["lease_id"] == int(lease_id)]}
+                "settlement_claims": [c for c in self.data["settlement-claims"] if c["lease_id"] == int(lease_id)],
+                "documents": [d for d in self.data["lease-documents"] if d["lease_id"] == int(lease_id)]}
+
+    # KI-generiert
+    def add_lease_document(self, lease_id, body, query, files):
+        self._get("leases", lease_id)
+        name = files["file"][0]
+        return self._add("lease-documents", {"lease_id": int(lease_id), "file_path": f"lease-documents/{name}",
+                                             "original_name": name})
 
     def update_interval(self, interval_id, body, query, files):
         self._get("lease-intervals", interval_id).update(body)

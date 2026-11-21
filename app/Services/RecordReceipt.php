@@ -22,6 +22,9 @@ final class RecordReceipt
     /** Formularfeld: vorhandenen Beleg entfernen. */
     public const FIELD_REMOVE = 'remove_file';
 
+    /** Bezeichnung des Belegs in Fehlermeldungen. */
+    private const FILE_LABEL = 'Der Beleg';
+
     /** Dateiart (FileStorage) je Modell. */
     private const KINDS = [
         SettlementClaim::class => FileStorage::SETTLEMENT_CLAIMS,
@@ -52,6 +55,25 @@ final class RecordReceipt
             'file_path' => FileStorage::store($file, self::KINDS[$record::class]),
             'file_original_name' => $originalName,
         ]);
+    }
+
+    /**
+     * Hängt eine Datei aus dem Dateisystem an (Seeder, Feld "Forderung" einer Forderung).
+     * Hat der Datensatz schon einen Beleg mit demselben Dateinamen, bleibt er – ein
+     * erneuter Lauf legt keine Kopie an; ein anderer Dateiname ersetzt ihn.
+     *
+     * @throws \InvalidArgumentException bei unzulässigem Dateityp oder zu großer Datei
+     */
+    public function attachPath(SettlementClaim|AccountTransfer $record, string $path): void
+    {
+        $name = basename($path);
+
+        if ($record->file_path !== null && $record->file_original_name === $name) {
+            return;
+        }
+
+        FileStorage::assertAcceptablePath($path, self::FILE_LABEL);
+        $this->attach($record, new File($path), $name);
     }
 
     /**

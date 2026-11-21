@@ -576,6 +576,9 @@ lang: "de"
           [Kaution]: Betrag
           [MinLaufzeit]: 0
           [Notiz]: ""
+          [Dateien]:   # oder ein einzelner Pfad: Dateien: LOCAL_PATH
+            - Datei 1
+            - Datei n
           Kundigungsfrist: ""
           [Vorvertrag]: false | true
 
@@ -777,6 +780,8 @@ b) Es kann nicht auf einen anderen Mietvertrag in der selben Mieteinheit referen
 
 Diese Bedingungen müssen beim Seeden überprüft werden.
 
+"Dateien" sind Dokumente des Mietvertrags (z. B. Vertrag, Übergabeprotokoll) als lokale Pfade, relativ zur Seed-Datei. Ein einzelner Pfad ohne Liste gilt als Liste mit einem Eintrag. Ein Dokument, das der Mietvertrag mit demselben Dateinamen schon hat, wird bei einem erneuten Lauf nicht noch einmal hochgeladen. Eine leere Liste, ein leerer Pfad oder eine nicht gefundene Datei bricht den Seed ab.
+
 Wenn ein Mietvertrag über eine Mietvertragsreferenz an einen anderen Mietvertrag gekoppelt ist, dann wird der gekoppelte Mietvertrag in den Referenzierten Mietvertrag mit eingerechnet. Das heißt zum Beipiel, dass ein Stellplatz in der Steuerübersicht nicht seperat aufgelistet wird, sondern die Mieteinnahmen und Nebenkosten werden dann summiert.
 Eine Buchung ist dann für diesen Mietvertrag nicht nötig, sondern wird mit der Buchung im referenzierten Mietvertrag verbucht. 
 Die Intension ist, dass der Mieter nur einmal Miete überweißt und so ist der Wiedererkennungswert der Buchungen besser.
@@ -843,6 +848,7 @@ Buchungen:
             Abrechnungsintervall: Intervall-* # Pflichtangabe, damit sich die Nebenkosten dieses Intervalls später nachvollziehen lassen
             Datum: Datum
             Betrag: 0,00€ # positiv = Nachzahlung, negativ = Rückzahlung
+            [Forderung]: LOCAL_PATH
             [Buchungsdatum]: null | Datum
             [Notiz]: ""
 
@@ -857,7 +863,7 @@ Buchungen:
 
 ```
 
-Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen.
+Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
 
 Eine "Umbuchung" bildet eine buchungsneutrale Verschiebung von Geld zwischen zwei Konten derselben Verwaltungsgruppe ab (siehe "Kontosystem"). "Von" und "Nach" referenzieren je ein in der Verwaltungsgruppe definiertes Konto-*; beide müssen zu dieser Verwaltungsgruppe gehören und dürfen nicht dasselbe Konto sein. Datum und Betrag sind Pflichtangaben.
 

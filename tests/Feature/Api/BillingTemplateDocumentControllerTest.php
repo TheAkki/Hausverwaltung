@@ -104,4 +104,46 @@ class BillingTemplateDocumentControllerTest extends TestCase
         ], ['Accept' => 'application/json'])->assertForbidden();
         $this->deleteJson(route('api.lease-documents.destroy', $document))->assertForbidden();
     }
+
+    // KI-generiert
+    public function test_a_lease_document_can_be_downloaded_under_its_original_name(): void
+    {
+        $lease = $this->makeLease($this->apiUser());
+        $document = $this->post(route('api.leases.documents.store', $lease), [
+            'file' => UploadedFile::fake()->createWithContent('übergabe.pdf', '%PDF-übergabe'),
+        ], ['Accept' => 'application/json'])->assertCreated()->json();
+
+        $response = $this->get(route('api.lease-documents.show', $document['id']))->assertOk();
+
+        $this->assertSame('%PDF-übergabe', $response->streamedContent());
+        $this->assertStringContainsString('attachment', (string) $response->headers->get('Content-Disposition'));
+        $this->getJson(route('api.leases.show', $lease))->assertJsonPath('documents.0.original_name', 'übergabe.pdf');
+    }
+
+    // KI-generiert
+    public function test_a_foreign_or_missing_lease_document_cannot_be_downloaded(): void
+    {
+        $this->apiUser();
+        $foreign = $this->makeLease(User::factory()->create());
+        $document = $foreign->documents()->create(['file_path' => 'lease-documents/x.pdf', 'original_name' => 'x.pdf']);
+        FileStorage::disk()->put('lease-documents/x.pdf', 'geheim');
+
+        $this->getJson(route('api.lease-documents.show', $document))->assertForbidden();
+
+        $own = $this->makeLease($this->apiUser());
+        $gone = $own->documents()->create(['file_path' => 'lease-documents/weg.pdf', 'original_name' => 'weg.pdf']);
+        $this->getJson(route('api.lease-documents.show', $gone))->assertNotFound();
+    }
+
+    // KI-generiert
+    public function test_a_lease_document_with_a_forbidden_type_is_rejected(): void
+    {
+        $lease = $this->makeLease($this->apiUser());
+
+        $this->post(route('api.leases.documents.store', $lease), [
+            'file' => UploadedFile::fake()->create('skript.php', 1, 'text/x-php'),
+        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('file');
+
+        $this->assertSame(0, $lease->documents()->count());
+    }
 }
