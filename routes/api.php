@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\RentPaymentController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SettlementClaimController;
 use App\Http\Controllers\Api\TenantController;
+use App\Http\Controllers\Api\TenantDocumentController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -115,6 +116,10 @@ Route::name('api.')->group(function () {
         Route::post('/leases/{lease}/documents', [LeaseDocumentController::class, 'store'])->name('leases.documents.store');
         Route::get('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'show'])->name('lease-documents.show');
         Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
+
+        Route::post('/tenants/{tenant}/documents', [TenantDocumentController::class, 'store'])->name('tenants.documents.store');
+        Route::get('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'show'])->name('tenant-documents.show');
+        Route::delete('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'destroy'])->name('tenant-documents.destroy');
 
         Route::post('/settlement-claims', [SettlementClaimController::class, 'store'])->name('settlement-claims.store');
         Route::put('/settlement-claims/{settlementClaim}', [SettlementClaimController::class, 'update'])->name('settlement-claims.update');

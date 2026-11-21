@@ -18,8 +18,8 @@ MYSQL_DEFAULT_PORT=3306
 PGSQL_DEFAULT_PORT=5432
 MAX_PORT=65535
 # Referenzdaten (Standardkategorien, Standardvorlage, Themes); die Seeder legen nur
-# Fehlendes an. Bewusst NICHT AdminUserSeeder: er legt admin@example.com mit leerem
-# Passwort an.
+# Fehlendes an. Bewusst NICHT AdminUserSeeder: den Administrator legt
+# "php artisan hv:admin" an, das Startpasswort erscheint dann im Terminal statt im Log.
 REFERENCE_SEEDERS="CostCategorySeeder BillingTemplateSeeder ThemeSeeder"
 
 cd "$APP_DIR"

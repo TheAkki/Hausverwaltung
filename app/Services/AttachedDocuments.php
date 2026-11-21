@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Lease;
+use App\Models\LeaseDocument;
+use App\Models\Tenant;
+use App\Models\TenantDocument;
+use App\Support\FileStorage;
+use Illuminate\Http\File;
+use Illuminate\Http\UploadedFile;
+
+/**
+ * Dokumente eines Mietvertrags (z. B. unterschriebener Vertrag, Übergabeprotokoll) oder
+ * eines Mieters (z. B. Ausweiskopie, Schufa-Auskunft) speichern und entfernen – eine
+ * Logik für Web, REST-API und Seeder (Feld "Dateien" in den Seed-Daten). Beide haben
+ * beliebig viele Dokumente (Relation documents()).
+ */
+final class AttachedDocuments
+{
+    /** Formularfeld für die Datei. */
+    public const FIELD_FILE = 'file';
+
+    /** Bezeichnung eines Dokuments in Fehlermeldungen. */
+    private const FILE_LABEL = 'Das Dokument';
+
+    /** Dateiart (FileStorage) je Modell, an dem Dokumente hängen. */
+    private const KINDS = [
+        Lease::class => FileStorage::LEASE_DOCUMENTS,
+        Tenant::class => FileStorage::TENANT_DOCUMENTS,
+    ];
+
+    /**
+     * Validierungsregeln für das Hochladen eines Dokuments.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function rules(): array
+    {
+        return [self::FIELD_FILE => ['required', ...FileStorage::uploadRules()]];
+    }
+
+    /**
+     * Speichert die Datei als weiteres Dokument.
+     */
+    public function attach(Lease|Tenant $owner, UploadedFile|File $file, string $originalName): LeaseDocument|TenantDocument
+    {
+        return $owner->documents()->create([
+            'file_path' => FileStorage::store($file, self::KINDS[$owner::class]),
+            'original_name' => $originalName,
+        ]);
+    }
+
+    /**
+     * Hängt eine Datei aus dem Dateisystem an (Seeder). Gibt es schon ein Dokument mit
+     * demselben Dateinamen, bleibt es – ein erneuter Lauf legt keine Kopie an.
+     *
+     * @throws \InvalidArgumentException bei unzulässigem Dateityp oder zu großer Datei
+     */
+    public function attachPath(Lease|Tenant $owner, string $path): LeaseDocument|TenantDocument
+    {
+        $name = basename($path);
+        $existing = $owner->documents()->where('original_name', $name)->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        FileStorage::assertAcceptablePath($path, self::FILE_LABEL);
+
+        return $this->attach($owner, new File($path), $name);
+    }
+
+    /**
+     * Löscht Datei und Datensatz eines Dokuments.
+     */
+    public function remove(LeaseDocument|TenantDocument $document): void
+    {
+        FileStorage::delete($document->file_path);
+        $document->delete();
+    }
+}

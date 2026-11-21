@@ -45,6 +45,9 @@ jobs:
       - name: Bekannte Sicherheitslücken (PHP)
         run: composer audit --locked
 
+      - name: Code-Stil (Pint)
+        run: vendor/bin/pint --test
+
       - name: Frontend bauen
         run: |
           npm ci --ignore-scripts

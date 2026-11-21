@@ -2,12 +2,13 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * Main database seeder: orders the reference-data seeders, creates a default test
- * user and delegates to TestDataSeeder for optional fixture data.
+ * Main database seeder: orders the reference-data seeders, creates the
+ * Administrator account (AdminUserSeeder – aborts if it already exists) and
+ * delegates to TestDataSeeder for optional fixture data. No account with a known
+ * password is created.
  */
 class DatabaseSeeder extends Seeder
 {
@@ -20,13 +21,6 @@ class DatabaseSeeder extends Seeder
         $this->call(BillingTemplateSeeder::class);
         $this->call(ThemeSeeder::class);
         $this->call(AdminUserSeeder::class);
-
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
 
         $this->call(TestDataSeeder::class);
     }

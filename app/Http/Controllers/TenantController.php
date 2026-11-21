@@ -93,6 +93,7 @@ class TenantController extends Controller
         $tenant->load([
             'leases' => fn ($query) => $query->visibleTo($request->user()),
             'leases.rentalUnit.managementUnit',
+            'documents',
         ]);
 
         return view('tenants.show', compact('tenant'));

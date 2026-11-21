@@ -9,6 +9,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\RentalUnit;
 use App\Models\User;
 use App\Services\CanonicalUrl;
+use App\Services\OrphanedFiles;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
@@ -52,5 +53,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Links und Weiterleitungen aus APP_URL bilden (Docker, siehe CanonicalUrl).
         $this->app->make(CanonicalUrl::class)->apply();
+
+        // Dateien von Zeilen, die die Datenbank beim Löschen selbst mitnimmt.
+        foreach (OrphanedFiles::OWNERS as $owner) {
+            $owner::deleting(fn () => OrphanedFiles::remember());
+            $owner::deleted(fn () => OrphanedFiles::pruneAfterCommit());
+        }
     }
 }

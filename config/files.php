@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Hochgeladene Dateien (Belege, Mietvertragsdokumente, Bilder der Vorlagen).
+ * Hochgeladene Dateien (Belege, Dokumente von Mietverträgen und Mietern, Bilder der Vorlagen).
  *
  * Sie liegen auf einer nicht öffentlichen Disk und werden nur über Routen mit
  * Berechtigungsprüfung ausgeliefert (FileDownloadController). Die öffentliche Disk
@@ -23,6 +23,7 @@ return [
     'directories' => [
         'invoices' => 'invoices',
         'lease_documents' => 'lease-documents',
+        'tenant_documents' => 'tenant-documents',
         'billing_template_images' => 'billing-template-images',
         'settlement_claims' => 'settlement-claims',
         'account_transfers' => 'account-transfers',

@@ -165,7 +165,7 @@ paths:
       - { name: tenant, in: path, required: true, schema: { type: integer } }
     get:
       tags: [Mieter]
-      summary: Mieter anzeigen (inkl. Mietverträge)
+      summary: Mieter anzeigen (inkl. Mietverträge und Dokumente)
       responses:
         '200': { $ref: '#/components/responses/Tenant' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1429,6 +1429,47 @@ paths:
     delete:
       tags: [Mietverträge]
       summary: Mietvertragsdokument löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /tenants/{tenant}/documents:
+    post:
+      tags: [Mieter]
+      summary: Dokument an Mieter anhängen (z. B. Ausweiskopie)
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+      responses:
+        '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /tenant-documents/{tenantDocument}:
+    parameters:
+      - { name: tenantDocument, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Mieter]
+      summary: Mieterdokument herunterladen
+      description: Die Dokumente eines Mieters (id, original_name) stehen in GET /tenants/{tenant} unter documents.
+      responses:
+        '200':
+          description: Dokument (Original-Dateiname im Content-Disposition-Header)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Datei nicht vorhanden }
+    delete:
+      tags: [Mieter]
+      summary: Mieterdokument löschen
       responses:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }

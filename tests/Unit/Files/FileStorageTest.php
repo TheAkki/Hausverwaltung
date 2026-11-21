@@ -21,7 +21,7 @@ class FileStorageTest extends TestCase
 
     public function test_every_kind_has_a_directory_and_an_unknown_one_is_rejected(): void
     {
-        foreach ([FileStorage::INVOICES, FileStorage::LEASE_DOCUMENTS, FileStorage::BILLING_TEMPLATE_IMAGES, FileStorage::SETTLEMENT_CLAIMS, FileStorage::ACCOUNT_TRANSFERS] as $kind) {
+        foreach ([FileStorage::INVOICES, FileStorage::LEASE_DOCUMENTS, FileStorage::TENANT_DOCUMENTS, FileStorage::BILLING_TEMPLATE_IMAGES, FileStorage::SETTLEMENT_CLAIMS, FileStorage::ACCOUNT_TRANSFERS] as $kind) {
             $this->assertNotSame('', FileStorage::directory($kind));
         }
 

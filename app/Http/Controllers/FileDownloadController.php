@@ -8,6 +8,7 @@ use App\Models\BillingTemplateImage;
 use App\Models\Invoice;
 use App\Models\LeaseDocument;
 use App\Models\SettlementClaim;
+use App\Models\TenantDocument;
 use App\Support\FileStorage;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -34,6 +35,13 @@ class FileDownloadController extends Controller
         $this->authorize('view', $leaseDocument->lease);
 
         return FileStorage::response($leaseDocument->file_path, $leaseDocument->original_name, $request->boolean(self::INLINE));
+    }
+
+    public function tenantDocument(Request $request, TenantDocument $tenantDocument): StreamedResponse
+    {
+        $this->authorize('view', $tenantDocument->tenant);
+
+        return FileStorage::response($tenantDocument->file_path, $tenantDocument->original_name, $request->boolean(self::INLINE));
     }
 
     public function billingTemplateImage(BillingTemplate $billingTemplate): StreamedResponse

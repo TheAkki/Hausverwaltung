@@ -19,6 +19,8 @@ final class FileStorage
 
     public const LEASE_DOCUMENTS = 'lease_documents';
 
+    public const TENANT_DOCUMENTS = 'tenant_documents';
+
     public const BILLING_TEMPLATE_IMAGES = 'billing_template_images';
 
     public const SETTLEMENT_CLAIMS = 'settlement_claims';

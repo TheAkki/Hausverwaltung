@@ -40,10 +40,9 @@ class LoginRequest extends FormRequest
     {
         return [
             'email' => ['required', 'string', 'email'],
-            // Nullable so the Admin bootstrapping account (empty password until
-            // the first login) can authenticate; other accounts simply fail the
-            // hash check below since their password is never actually blank.
-            'password' => ['nullable', 'string'],
+            // Kein Konto hat ein leeres Passwort (Startpasswörter sind zufällig,
+            // StartPassword) – ein leeres wird gar nicht erst geprüft.
+            'password' => ['required', 'string'],
         ];
     }
 
@@ -58,7 +57,7 @@ class LoginRequest extends FormRequest
 
         $credentials = [
             'email' => $this->input('email'),
-            'password' => (string) $this->input('password', ''),
+            'password' => (string) $this->input('password'),
         ];
 
         if (! Auth::attempt($credentials, $this->boolean('remember'))) {

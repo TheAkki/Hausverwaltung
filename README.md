@@ -113,9 +113,9 @@ php artisan db:seed --class=ThemeSeeder
 ```
 
 > `php artisan db:seed` ohne `--class` ist für die Entwicklung gedacht. Es legt
-> zusätzlich Testkonten an, darunter `admin@example.com` mit leerem Passwort, und liest
-> Testdaten aus `private-assets/seeddata.yaml`. Auf einem erreichbaren Server nicht
-> verwenden.
+> zusätzlich das Konto für `ADMIN_EMAIL` mit Startpasswort an (wie `hv:admin`; gibt es
+> es schon, bricht `db:seed` ab) und liest Testdaten aus `private-assets/seeddata.yaml`.
+> Auf einem erreichbaren Server nicht verwenden.
 
 ### Starten
 

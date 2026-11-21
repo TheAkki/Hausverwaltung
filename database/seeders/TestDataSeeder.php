@@ -20,6 +20,7 @@ use Database\Seeders\Concerns\ParsesYamlValues;
 use Database\Seeders\Concerns\SeedsBillingTemplates;
 use Database\Seeders\Concerns\SeedsBuchungen;
 use Database\Seeders\Concerns\SeedsContacts;
+use Database\Seeders\Concerns\SeedsDocuments;
 use Database\Seeders\Concerns\SeedsInvoicesAndCosts;
 use Database\Seeders\Concerns\SeedsLeases;
 use Illuminate\Database\Seeder;
@@ -32,7 +33,8 @@ use Symfony\Component\Yaml\Yaml;
  * The bulk of the field-level logic lives in the Concerns\* traits below, grouped by
  * domain: ParsesYamlValues (generic "Prefix-*" reading, date/decimal/reference
  * parsing), SeedsContacts (Mieter/Rechnungssteller/Vermieter), SeedsBillingTemplates,
- * SeedsLeases (Mietvertrag/Mietintervall), SeedsInvoicesAndCosts (Rechnungen/Kosten,
+ * SeedsLeases (Mietvertrag/Mietintervall), SeedsDocuments ("Dateien" von Mietvertrag
+ * und Mieter), SeedsInvoicesAndCosts (Rechnungen/Kosten,
  * the largest and most intricate part) and SeedsBuchungen (the "Buchungen" block: a
  * parallel entry point reusing Rechnungen's own seeding plus Zahlungen/Forderung-*).
  * This class itself only orchestrates the top-level structure (Account → Sharegroup/
@@ -44,6 +46,7 @@ class TestDataSeeder extends Seeder
     use SeedsBillingTemplates;
     use SeedsBuchungen;
     use SeedsContacts;
+    use SeedsDocuments;
     use SeedsInvoicesAndCosts;
     use SeedsLeases;
 
@@ -490,7 +493,9 @@ class TestDataSeeder extends Seeder
     ): void {
         foreach ($this->entriesMatchingWithKeysUnwrapped($data, 'Mieter') as $key => $tenantData) {
             $this->claimKey($origins, "Mieter-{$key}", $level);
-            $tenantsByKey[$key] = $this->seedTenant($tenantData, $userGroupId);
+            $tenant = $this->seedTenant($tenantData, $userGroupId);
+            $this->seedDocuments($tenant, $tenantData[self::DOCUMENTS_KEY] ?? null, "Mieter \"{$tenant->fullName()}\"");
+            $tenantsByKey[$key] = $tenant;
         }
 
         foreach ($this->entriesMatchingWithKeysUnwrapped($data, 'Rechnungssteller') as $key => $issuerData) {

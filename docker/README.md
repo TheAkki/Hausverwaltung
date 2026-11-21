@@ -32,6 +32,7 @@ http://localhost:8080). Beim ersten Login musst du ein eigenes Passwort vergeben
 |---|---|
 | `hv:admin` | legt das Konto an, falls es fehlt; sonst ändert sich nichts |
 | `hv:admin --reset-password` | neues Startpasswort für das vorhandene Konto; API-Tokens und Anmeldungen des Kontos werden beendet |
+| `hv:password <E-Mail>` | dasselbe für ein beliebiges Konto, z. B. eines, das ein Gesamt-Backup gesperrt wiederhergestellt hat |
 
 Immer mit `docker compose exec -u www-data app php artisan …` aufrufen.
 
@@ -39,7 +40,7 @@ Immer mit `docker compose exec -u www-data app php artisan …` aufrufen.
   **Registrieren** holen. Auch per Profil, Benutzerverwaltung oder API kann sie kein
   Konto bekommen. Der Administrator entsteht nur über diesen Befehl.
 - **Passwort vergessen:** Ohne eingerichteten Mailversand hilft
-  `hv:admin --reset-password`.
+  `hv:admin --reset-password` bzw. für andere Konten `hv:password <E-Mail>`.
 - **Andere Adresse:** Wird `ADMIN_EMAIL` später geändert, legt `hv:admin` ein Konto für
   die neue Adresse an. Das alte Konto bleibt als normaler Benutzer bestehen.
 

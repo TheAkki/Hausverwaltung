@@ -20,13 +20,13 @@ return [
     | Administrator Account
     |--------------------------------------------------------------------------
     |
-    | E-Mail-Adresse des automatisch angelegten Admin-Accounts (siehe
-    | AdminUserSeeder). Dieser Account darf zusätzlich zum eigenen Backup
+    | E-Mail-Adresse des Admin-Accounts (angelegt mit "php artisan hv:admin"
+    | oder AdminUserSeeder, siehe AdministratorAccount). Dieser Account darf zusätzlich zum eigenen Backup
     | auch den Gesamt-Export/-Import aller Einstellungen durchführen.
     |
     */
 
-    'admin_email' => env('ADMIN_EMAIL', 'admin@example.com'),
+    'admin_email' => env('ADMIN_EMAIL', ''),
 
     /*
     |--------------------------------------------------------------------------

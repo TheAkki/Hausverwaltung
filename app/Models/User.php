@@ -86,8 +86,8 @@ class User extends Authenticatable
     }
 
     /**
-     * Whether this user is the bootstrapped Administrator account (see
-     * AdminUserSeeder), which may additionally export/import ALL settings
+     * Whether this user is the Administrator account (ADMIN_EMAIL, see
+     * AdministratorAccount), which may additionally export/import ALL settings
      * (Backup-Konzept), not just its own data.
      */
     public function isAdministrator(): bool

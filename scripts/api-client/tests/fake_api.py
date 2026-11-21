@@ -70,6 +70,7 @@ class FakeApi:
                 (r"/user", self.current_user),
                 (r"/users", self.list_users), (r"/users/(\d+)", self.show_user), (r"/groups", self.list_groups),
                 (r"/groups/(\d+)", self.show_group), (r"/tenants", self.paged("tenants")),
+                (r"/tenants/(\d+)", self.show_tenant),
                 (r"/invoice-issuers", self.paged("invoice-issuers")), (r"/cost-categories", self.plain("cost-categories")),
                 (r"/billing-templates", self.plain("billing-templates")),
                 (r"/management-groups", self.plain("management-groups")),
@@ -94,6 +95,7 @@ class FakeApi:
                 (r"/invoices/(\d+)/file", self.attach_file), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
+                (r"/tenants/(\d+)/documents", self.add_tenant_document),
                 (r"/account-transfers/(\d+)/file", self.file_attacher("transfers")),
                 (r"/invoices/(\d+)/bookings", self.book), (r"/leases/(\d+)/rent-payments/book", self.book_rent),
             ],
@@ -241,6 +243,16 @@ class FakeApi:
         name = files["file"][0]
         return self._add("lease-documents", {"lease_id": int(lease_id), "file_path": f"lease-documents/{name}",
                                              "original_name": name})
+
+    def show_tenant(self, tenant_id, body, query, files):
+        return {**self._get("tenants", tenant_id),
+                "documents": [d for d in self.data["tenant-documents"] if d["tenant_id"] == int(tenant_id)]}
+
+    def add_tenant_document(self, tenant_id, body, query, files):
+        self._get("tenants", tenant_id)
+        name = files["file"][0]
+        return self._add("tenant-documents", {"tenant_id": int(tenant_id), "file_path": f"tenant-documents/{name}",
+                                              "original_name": name})
 
     def update_interval(self, interval_id, body, query, files):
         self._get("lease-intervals", interval_id).update(body)

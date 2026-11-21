@@ -8,7 +8,9 @@ Administrator ist das Konto mit der E-Mail-Adresse aus der Einstellung `ADMIN_EM
 
 Die Adresse des Administrators ist reserviert: Über **Registrieren**, das Profil oder die Benutzerverwaltung kann sie kein anderes Konto bekommen.
 
-In einer Entwicklungsumgebung (`php artisan db:seed`) steht stattdessen ein **Admin-Account** (`admin@example.com`) mit leerem Passwort zur Verfügung. Nach dem ersten Login wirst du automatisch auf die Profilseite geleitet und musst dort ein neues Passwort vergeben, bevor du die restliche Anwendung nutzen kannst.
+In einer Entwicklungsumgebung legt `php artisan db:seed` das Konto für `ADMIN_EMAIL` genauso an und zeigt das Startpasswort an. Gibt es den Administrator schon, bricht `db:seed` ab, ohne etwas zu ändern; Testdaten ziehst du dann mit `php artisan db:seed --class=TestDataSeeder` nach. Ein leeres Passwort nimmt die Anmeldung nie an.
+
+Hat ein anderes Konto sein Passwort vergessen und ist kein Mailversand eingerichtet, setzt `php artisan hv:password <E-Mail-Adresse>` ein neues Startpasswort; auch hier enden alle bisherigen Sitzungen und API-Tokens des Kontos.
 
 Alternativ kannst du dich über **Registrieren** einen eigenen Account anlegen. Dafür werden ein Name, eine gültige E-Mail-Adresse und ein Passwort benötigt. Beim Anlegen wird automatisch eine eigene Benutzergruppe („Gruppe von [Name]“) erzeugt, in der du als Administrator eingetragen bist.
 
@@ -51,6 +53,7 @@ Die **Mieteinnahmen**-Tabelle lässt sich zwischen drei Gruppierungen umschalten
 ## Mieter und Mietverträge
 
 - Unter **Mieter** verwaltest du Namen, Anschrift sowie optional Firma, E-Mail, Handynummer und IBAN/BIC der Mietparteien. Die Liste ist nach der Gruppe gegliedert, in der die Mieter angelegt sind; jede Gruppe zeigt ihre Anzahl.
+- Auf der Detailseite eines Mieters hinterlegst du unter **Dokumente** beliebig viele Dateien (z. B. Selbstauskunft oder Ausweiskopie; PDF, Word oder Bild bis 10 MB). Nur Mitglieder der Gruppe des Mieters können sie öffnen; wird der Mieter gelöscht, verschwinden auch seine Dokumente.
 - Ein **Mietvertrag** verbindet eine Mieteinheit mit einem oder mehreren Mietern. Er hat ein Startdatum, optional ein Enddatum, sowie eine Mietanpassungsart (Fix, Staffel oder Index). Zusätzlich können Kaution, Mindestlaufzeit, Kündigungsfrist und freie Notizen hinterlegt werden.
 - Beim Anlegen eines Mietvertrags über den Dialog **Mietvertrag erstellen** sind die Felder umso stärker vorbelegt und schreibgeschützt, je konkreter der Ausgangspunkt ist (z. B. direkt aus einer Mieteinheit heraus).
 - Mit dem Anlegen eines Mietvertrags wird automatisch das erste **Mietintervall** erzeugt. Ein Mietintervall enthält die aktuell gültige Kaltmiete, die Betriebskostenvorauszahlung, die Personenzahl sowie optional eine Notiz.
@@ -227,7 +230,7 @@ Account-1:
     Ort: "Musterstadt"
 ```
 
-**Dateien** gibst du als Pfad relativ zur `seeddata.yaml` an; erlaubt sind PDF, Word und Bilder bis 10 MB. Ein Mietvertrag nimmt unter `Dateien` eine Liste von Dokumenten (oder einen einzelnen Pfad), eine Rechnung unter `Rechnung` ihren Beleg, eine Forderung unter `Forderung` ihren Beleg. Ein erneuter Lauf lädt eine Datei mit demselben Namen nicht noch einmal hoch:
+**Dateien** gibst du als Pfad relativ zur `seeddata.yaml` an; erlaubt sind PDF, Word und Bilder bis 10 MB. Ein Mietvertrag und ein Mieter nehmen unter `Dateien` eine Liste von Dokumenten (oder einen einzelnen Pfad), eine Rechnung unter `Rechnung` ihren Beleg, eine Forderung unter `Forderung` ihren Beleg. Ein erneuter Lauf lädt eine Datei mit demselben Namen nicht noch einmal hoch:
 
 ```yaml
         Mietvertrag-1:
@@ -235,6 +238,10 @@ Account-1:
           Dateien:
             - dokumente/mietvertrag.pdf
             - dokumente/uebergabeprotokoll.jpg
+
+  Mieter-1:
+    # … wie oben
+    Dateien: dokumente/selbstauskunft.pdf
 ```
 
 Attribute in eckigen Klammern (z. B. `[Beschreibung]`) sind optional; ein Sternchen im Namen (z. B. `Mieteinheit-*`) bedeutet, dass beliebig viele nummerierte Einträge dieser Art vorkommen können (`Mieteinheit-1`, `Mieteinheit-2`, …). Die vollständige, ausführlich kommentierte Schemabeschreibung findest du im Abschnitt "Testdaten" der `Konzept.md` im Projektverzeichnis.
@@ -250,13 +257,13 @@ Der Export enthält alles, was du sehen kannst:
 - deine Profileinstellungen (Name, gewähltes Theme),
 - alle Benutzergruppen, in denen du **Mitglied** bist (gleich mit welcher Rolle) – samt Mitgliederliste und Rollen,
 - die komplette Verwaltungsstruktur dieser Gruppen (Verwaltungsgruppen, Verwaltungseinheiten, Mieteinheiten, Mietverträge mit Mietern und Mietzahlungen, Rechnungssteller, Rechnungen, Kostenzeilen, Konten, Wartungsverträge, Abrechnungsintervalle),
-- alle angehängten Dateien (Rechnungs-PDFs, Mietvertragsdokumente) im Ordner `files/` des Archivs.
+- alle angehängten Dateien (Rechnungs-PDFs, Dokumente der Mietverträge und Mieter) im Ordner `files/` des Archivs.
 
-**Passwörter sind bewusst nicht enthalten.** Beim Import werden die Gruppen aus dem Backup mit allen Daten neu angelegt; du bist Besitzer und Administrator der neuen Gruppen. Die Mitglieder samt Rollen werden nur für Gruppen wieder eingetragen, in denen du **Administrator** warst – und nur für Benutzer, die es auf dem Zielsystem schon gibt. Fehlende Benutzer werden übersprungen und in der Meldung nach dem Import gezählt; Konten legt nur das Gesamt-Backup des Admin-Accounts an.
+**Passwörter sind bewusst nicht enthalten.** Beim Import werden die Gruppen aus dem Backup mit allen Daten neu angelegt; du bist Besitzer und Administrator der neuen Gruppen. Nur deine **persönliche Gruppe** („Gruppe von …“) wird nicht doppelt angelegt: Ihre Daten kommen in deine vorhandene persönliche Gruppe, deren Name bleibt. Die Mitglieder samt Rollen werden nur für Gruppen wieder eingetragen, in denen du **Administrator** warst – und nur für Benutzer, die es auf dem Zielsystem schon gibt. Fehlende Benutzer werden übersprungen und in der Meldung nach dem Import gezählt; Konten legt nur das Gesamt-Backup des Admin-Accounts an.
 
-Der **Admin-Account** kann zusätzlich über **„Alle Einstellungen exportieren“** ein Gesamt-Backup aller Benutzer, Gruppen, Themes, Abrechnungsvorlagen und Kostenkategorien erstellen. Ein solches Gesamt-Backup kann auch nur vom Admin-Account importiert werden; dabei werden die Berechtigungen (Gruppenmitgliedschaften und Rollen) aller Benutzer wiederhergestellt. Fehlende Benutzer werden dabei ohne Passwort und mit Passwortzwang beim ersten Login angelegt.
+Der **Admin-Account** kann zusätzlich über **„Alle Einstellungen exportieren“** ein Gesamt-Backup aller Benutzer, Gruppen, Themes, Abrechnungsvorlagen und Kostenkategorien erstellen. Ein solches Gesamt-Backup kann auch nur vom Admin-Account importiert werden; dabei werden die Berechtigungen (Gruppenmitgliedschaften und Rollen) aller Benutzer wiederhergestellt. Das Gesamt-Backup enthält deshalb – anders als ein Benutzer-Backup – die **Passwort-Hashes** (gesalzen, nie die Passwörter selbst): Fehlende Benutzer werden mit ihrem bisherigen Passwort wiederhergestellt, ihre persönliche Gruppe entsteht neu und nimmt die Daten aus dem Backup auf. Bewahre die Datei so sicher auf wie die Datenbank. Ein Konto ohne passenden Hash (z. B. aus einem älteren Backup oder nach einer Änderung des Hash-Verfahrens) bleibt gesperrt, bis über **„Passwort vergessen“** oder `php artisan hv:password <E-Mail-Adresse>` ein neues gesetzt wird.
 
-**Hinweis:** Der Import legt die enthaltenen Gruppen immer **neu** an, statt bestehende Gruppen zu überschreiben – ein versehentlicher Doppel-Import erzeugt also Duplikate, löscht aber niemals vorhandene Daten.
+**Hinweis:** Der Import legt die enthaltenen Gruppen (außer der persönlichen) immer **neu** an, statt bestehende Gruppen zu überschreiben – ein versehentlicher Doppel-Import erzeugt also Duplikate, löscht aber niemals vorhandene Daten.
 
 ## Mehrsprachigkeit
 

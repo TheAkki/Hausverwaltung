@@ -603,6 +603,9 @@ lang: "de"
       [Mobilfunk]: ""
       [IBAN]: ""
       [BIC]: ""
+      [Dateien]:
+        - Datei 1
+        - Datei n
 
   [Rechnungssteller]:
     [Rechnungssteller-*]:

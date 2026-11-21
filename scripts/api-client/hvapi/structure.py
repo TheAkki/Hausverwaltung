@@ -5,7 +5,7 @@ Umbuchungen."""
 import os
 
 from .base import Base, management_group_of
-from .report import CREATED, EXISTING, UPDATED
+from .report import EXISTING, UPDATED
 from .session import Record, date_only, same
 
 LANDLORD_SCOPE_OVERRIDE = "override"
@@ -117,9 +117,7 @@ class Structure(Base):
         )
         if intervals:
             self.session.apply("Mietintervalle", lease.label, [lease], lambda: self._sync_intervals(lease, list(intervals)))
-        if isinstance(documents, str):
-            documents = [documents]
-        for path in documents:
+        for path in self._as_paths(documents):
             self.lease_document(lease, path)
         return lease
 
@@ -128,15 +126,7 @@ class Structure(Base):
         Mietvertrag schon ein Dokument mit diesem Dateinamen, bleibt es (wie beim Seeder);
         weitere Dateien kommen hinzu."""
         return self.session.apply("Mietvertragsdokument", f"{lease.label}: {os.path.basename(path)}", [lease],
-                                  lambda: self._upload_document(lease, path))
-
-    def _upload_document(self, lease: Record, path: str) -> str:
-        name, content = self.file(path)
-        if any(document.get("original_name") == name for document in self._lease_details(lease).get("documents") or []):
-            return EXISTING
-        self.client.upload(f"{self._lease_path(lease)}/documents", {}, {"file": (name, content)})
-        self.session.forget(self._lease_path(lease))
-        return CREATED
+                                  lambda: self._upload_document(self._lease_path(lease), path))
 
     def _find_lease(self, rental_unit: Record, start_date: str) -> dict | None:
         return next((lease for lease in self.session.cached("/leases", {"show_expired": True})

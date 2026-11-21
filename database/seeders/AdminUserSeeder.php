@@ -2,31 +2,40 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use App\Services\AdministratorAccount;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 /**
- * Bootstraps the default Admin account (see resources/docs/anleitung.md).
+ * Legt das Konto des Administrators (ADMIN_EMAIL) wie "php artisan hv:admin" mit
+ * einem zufälligen Startpasswort an, das nur jetzt angezeigt wird und beim ersten
+ * Login geändert werden muss. Gibt es das Konto schon, bricht der Seeder (und damit
+ * "php artisan db:seed") ab – ein vorhandener Administrator wird nie verändert;
+ * ein neues Passwort setzt "php artisan hv:admin --reset-password".
  */
 class AdminUserSeeder extends Seeder
 {
-    /**
-     * Creates the default Admin account with an empty password. The UserObserver
-     * takes care of creating the owner group. must_change_password forces the
-     * account to set a real password (via the ForcePasswordChange middleware)
-     * right after the first login.
-     */
-    public function run(): void
+    public function run(AdministratorAccount $account): void
     {
-        $user = User::firstOrCreate(
-            ['email' => 'admin@example.com'],
-            ['name' => 'Admin', 'password' => Hash::make('')]
-        );
+        $problem = $account->configurationProblem();
 
-        if ($user->wasRecentlyCreated) {
-            $user->must_change_password = true;
-            $user->save();
+        if ($problem !== null) {
+            throw new \RuntimeException("Administrator-Konto: {$problem}");
         }
+
+        $existing = $account->find();
+
+        if ($existing !== null) {
+            throw new \RuntimeException(
+                "Das Administrator-Konto ({$existing->email}) existiert bereits – db:seed bricht ab. "
+                .'Testdaten nachziehen: php artisan db:seed --class=TestDataSeeder; '
+                .'neues Passwort: php artisan hv:admin --reset-password.'
+            );
+        }
+
+        [$user, $password] = $account->create();
+
+        $this->command?->info("Administrator angelegt: {$user->email}");
+        $this->command?->line("  Startpasswort: {$password}");
+        $this->command?->line('Es wird nur jetzt angezeigt und muss beim ersten Login geändert werden.');
     }
 }

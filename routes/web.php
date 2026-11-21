@@ -35,6 +35,7 @@ use App\Http\Controllers\SettlementClaimController;
 use App\Http\Controllers\TaxOverviewController;
 use App\Http\Controllers\TemplateHelpController;
 use App\Http\Controllers\TenantController;
+use App\Http\Controllers\TenantDocumentController;
 use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\UnassignedBookingController;
 use App\Http\Controllers\UserController;
@@ -94,10 +95,13 @@ Route::middleware('auth')->group(function () {
     Route::resource('leases', LeaseController::class);
     Route::post('/leases/{lease}/documents', [LeaseDocumentController::class, 'store'])->name('leases.documents.store');
     Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
+    Route::post('/tenants/{tenant}/documents', [TenantDocumentController::class, 'store'])->name('tenants.documents.store');
+    Route::delete('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'destroy'])->name('tenant-documents.destroy');
 
     // Hochgeladene Dateien nur mit Berechtigungsprüfung (nicht öffentliche Disk).
     Route::get('/files/invoices/{invoice}', [FileDownloadController::class, 'invoice'])->name('files.invoice');
     Route::get('/files/lease-documents/{leaseDocument}', [FileDownloadController::class, 'leaseDocument'])->name('files.lease-document');
+    Route::get('/files/tenant-documents/{tenantDocument}', [FileDownloadController::class, 'tenantDocument'])->name('files.tenant-document');
     Route::get('/files/billing-templates/{billingTemplate}/header-image', [FileDownloadController::class, 'billingTemplateImage'])->name('files.billing-template-image');
     Route::get('/files/billing-templates/{billingTemplate}/footer-image', [FileDownloadController::class, 'billingTemplateFooterImage'])->name('files.billing-template-footer-image');
     Route::get('/files/billing-template-images/{billingTemplateImage}', [FileDownloadController::class, 'billingTemplateExtraImage'])->name('files.billing-template-extra-image');

@@ -53,6 +53,34 @@
                     @endforelse
                 </ul>
             </div>
+
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+                <h3 class="font-semibold mb-4">{{ __('Dokumente') }}</h3>
+                <ul class="text-sm divide-y mb-4">
+                    @forelse ($tenant->documents as $document)
+                        <li class="py-2 flex justify-between items-center">
+                            <a href="{{ route('files.tenant-document', $document) }}" class="hover:underline">{{ $document->original_name }}</a>
+                            <form method="POST" action="{{ route('tenant-documents.destroy', $document) }}" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
+                            </form>
+                        </li>
+                    @empty
+                        <li class="py-2 text-gray-500">{{ __('Keine Dokumente vorhanden.') }}</li>
+                    @endforelse
+                </ul>
+
+                <form method="POST" action="{{ route('tenants.documents.store', $tenant) }}" enctype="multipart/form-data" class="flex items-end gap-3">
+                    @csrf
+                    <div class="flex-1">
+                        <x-input-label for="tenant_document" :value="__('Datei hochladen (PDF, Word, Bild)')" />
+                        <input id="tenant_document" name="{{ \App\Services\AttachedDocuments::FIELD_FILE }}" type="file" accept=".{{ implode(',.', \App\Support\FileStorage::ALLOWED_EXTENSIONS) }}" required class="mt-1 block w-full text-sm">
+                        <x-input-error :messages="$errors->get(\App\Services\AttachedDocuments::FIELD_FILE)" class="mt-2" />
+                    </div>
+                    <x-primary-button>{{ __('Hochladen') }}</x-primary-button>
+                </form>
+            </div>
         </div>
     </div>
 </x-app-layout>

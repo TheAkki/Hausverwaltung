@@ -1,5 +1,7 @@
 """Stammdaten einer Gruppe: Vermieter, Mieter, Rechnungssteller, Kategorien, Vorlagen."""
 
+import os
+
 from .base import SEPARATOR, Base, without_none
 from .report import CREATED, EXISTING, UPDATED
 from .session import FAILED, Record
@@ -61,14 +63,24 @@ class MasterData(Base):
         return self.session.apply("Vermieter", group.label, [group],
                                   lambda: self.client.put(f"/groups/{group.id}/landlord", fields) and None)
 
-    def tenant(self, group: Record, **fields) -> Record:
-        """Mieter; wiedererkannt an Name und Anschrift."""
+    def tenant(self, group: Record, documents=(), **fields) -> Record:
+        """Mieter; wiedererkannt an Name und Anschrift. ``documents`` sind Dateien des
+        Mieters (z. B. Ausweiskopie, Selbstauskunft), relativ zur Datendatei."""
         key = {field: fields.get(field) for field in TENANT_KEY_FIELDS}
-        return self.session.ensure(
+        tenant = self.session.ensure(
             "Mieter", " ".join(str(v) for v in (fields.get("first_name"), fields.get("last_name")) if v), [group],
             find=lambda: self.first_match(self.session.cached("/tenants"), {"user_group_id": group.id, **key}),
             create=lambda: self._appended("/tenants", {**fields, "user_group_id": group.id}),
         )
+        for path in self._as_paths(documents):
+            self.tenant_document(tenant, path)
+        return tenant
+
+    def tenant_document(self, tenant: Record, path: str) -> bool:
+        """Dokument eines Mieters hochladen, relativ zur Datendatei. Hat der Mieter schon
+        ein Dokument mit diesem Dateinamen, bleibt es (wie beim Seeder)."""
+        return self.session.apply("Mieterdokument", f"{tenant.label}: {os.path.basename(path)}", [tenant],
+                                  lambda: self._upload_document(f"/tenants/{tenant.id}", path))
 
     def invoice_issuer(self, group: Record, **fields) -> Record:
         """Rechnungssteller (Firma oder Person); wiedererkannt an Name, PLZ und Ort."""

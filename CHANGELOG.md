@@ -12,7 +12,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 - **Struktur:** Verwaltungsgruppen, Häuser, Mieteinheiten und Abrechnungszeiträume.
 - **Mieter und Mietverträge:** Mietintervalle, gekoppelte Verträge, Vertragsdokumente
-  und Zuordnung der Mieteingänge.
+  und Zuordnung der Mieteingänge. Auch ein Mieter hat Dokumente (z. B. Selbstauskunft) –
+  in Weboberfläche, API (`POST /api/tenants/{id}/documents`, `GET`/`DELETE
+  /api/tenant-documents/{id}`), Seeder (`Dateien` unter `Mieter-*`), Python-Client
+  (`tenant(…, documents=[…])`, `tenant_document()`) und Backup.
 - **Rechnungen:** einmalig und wiederkehrend, mit Kostenkategorien, Betragsintervallen,
   Belegen, Buchungen und Prognose künftiger Beträge. Die Betragsintervalle werden an der
   Rechnung gespeichert. Auch beim Bearbeiten steht der Beleg deutlich mit „Öffnen“ und
@@ -44,6 +47,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 - **Dateien geschützt:** Belege, Mietvertragsdokumente und Kopfbilder liegen nicht mehr
   öffentlich unter `/storage`, sondern werden nur an Berechtigte ausgeliefert; vorhandene
   Dateien zieht die Migration um.
+- **Keine verwaisten Dateien:** Wird eine Gruppe, Verwaltungsgruppe, Verwaltungs- oder
+  Mieteinheit, ein Mietvertrag, Konto, Rechnungssteller oder Benutzer gelöscht,
+  verschwinden auch die Dateien der mitgelöschten Dokumente, Belege und Vorlagenbilder –
+  erst nach dem Festschreiben und nur Dateien, die zu diesen Zeilen gehörten.
 - **Bedienungsanleitung** mit Screenshots aus Beispieldaten (`php artisan docs:screenshots`).
 - **Bilder in Abrechnungsvorlagen:** neben dem Kopfbild ein Fußbild (`$footerImage`) und
   beliebig viele weitere, benannte Bilder (`$images['name']`) – in Weboberfläche, API,
@@ -64,10 +71,16 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   Python-Client fragt bereits geladene Listen nicht erneut ab.
 - **Backup (Web und API):** Der Export enthält alle sichtbaren Daten, also jede Gruppe, in
   der man Mitglied ist. Der Import spielt alle Daten wieder ein; Mitglieder und Rollen
-  nur für Gruppen, in denen man Admin war, und nur für vorhandene Konten. Konten legt nur
-  das Gesamt-Backup des Administrators an.
+  nur für Gruppen, in denen man Admin war, und nur für vorhandene Konten. Die persönliche
+  Gruppe wird nicht doppelt angelegt; ihre Daten kommen in die vorhandene. Konten legt nur
+  das Gesamt-Backup des Administrators an – mit dem gesicherten Passwort-Hash, nie mit
+  leerem Passwort; ohne passenden Hash bleibt das Konto bis „Passwort vergessen“ gesperrt.
 - **Administrator:** Konto für `ADMIN_EMAIL` per `php artisan hv:admin` mit zufälligem
-  Startpasswort, `--reset-password` als Notfallzugang. Die Adresse ist für
+  Startpasswort, `--reset-password` als Notfallzugang. `php artisan db:seed` legt es
+  genauso an und bricht ab, wenn es schon existiert; es entstehen keine Konten mit leerem
+  oder bekanntem Passwort mehr, und die Anmeldung lehnt ein leeres Passwort ab. Auch beim
+  erzwungenen Passwortwechsel ist das bisherige Passwort anzugeben. `php artisan
+  hv:password <E-Mail>` setzt ein neues Startpasswort für ein beliebiges Konto. Die Adresse ist für
   Registrierung, Profil und API gesperrt.
 - **REST-API:** mit OpenAPI-Dokumentation (`/api-docs`) und Python-Client für den
   Datenimport. Gemeinsame Gruppen legt der Anwender dort selbst an

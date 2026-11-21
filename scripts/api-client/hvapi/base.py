@@ -2,6 +2,7 @@
 
 import os
 
+from .report import CREATED, EXISTING
 from .session import DataError, Record, Session, same
 
 SEPARATOR = "::"
@@ -23,6 +24,23 @@ class Base:
             raise DataError(f"Datei nicht gefunden: {full}")
         with open(full, "rb") as handle:
             return os.path.basename(full), handle.read()
+
+    def _upload_document(self, owner_path: str, path: str) -> str:
+        """Lädt eine Datei als Dokument von ``owner_path`` hoch (z. B. "/leases/3" oder
+        "/tenants/7"), außer dort gibt es schon ein Dokument mit diesem Dateinamen."""
+        name, content = self.file(path)
+        details = self.session.cached(owner_path)
+        documents = (details[0] if details else {}).get("documents") or []
+        if any(document.get("original_name") == name for document in documents):
+            return EXISTING
+        self.client.upload(f"{owner_path}/documents", {}, {"file": (name, content)})
+        self.session.forget(owner_path)
+        return CREATED
+
+    @staticmethod
+    def _as_paths(documents) -> list:
+        """Ein einzelner Pfad gilt als Liste mit einem Eintrag (wie "Dateien" im Seeder)."""
+        return [documents] if isinstance(documents, str) else list(documents)
 
     def _created(self, path: str, body: dict) -> dict:
         """Legt einen Datensatz an und verwirft die zwischengespeicherte Liste."""

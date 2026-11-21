@@ -7,7 +7,7 @@ namespace Tests\Feature;
 use App\Models\AccountTransfer;
 use App\Models\Lease;
 use App\Models\SettlementClaim;
-use App\Services\LeaseDocuments;
+use App\Services\AttachedDocuments;
 use App\Services\RecordReceipt;
 use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,7 +16,7 @@ use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
 /**
- * LeaseDocuments und RecordReceipt::attachPath(): Dateien aus dem Dateisystem
+ * AttachedDocuments und RecordReceipt::attachPath(): Dateien aus dem Dateisystem
  * anhängen, wie es der Seeder tut, und FileStorage::assertAcceptablePath().
  */
 class LeaseDocumentsServiceTest extends TestCase
@@ -58,7 +58,7 @@ class LeaseDocumentsServiceTest extends TestCase
     {
         $lease = $this->lease();
         $path = $this->localFile('vertrag.pdf', '%PDF-vertrag');
-        $service = app(LeaseDocuments::class);
+        $service = app(AttachedDocuments::class);
 
         $first = $service->attachPath($lease, $path);
         $again = $service->attachPath($lease, $path);
@@ -73,7 +73,7 @@ class LeaseDocumentsServiceTest extends TestCase
     public function test_documents_with_other_names_are_added(): void
     {
         $lease = $this->lease();
-        $service = app(LeaseDocuments::class);
+        $service = app(AttachedDocuments::class);
 
         $service->attachPath($lease, $this->localFile('a.pdf'));
         $service->attachPath($lease, $this->localFile('b.png', 'PNG'));
@@ -85,12 +85,31 @@ class LeaseDocumentsServiceTest extends TestCase
     public function test_remove_deletes_file_and_record(): void
     {
         $lease = $this->lease();
-        $document = app(LeaseDocuments::class)->attachPath($lease, $this->localFile('weg.pdf'));
+        $document = app(AttachedDocuments::class)->attachPath($lease, $this->localFile('weg.pdf'));
 
-        app(LeaseDocuments::class)->remove($document);
+        app(AttachedDocuments::class)->remove($document);
 
         FileStorage::disk()->assertMissing($document->file_path);
         $this->assertSame(0, $lease->documents()->count());
+    }
+
+    // KI-generiert
+    public function test_tenant_documents_use_their_own_directory_once_per_name_and_can_be_removed(): void
+    {
+        $tenant = $this->makeTenant($this->apiUser());
+        $service = app(AttachedDocuments::class);
+
+        $first = $service->attachPath($tenant, $this->localFile('ausweis.pdf'));
+        $again = $service->attachPath($tenant, $this->localFile('ausweis.pdf'));
+
+        $this->assertSame($first->id, $again->id);
+        $this->assertStringStartsWith(FileStorage::directory(FileStorage::TENANT_DOCUMENTS).'/', $first->file_path);
+        $this->assertSame($tenant->id, $first->tenant->id);
+
+        $service->remove($first);
+
+        FileStorage::disk()->assertMissing($first->file_path);
+        $this->assertSame(0, $tenant->documents()->count());
     }
 
     // KI-generiert
@@ -99,7 +118,7 @@ class LeaseDocumentsServiceTest extends TestCase
         $lease = $this->lease();
 
         try {
-            app(LeaseDocuments::class)->attachPath($lease, $this->localFile('daten.exe', 'MZ'));
+            app(AttachedDocuments::class)->attachPath($lease, $this->localFile('daten.exe', 'MZ'));
             $this->fail('Ein unzulässiger Dateityp muss abgelehnt werden.');
         } catch (\InvalidArgumentException $exception) {
             $this->assertStringContainsString('Das Dokument "daten.exe" hat keinen erlaubten Dateityp', $exception->getMessage());

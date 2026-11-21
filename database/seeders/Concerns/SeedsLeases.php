@@ -5,7 +5,6 @@ namespace Database\Seeders\Concerns;
 use App\Models\Lease;
 use App\Models\RentalUnit;
 use App\Models\Tenant;
-use App\Services\LeaseDocuments;
 use Carbon\Carbon;
 
 /**
@@ -117,53 +116,9 @@ trait SeedsLeases
             $this->seedLeaseIntervals($lease, $intervalEntries, $defaultColdRent, $defaultUtilityAdvance);
         }
 
-        $this->seedLeaseDocuments($lease, $data['Dateien'] ?? null, "\"{$rentalUnit->label()}\" (Beginn {$start})");
+        $this->seedDocuments($lease, $data[self::DOCUMENTS_KEY] ?? null, "Mietvertrag \"{$rentalUnit->label()}\" (Beginn {$start})");
 
         return $lease;
-    }
-
-    /**
-     * "Dateien": Dokumente des Mietvertrags als Liste lokaler Pfade (Konzept.md
-     * "### Mietvertrag"); ein einzelner Pfad ohne Liste gilt als Liste mit einem Eintrag.
-     * Ein Dokument mit demselben Dateinamen bleibt bei einem erneuten Lauf unverändert.
-     * Eine leere oder fehlerhafte Angabe bricht den Seed ab, statt still übergangen zu
-     * werden.
-     */
-    private function seedLeaseDocuments(Lease $lease, mixed $files, string $context): void
-    {
-        if ($files === null) {
-            return;
-        }
-
-        foreach ($this->leaseDocumentPaths($files, $context) as $path) {
-            try {
-                app(LeaseDocuments::class)->attachPath($lease, $this->resolveLocalAssetPath($path));
-            } catch (\RuntimeException|\InvalidArgumentException $exception) {
-                throw new \RuntimeException("Mietvertrag {$context}, Dateien: {$exception->getMessage()}", previous: $exception);
-            }
-        }
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function leaseDocumentPaths(mixed $files, string $context): array
-    {
-        if (is_string($files)) {
-            $files = [$files];
-        }
-
-        if (! is_array($files) || ! array_is_list($files)) {
-            throw new \RuntimeException("Mietvertrag {$context}: \"Dateien\" muss eine Liste von Pfaden sein.");
-        }
-
-        $paths = array_map(fn (mixed $path): string => is_string($path) ? trim($path) : '', $files);
-
-        if ($paths === [] || in_array('', $paths, true)) {
-            throw new \RuntimeException("Mietvertrag {$context}: \"Dateien\" enthält einen leeren oder ungültigen Pfad.");
-        }
-
-        return $paths;
     }
 
     /**

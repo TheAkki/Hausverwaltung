@@ -19,9 +19,10 @@ def importieren(hv):
     hv.group_landlord(gruppe, name="Erbengemeinschaft Beispiel", street="Lindenweg 2",
                       postal_code="01234", city="Musterstadt", iban="DE02120300000000202051")
 
-    # Mieter
+    # Mieter, optional mit Dokumenten (documents), z. B. einer Selbstauskunft
     meier = hv.tenant(gruppe, salutation="Frau", first_name="Maria", last_name="Meier",
-                      street="Musterstraße 1", postal_code="01234", city="Musterstadt")
+                      street="Musterstraße 1", postal_code="01234", city="Musterstadt",
+                      documents=["dokumente/selbstauskunft-meier.pdf"])
     schulz = hv.tenant(gruppe, salutation="Herr", first_name="Stefan", last_name="Schulz",
                        street="Musterstraße 1", postal_code="01234", city="Musterstadt")
 

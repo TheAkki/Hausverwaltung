@@ -24,11 +24,13 @@ use App\Models\RentalUnit;
 use App\Models\RentPayment;
 use App\Models\SettlementClaim;
 use App\Models\Tenant;
+use App\Models\TenantDocument;
 use App\Models\Theme;
 use App\Models\User;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -52,9 +54,14 @@ use ZipArchive;
  *
  * The ZIP contains a `backup.json` with the structured data plus a `files/`
  * directory holding the attached documents (invoice PDFs, lease documents,
- * billing template header images). Passwords are deliberately NOT exported:
- * users that do not exist yet on import are recreated with an empty password
- * and a forced password change, exactly like the Admin-Account bootstrap flow.
+ * billing template header images). Only the full backup of the Administrator
+ * contains the password hashes (salted, never the passwords themselves), so
+ * restored accounts keep their passwords; a user backup never contains any.
+ * An account without a usable hash is restored locked (random password,
+ * forced change) until the Administrator sets a new password.
+ *
+ * Die persönliche Gruppe ("Gruppe von …", entsteht mit dem Konto) wird nicht
+ * doppelt angelegt: Ihre Daten kommen in die vorhandene persönliche Gruppe.
  */
 class BackupService
 {
@@ -123,6 +130,15 @@ class BackupService
 
     private ?ZipArchive $importZip = null;
 
+    /** E-Mail-Adresse des Kontos, das das gerade importierte Backup erstellt hat. */
+    private string $exporterEmail = '';
+
+    /** Länge des zufälligen Passworts eines gesperrt wiederhergestellten Kontos. */
+    private const LOCKED_PASSWORD_LENGTH = 40;
+
+    /** Kennzeichen der persönlichen Gruppe ihres Besitzers im Backup. */
+    private const PERSONAL_FLAG = 'personal';
+
     /**
      * Exports the given user's own data (type "user") as a ZIP file and returns
      * its absolute path (a temp file the caller should download and delete).
@@ -162,10 +178,15 @@ class BackupService
             'type' => 'full',
             'exported_at' => now()->toIso8601String(),
             'exported_by' => $administrator->email,
+            // Mit Passwort-Hash (gesalzen), damit sich nach einer Wiederherstellung
+            // jeder mit seinem bisherigen Passwort anmeldet. Nur hier – das
+            // Gesamt-Backup darf ausschließlich der Administrator erstellen.
             'users' => User::orderBy('id')->get()->map(fn (User $user) => [
                 'name' => $user->name,
                 'email' => $user->email,
                 'theme_slug' => $user->theme?->slug,
+                'password_hash' => $user->getAuthPassword(),
+                'must_change_password' => (bool) $user->must_change_password,
             ])->all(),
             'themes' => Theme::where('is_builtin', false)->orderBy('id')->get()
                 ->map(fn (Theme $theme) => $theme->only(['name', 'slug', 'css']))->all(),
@@ -241,6 +262,7 @@ class BackupService
     private function importData(User $user, array $data): string
     {
         $isFull = ($data['type'] ?? 'user') === 'full';
+        $this->exporterEmail = strtolower(trim((string) ($data['exported_by'] ?? $data['profile']['email'] ?? '')));
 
         if ($isFull) {
             foreach ($data['themes'] ?? [] as $theme) {
@@ -273,7 +295,7 @@ class BackupService
             }
 
             foreach ($data['users'] ?? [] as $userData) {
-                $this->findOrCreateUser($userData['email'], $userData['name'], $userData['theme_slug'] ?? null);
+                $this->findOrCreateUser($userData['email'], $userData['name'], $userData);
             }
         } else {
             // Profileinstellungen: Name und Theme des importierenden Benutzers
@@ -323,6 +345,7 @@ class BackupService
             'name' => $group->name,
             'description' => $group->description,
             'owner_email' => $group->owner?->email,
+            self::PERSONAL_FLAG => $group->owner?->personalGroup()?->id === $group->id,
             'members' => $group->users->map(fn (User $member) => [
                 'name' => $member->name,
                 'email' => $member->email,
@@ -335,6 +358,7 @@ class BackupService
                         'salutation', 'last_name', 'first_name', 'company_name', 'street', 'postal_code', 'city',
                         'email', 'mobile_phone', 'iban', 'bic', 'notes',
                     ]),
+                    'documents' => $this->documentEntries($tenant->documents()),
                 ])->all(),
             'invoice_issuers' => InvoiceIssuer::where('user_group_id', $group->id)->orderBy('id')->get()
                 ->map(fn (InvoiceIssuer $issuer) => [
@@ -477,9 +501,7 @@ class BackupService
                     'coupled_to_lease_ref' => $lease->coupled_to_lease_id,
                     'tenant_refs' => $lease->tenants()->pluck('tenants.id')->all(),
                     'settlement_claims' => $this->exportSettlementClaims($lease->settlementClaims()->orderBy('id')->get()),
-                    'documents' => $lease->documents()->orderBy('id')->get()
-                        ->map(fn (LeaseDocument $document) => $this->fileEntry($document->file_path, $document->original_name))
-                        ->filter()->values()->all(),
+                    'documents' => $this->documentEntries($lease->documents()),
                     'intervals' => $lease->leaseIntervals()->orderBy('id')->get()->map(fn (LeaseInterval $interval) => [
                         'ref' => $interval->id,
                         'start_date' => $interval->start_date?->toDateString(),
@@ -595,7 +617,7 @@ class BackupService
             ? $this->findOrCreateUser($groupData['owner_email'], $groupData['owner_email'])
             : $importer;
 
-        $group = Group::create([
+        $group = $this->personalTarget($owner, $groupData, $isFull) ?? Group::create([
             'name' => $groupData['name'],
             'description' => $groupData['description'] ?? null,
             'owner_id' => $owner->id,
@@ -620,6 +642,7 @@ class BackupService
                     'email', 'mobile_phone', 'iban', 'bic', 'notes',
                 ])->all(),
             ]);
+            $this->restoreDocuments($tenant->documents(), $tenantData['documents'] ?? [], FileStorage::TENANT_DOCUMENTS);
             $this->tenantMap[$tenantData['ref']] = $tenant->id;
         }
 
@@ -668,6 +691,30 @@ class BackupService
      *
      * @param  array<string, mixed>  $groupData
      */
+    /**
+     * Die vorhandene persönliche Gruppe des Besitzers, wenn $groupData die
+     * persönliche Gruppe ist – statt einer zweiten "Gruppe von …". Beim
+     * Benutzer-Import gilt das nur für die persönliche Gruppe dessen, der das
+     * Backup erstellt hat (persönliche Gruppen anderer, in denen er Mitglied war,
+     * werden eigene Gruppen des Importierenden). null: neue Gruppe anlegen.
+     *
+     * @param  array<string, mixed>  $groupData
+     */
+    private function personalTarget(User $owner, array $groupData, bool $isFull): ?Group
+    {
+        if (($groupData[self::PERSONAL_FLAG] ?? false) !== true) {
+            return null;
+        }
+
+        $groupOwner = strtolower(trim((string) ($groupData['owner_email'] ?? '')));
+
+        if (! $isFull && ($groupOwner === '' || $groupOwner !== $this->exporterEmail)) {
+            return null;
+        }
+
+        return $owner->personalGroup();
+    }
+
     private function wasGroupAdmin(User $importer, array $groupData): bool
     {
         foreach ($groupData['members'] ?? [] as $member) {
@@ -681,8 +728,8 @@ class BackupService
 
     /**
      * Mitglieder mit ihrer damaligen Rolle wieder eintragen. Fehlende Konten legt
-     * nur der Gesamt-Import des Administrators an (ohne Passwort, mit
-     * Passwortzwang); ein Benutzer-Import überspringt sie.
+     * nur der Gesamt-Import des Administrators an (findOrCreateUser()); ein
+     * Benutzer-Import überspringt sie.
      *
      * @param  array<int, array<string, mixed>>  $members
      */
@@ -937,19 +984,7 @@ class BackupService
             ->all();
         $lease->tenants()->sync($tenantIds);
 
-        foreach ($data['documents'] ?? [] as $documentData) {
-            $path = $this->restoreFile($documentData, FileStorage::LEASE_DOCUMENTS);
-
-            if ($path === null) {
-                continue;
-            }
-
-            LeaseDocument::create([
-                'lease_id' => $lease->id,
-                'file_path' => $path,
-                'original_name' => $documentData['original_name'] ?? basename($path),
-            ]);
-        }
+        $this->restoreDocuments($lease->documents(), $data['documents'] ?? [], FileStorage::LEASE_DOCUMENTS);
 
         foreach ($data['intervals'] ?? [] as $intervalData) {
             $interval = LeaseInterval::create([
@@ -1072,11 +1107,16 @@ class BackupService
     }
 
     /**
-     * Users are matched by e-mail; missing ones are recreated WITHOUT a password
-     * (backups deliberately contain no password hashes) and must set one on
-     * first login – the same bootstrap flow as the Admin-Account.
+     * Users are matched by e-mail. A missing one is recreated with the password
+     * hash from the full backup ($userData, see exportFull()); without a usable
+     * hash (older backup, other hashing configuration, a member only listed in a
+     * group) the account is locked: random password and forced change until a new
+     * one is set ("Passwort vergessen" or php artisan hv:password). Never an empty password – anyone knowing the
+     * address could log in with it.
+     *
+     * @param  array<string, mixed>  $userData  Eintrag aus "users" des Gesamt-Backups
      */
-    private function findOrCreateUser(string $email, string $name, ?string $themeSlug = null): User
+    private function findOrCreateUser(string $email, string $name, array $userData = []): User
     {
         $email = strtolower($email);
         $user = User::where('email', $email)->first();
@@ -1085,16 +1125,32 @@ class BackupService
             return $user;
         }
 
+        $hash = $this->restorableHash($userData['password_hash'] ?? null);
+        $themeSlug = is_string($userData['theme_slug'] ?? null) ? $userData['theme_slug'] : null;
+
         $user = User::create([
             'name' => $name,
             'email' => $email,
-            'password' => Hash::make(''),
+            'password' => $hash ?? Str::password(self::LOCKED_PASSWORD_LENGTH),
             'theme_id' => $themeSlug !== null ? Theme::where('slug', $themeSlug)->value('id') : null,
         ]);
-        $user->must_change_password = true;
+        $user->must_change_password = $hash === null || (bool) ($userData['must_change_password'] ?? false);
         $user->save();
 
         return $user;
+    }
+
+    /**
+     * Der Hash aus dem Backup, wenn er zur Hash-Konfiguration dieses Systems passt
+     * (sonst lehnt das Modell ihn ab); null, wenn er fehlt oder nicht passt.
+     */
+    private function restorableHash(mixed $hash): ?string
+    {
+        if (! is_string($hash) || $hash === '' || ! Hash::isHashed($hash)) {
+            return null;
+        }
+
+        return Hash::verifyConfiguration($hash) ? $hash : null;
     }
 
     /**
@@ -1116,6 +1172,39 @@ class BackupService
                 ->filter(fn (array $image) => $image['file'] !== null)
                 ->values()->all(),
         ];
+    }
+
+    /**
+     * Dokumente eines Mietvertrags oder Mieters als Dateieinträge des Backups;
+     * Dokumente, deren Datei fehlt, entfallen.
+     *
+     * @param  HasMany<LeaseDocument, Lease>|HasMany<TenantDocument, Tenant>  $documents
+     * @return list<array<string, mixed>>
+     */
+    private function documentEntries(HasMany $documents): array
+    {
+        return $documents->orderBy('id')->get()
+            ->map(fn (LeaseDocument|TenantDocument $document) => $this->fileEntry($document->file_path, $document->original_name))
+            ->filter()->values()->all();
+    }
+
+    /**
+     * Stellt die Dokumente eines Mietvertrags oder Mieters aus dem Backup wieder her;
+     * Einträge ohne Datei im Archiv werden übergangen.
+     *
+     * @param  HasMany<LeaseDocument, Lease>|HasMany<TenantDocument, Tenant>  $documents
+     * @param  mixed  $entries  Dateieinträge aus backup.json (ungeprüft)
+     */
+    private function restoreDocuments(HasMany $documents, mixed $entries, string $kind): void
+    {
+        foreach (is_array($entries) ? $entries : [] as $entry) {
+            $path = $this->restoreFile(is_array($entry) ? $entry : null, $kind);
+
+            if ($path !== null) {
+                $name = $entry['original_name'] ?? null;
+                $documents->create(['file_path' => $path, 'original_name' => is_string($name) && $name !== '' ? $name : basename($path)]);
+            }
+        }
     }
 
     /**
@@ -1164,7 +1253,7 @@ class BackupService
      */
     private function restoreFile(?array $entry, string $kind): ?string
     {
-        if ($entry === null || empty($entry['path']) || $this->importZip === null) {
+        if ($entry === null || ! is_string($entry['path'] ?? null) || $entry['path'] === '' || $this->importZip === null) {
             return null;
         }
 

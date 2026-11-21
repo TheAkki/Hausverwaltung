@@ -20,6 +20,7 @@ use App\Support\FileStorage;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use ZipArchive;
@@ -165,7 +166,7 @@ class BackupTest extends TestCase
         $zipPath = app(BackupService::class)->export($user->fresh());
 
         // KI-generiert: Ein Benutzer-Import legt keine Konten an (sonst könnte eine
-        // präparierte Datei Konten mit leerem Passwort erzeugen) – das fehlende
+        // präparierte Datei Konten mit bekanntem Passwort erzeugen) – das fehlende
         // Mitglied wird übersprungen und in der Zusammenfassung genannt.
         $goneEmail = $gone->email;
         $gone->groups()->detach();
@@ -178,7 +179,9 @@ class BackupTest extends TestCase
 
         $this->assertStringContainsString('1 Gruppe(n) importiert.', $summary);
         $this->assertStringContainsString('1 Mitglied(er) ohne Konto', $summary);
-        $this->assertSame($groupsBefore + 1, Group::count());
+        // KI-generiert: Die persönliche Gruppe wird nicht doppelt angelegt – ihre
+        // Daten kommen in die vorhandene "Gruppe von …".
+        $this->assertSame($groupsBefore, Group::count());
         $this->assertNull(User::where('email', $goneEmail)->first());
 
         $imported = ManagementGroup::where('description', 'Backup MG')
@@ -227,11 +230,10 @@ class BackupTest extends TestCase
         $this->assertSame('Heizungswartung', $imported->maintenanceContracts()->first()->name);
         $this->assertSame('area', $imported->costCategories()->first()->pivot->allocation_key);
 
-        // Berechtigungen: das vorhandene Mitglied hat seine Rolle in der neu
-        // angelegten Gruppe zurück, der Importierende ist Admin und Besitzer.
-        $originalGroup = $user->groups()->first();
-        $importedGroup = Group::where('name', $originalGroup->name)->where('id', '!=', $originalGroup->id)->first();
-        $this->assertNotNull($importedGroup);
+        // Berechtigungen: das vorhandene Mitglied hat seine Rolle in der Gruppe, in
+        // die importiert wurde (die persönliche), der Importierende ist Admin und Besitzer.
+        $importedGroup = $imported->userGroup;
+        $this->assertSame($user->personalGroup()->id, $importedGroup->id);
         $this->assertSame('user', $importedGroup->users()->where('users.id', $member->id)->first()->pivot->role);
         $this->assertSame('admin', $importedGroup->users()->where('users.id', $user->id)->first()->pivot->role);
         $this->assertSame($user->id, $importedGroup->owner_id);
@@ -241,9 +243,10 @@ class BackupTest extends TestCase
      * Konzept.md/Nutzerhinweis ("Warum sehe ich Heizung und Heizkosten? Die Kategorie
      * Heizung hat der Account gar nicht."): eine dem Account gehörende (nicht
      * systemweite) Kategorie darf beim Import nicht in eine fremde Gruppe
-     * "durchsickern" – sie wird der neu importierten Gruppe zugeordnet. Eine
-     * wiederverwendete systemweite Kategorie bleibt dabei systemweit und wird nicht
-     * dupliziert.
+     * "durchsickern" – sie gehört der Gruppe, in die importiert wird (hier die
+     * vorhandene persönliche Gruppe, in der sie schon existiert und wiederverwendet
+     * wird). Eine wiederverwendete systemweite Kategorie bleibt dabei systemweit und
+     * wird nicht dupliziert.
      */
     public function test_importing_preserves_custom_category_scoping_and_reuses_systemweite_categories(): void
     {
@@ -269,18 +272,15 @@ class BackupTest extends TestCase
         $imported = ManagementGroup::where('description', 'Backup MG')
             ->where('id', '!=', $managementGroup->id)
             ->first();
-        $importedGroup = Group::where('id', '!=', $userGroup->id)
-            ->whereHas('users', fn ($q) => $q->where('users.id', $user->id))
-            ->first();
-
-        // Die eigene Kategorie kam mit herüber, scoped auf die neu importierte Gruppe –
-        // die bereits vorhandene systemweite "area"-Kategorie aus buildStructure() wurde
-        // wiederverwendet statt dupliziert.
-        $this->assertSame($categoriesBefore + 1, CostCategory::count());
+        // KI-generiert: Import in die vorhandene persönliche Gruppe – die eigene
+        // Kategorie dort und die systemweite "area"-Kategorie aus buildStructure()
+        // werden wiederverwendet statt dupliziert.
+        $this->assertSame($imported->user_group_id, $userGroup->id);
+        $this->assertSame($categoriesBefore, CostCategory::count());
 
         $importedOwnCategory = $imported->costCategories()->where('name', 'Eigene Sonderkategorie')->first();
         $this->assertNotNull($importedOwnCategory);
-        $this->assertSame($importedGroup->id, $importedOwnCategory->user_group_id);
+        $this->assertSame($ownCategory->id, $importedOwnCategory->id);
         $this->assertSame('individual', $importedOwnCategory->pivot->allocation_key);
 
         $importedAreaCategory = $imported->costCategories()->wherePivot('allocation_key', 'area')->first();
@@ -355,10 +355,12 @@ class BackupTest extends TestCase
 
         $this->assertNotSame('', $summary);
 
-        // Benutzer wiederhergestellt: ohne Passwort, mit Passwortzwang und Theme.
+        // KI-generiert: Benutzer wiederhergestellt – mit seinem bisherigen Passwort
+        // (Hash aus dem Gesamt-Backup), ohne Passwortzwang, mit Theme.
         $recreated = User::where('email', $memberEmail)->first();
         $this->assertNotNull($recreated);
-        $this->assertTrue($recreated->must_change_password);
+        $this->assertTrue(Hash::check('password', $recreated->password));
+        $this->assertFalse($recreated->must_change_password);
         $this->assertSame('eigenes-theme', $recreated->theme?->slug);
 
         // Referenzdaten wiederhergestellt, inklusive Kopfbild-Datei.

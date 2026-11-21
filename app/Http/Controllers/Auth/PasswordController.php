@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * Updates the authenticated user's password, including clearing the Admin bootstrapping
- * account's must_change_password flag after its first forced password change.
+ * Updates the authenticated user's password, including clearing the
+ * must_change_password flag after a forced change of a start password.
  */
 class PasswordController extends Controller
 {
@@ -19,12 +19,10 @@ class PasswordController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
-        // The Admin bootstrapping account starts with an empty password, so its
-        // current_password field is legitimately blank on the very first change.
-        $currentPasswordRule = $request->user()->must_change_password ? 'nullable' : 'required';
-
+        // Auch beim erzwungenen Wechsel (Startpasswort) ist das bisherige Passwort
+        // anzugeben – eine fremde, offene Sitzung kann das Konto so nicht übernehmen.
         $validated = $request->validateWithBag('updatePassword', [
-            'current_password' => [$currentPasswordRule, 'current_password'],
+            'current_password' => ['required', 'current_password'],
             'password' => ['required', Password::defaults(), 'confirmed'],
         ]);
 

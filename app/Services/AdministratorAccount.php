@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -11,18 +10,15 @@ use Illuminate\Support\Str;
  * Das Konto des Administrators: der Benutzer mit der E-Mail-Adresse aus
  * config('app.admin_email') (ADMIN_EMAIL, siehe User::isAdministrator()).
  *
- * Angelegt wird es nur über den Befehl "php artisan hv:admin" – mit einem
+ * Angelegt wird es nur über den Befehl "php artisan hv:admin" (oder AdminUserSeeder) – mit einem
  * zufälligen Startpasswort, das beim ersten Login geändert werden muss. Über
  * Registrierung, Profil oder Benutzerverwaltung kann kein Konto diese Adresse
  * bekommen (Regel NotAdministratorEmail).
  */
 class AdministratorAccount
 {
-    /**
-     * Länge des zufälligen Startpassworts. Es besteht nur aus Buchstaben und
-     * Ziffern, damit es sich problemlos abtippen und in der Shell kopieren lässt.
-     */
-    public const PASSWORD_LENGTH = 20;
+    /** Länge des zufälligen Startpassworts (siehe StartPassword). */
+    public const PASSWORD_LENGTH = StartPassword::LENGTH;
 
     /** Name des neu angelegten Kontos (änderbar im Profil). */
     public const ACCOUNT_NAME = 'Administrator';
@@ -88,7 +84,7 @@ class AdministratorAccount
      */
     public function create(): array
     {
-        $password = $this->newPassword();
+        $password = app(StartPassword::class)->generate();
 
         $user = new User;
         $user->forceFill([
@@ -103,39 +99,12 @@ class AdministratorAccount
 
     /**
      * Setzt ein neues zufälliges Startpasswort und beendet alle bestehenden
-     * Zugänge des Kontos (API-Tokens, Sitzungen, "Angemeldet bleiben").
+     * Zugänge des Kontos (StartPassword::reset()).
      *
      * @return string das neue Startpasswort im Klartext
      */
     public function resetPassword(User $user): string
     {
-        $password = $this->newPassword();
-
-        $user->forceFill([
-            'password' => Hash::make($password),
-            'must_change_password' => true,
-            'remember_token' => Str::random(60),
-        ])->save();
-
-        $this->revokeAccess($user);
-
-        return $password;
-    }
-
-    private function newPassword(): string
-    {
-        return Str::password(self::PASSWORD_LENGTH, symbols: false);
-    }
-
-    private function revokeAccess(User $user): void
-    {
-        $user->tokens()->delete();
-
-        if (config('session.driver') === 'database') {
-            DB::connection(config('session.connection'))
-                ->table(config('session.table'))
-                ->where('user_id', $user->id)
-                ->delete();
-        }
+        return app(StartPassword::class)->reset($user);
     }
 }
