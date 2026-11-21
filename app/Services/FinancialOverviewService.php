@@ -963,7 +963,7 @@ class FinancialOverviewService
      * $costsByMonth) – dies ist die rohe Prüfliste dazu, nicht die Verteilung.
      *
      * @param  Collection<int, Cost>  $costs
-     * @return array{categories: array<int, array{name: string, total: float, rows: array<int, array{date: string, label: string, amount: float, open: bool}>}>, grandTotal: float}
+     * @return array{categories: array<int, array{name: string, total: float, rows: array<int, array{date: string, label: string, amount: float, open: bool, settled_via_billing: bool}>}>, grandTotal: float}
      */
     public function bookingsByCategory(Collection $costs, int $billingIntervalId): array
     {
@@ -982,7 +982,9 @@ class FinancialOverviewService
                     // falsch zugeordnetes Konto) trotzdem unterscheidbar bleiben.
                     'description' => $cost->invoice?->description,
                     'amount' => (float) $cost->amount,
-                    'open' => $cost->isOpen(),
+                    // Über die Betriebskostenabrechnung verrechnet: nie "offen".
+                    'open' => $cost->isOpen() && ! $cost->invoice?->settled_via_billing,
+                    'settled_via_billing' => (bool) $cost->invoice?->settled_via_billing,
                 ])->all(),
             ])
             ->sortBy('name')

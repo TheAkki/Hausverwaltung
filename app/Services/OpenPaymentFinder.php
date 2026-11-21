@@ -28,6 +28,8 @@ class OpenPaymentFinder
         return Cost::query()
             ->whereNull('booking_date')
             ->whereDate('period_date', '<=', now())
+            // Kostenzeilen an einem Mietvertrag fehlen hier bewusst – nur sie können über die
+            // Betriebskostenabrechnung verrechnet werden (Invoice::allowsSettlingViaBilling()).
             ->where(function ($query) use ($managementGroupIds, $managementUnitIds, $rentalUnitIds) {
                 $query->where(fn ($q) => $q->where('costable_type', 'management_group')->whereIn('costable_id', $managementGroupIds))
                     ->orWhere(fn ($q) => $q->where('costable_type', 'management_unit')->whereIn('costable_id', $managementUnitIds))

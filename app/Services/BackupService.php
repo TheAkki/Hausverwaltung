@@ -561,7 +561,7 @@ class BackupService
             'recurrence_end' => $invoice->recurrence_end?->toDateString(),
             ...$invoice->only([
                 'amount', 'effective_amount', 'invoice_number', 'description', 'periodicity', 'disable_amount_cap',
-                'amount_segments',
+                'amount_segments', Invoice::FIELD_SETTLED_VIA_BILLING,
             ]),
             'file' => $this->fileEntry($invoice->file_path, $invoice->file_original_name),
             'occurrences' => $invoice->occurrences()->orderBy('id')->get()
@@ -1035,6 +1035,8 @@ class BackupService
             ...collect($data)->only([
                 'amount', 'effective_amount', 'invoice_number', 'invoice_date', 'booking_date', 'description',
                 'periodicity', 'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments',
+                // Fehlt in älteren Backups: dann Vorbelegung nach der Zuordnung (InvoiceObserver).
+                Invoice::FIELD_SETTLED_VIA_BILLING,
             ])->all(),
         ]);
         $this->invoiceMap[$data['ref']] = $invoice->id;

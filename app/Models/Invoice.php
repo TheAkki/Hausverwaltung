@@ -22,7 +22,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'invoice_issuer_id', 'invoice_issuer_account_id', 'costable_type', 'costable_id', 'amount', 'effective_amount',
     'invoice_number', 'invoice_date', 'booking_date', 'description', 'file_path', 'file_original_name', 'periodicity',
-    'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments',
+    'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments', 'settled_via_billing',
 ])]
 #[ObservedBy(InvoiceObserver::class)]
 class Invoice extends Model
@@ -43,6 +43,16 @@ class Invoice extends Model
 
     public const PERIODICITY_MANUAL = 'manual';
 
+    /**
+     * Schalter "Wird über die Betriebskostenabrechnung verrechnet" (Formular- und
+     * API-Feld, Spalte): Die Rechnung wird nicht direkt beglichen, sondern mit der
+     * Betriebskostenabrechnung verrechnet – sie gilt nie als offen, bleibt aber buchbar.
+     */
+    public const FIELD_SETTLED_VIA_BILLING = 'settled_via_billing';
+
+    /** Zuordnung (Morph-Typ), bei der der Schalter erlaubt und vorbelegt ist. */
+    public const SETTLED_VIA_BILLING_COSTABLE = 'lease';
+
     protected function casts(): array
     {
         return [
@@ -52,6 +62,7 @@ class Invoice extends Model
             'recurrence_end' => 'date',
             'disable_amount_cap' => 'boolean',
             'amount_segments' => 'array',
+            self::FIELD_SETTLED_VIA_BILLING => 'boolean',
         ];
     }
 
@@ -146,6 +157,48 @@ class Invoice extends Model
     public function isFullyBooked(): bool
     {
         return $this->costs->isNotEmpty() && $this->costs->every(fn (Cost $cost) => ! $cost->isOpen());
+    }
+
+    /**
+     * Erledigt: komplett gebucht oder über die Betriebskostenabrechnung verrechnet.
+     */
+    public function isSettled(): bool
+    {
+        return $this->settled_via_billing || $this->isFullyBooked();
+    }
+
+    /**
+     * Ob der Schalter "Wird über die Betriebskostenabrechnung verrechnet" für diese
+     * Zuordnung erlaubt ist: nur an einem Mietvertrag (individuelle Kosten, die der
+     * Mieter mit der Abrechnung erstattet). An Verwaltungsgruppe, -einheit oder
+     * Mieteinheit ist eine Rechnung eine echte Ausgabe – sie darf nicht unbemerkt aus
+     * den offenen Rechnungen verschwinden.
+     */
+    public static function allowsSettlingViaBilling(?string $costableType): bool
+    {
+        return $costableType === self::SETTLED_VIA_BILLING_COSTABLE;
+    }
+
+    /**
+     * Vorbelegung des Schalters: gesetzt, wo er erlaubt ist (Mietvertrag), sonst nicht.
+     */
+    public static function settlesViaBillingByDefault(?string $costableType): bool
+    {
+        return self::allowsSettlingViaBilling($costableType);
+    }
+
+    /**
+     * Noch nicht erledigt (Gegenstück zu isSettled(), in SQL): nicht über die
+     * Betriebskostenabrechnung verrechnet und entweder ohne Kostenzeilen oder mit
+     * mindestens einer ungebuchten.
+     *
+     * @param  Builder<Invoice>  $query
+     * @return Builder<Invoice>
+     */
+    public function scopeUnsettled(Builder $query): Builder
+    {
+        return $query->where(self::FIELD_SETTLED_VIA_BILLING, false)
+            ->where(fn ($q) => $q->whereDoesntHave('costs')->orWhereHas('costs', fn ($costs) => $costs->whereNull('booking_date')));
     }
 
     /**

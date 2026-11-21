@@ -84,7 +84,7 @@ class InvoiceController extends Controller
             ->latest('invoice_date');
 
         if (! $request->boolean('show_completed')) {
-            $query->where(fn ($q) => $q->whereDoesntHave('costs')->orWhereHas('costs', fn ($q2) => $q2->whereNull('booking_date')));
+            $query->unsettled();
         }
 
         $this->applyFilters($query, $filters);
@@ -321,6 +321,8 @@ class InvoiceController extends Controller
             'costable' => ['required', 'string'],
             'billing_interval_id' => ['nullable', 'integer'],
             'disable_amount_cap' => ['boolean'],
+            // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
+            Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
             'allocations' => [Rule::requiredIf(! $hasSegments), 'array', 'min:1'],
             'allocations.*.cost_category_id' => ['required', 'integer'],
             'allocations.*.amount' => ['nullable', 'numeric'],
@@ -355,6 +357,8 @@ class InvoiceController extends Controller
             'file' => ['nullable', ...InvoiceReceipt::rules()],
             'recurrence_start' => ['nullable', 'date'],
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
+            // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
+            Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
         ]);
 
         abort_unless(
@@ -458,6 +462,8 @@ class InvoiceController extends Controller
             'amount' => ['required_unless:periodicity,manual', 'nullable', 'numeric'],
             'costable' => ['required', 'string'],
             self::GENERATE_COSTS => ['boolean'],
+            // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
+            Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
             'billing_interval_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:cost_categories,id'],
         ]);

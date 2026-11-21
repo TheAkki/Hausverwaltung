@@ -32,6 +32,12 @@
                         <dt class="text-gray-500">{{ __('Zugeordnet zu') }}</dt>
                         <dd>{{ $invoice->costableLabel() }}</dd>
                     </div>
+                    @if ($invoice->settled_via_billing)
+                        <div class="col-span-2">
+                            <dt class="text-gray-500">{{ __('Begleichung') }}</dt>
+                            <dd>{{ __('Wird über die Betriebskostenabrechnung verrechnet – gilt nicht als offen.') }}</dd>
+                        </div>
+                    @endif
                 </dl>
                 @if ($invoice->description)
                     <p class="text-sm text-gray-700 mt-4">{{ $invoice->description }}</p>

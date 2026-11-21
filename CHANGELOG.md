@@ -20,6 +20,11 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   Belegen, Buchungen und Prognose künftiger Beträge. Die Betragsintervalle werden an der
   Rechnung gespeichert. Auch beim Bearbeiten steht der Beleg deutlich mit „Öffnen“ und
   „Herunterladen“; das Rechnungsdatum auf der Mietvertragsseite führt zur Detailseite.
+- **Über die Betriebskostenabrechnung verrechnet:** Rechnungen an einem Mietvertrag haben
+  den Schalter „Wird über die Betriebskostenabrechnung verrechnet“ (vorbelegt, vorhandene
+  übernimmt die Migration; an anderen Zuordnungen abgelehnt). Solche Rechnungen gelten in
+  der Rechnungsübersicht nie als offen, bleiben aber buchbar. In API
+  (`settled_via_billing`), Seeder (`BKA`), Python-Client und Backup.
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.
 - **Dateien beim Seeden:** Dokumente eines Mietvertrags (`Dateien`, Liste oder ein
@@ -89,6 +94,8 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   sie mit `hv.personal_group()` aus, statt ihren Namen zu erraten.
 - **Oberfläche:** Deutsch und Englisch, Themes.
 - **Docker:** Image mit wählbarer Datenbank (SQLite, MySQL/MariaDB, PostgreSQL),
-  veröffentlicht als `ghcr.io/theakki/hausverwaltung` für amd64 und arm64.
+  veröffentlicht als `ghcr.io/theakki/hausverwaltung` für amd64 und arm64. Links,
+  Weiterleitungen und Seitenlinks (Blättern in Listen) entstehen aus `APP_URL`, damit
+  ein abweichender Port erhalten bleibt.
 - **GitHub Actions:** Tests bei jedem Pull Request; Versions-Tags bauen und
   veröffentlichen das Image automatisch.

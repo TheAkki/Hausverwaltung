@@ -120,14 +120,19 @@
                     </thead>
                     <tbody class="divide-y">
                         @foreach ($invoices as $invoice)
-                            <tr class="{{ $invoice->isFullyBooked() ? 'text-gray-400' : '' }}">
+                            <tr class="{{ $invoice->isSettled() ? 'text-gray-400' : '' }}">
                                 <td class="px-6 py-3">
                                     <a href="{{ route('invoices.show', $invoice) }}" class="hover:underline">{{ $invoice->invoice_date->format('d.m.Y') }}</a>
                                 </td>
                                 <td class="px-6 py-3 text-gray-600">{{ optional($invoice->bookingRangeStart())->format('d.m.Y') }}</td>
                                 <td class="px-6 py-3 text-gray-600">{{ optional($invoice->bookingRangeEnd())->format('d.m.Y') }}</td>
                                 <td class="px-6 py-3">{{ $invoice->invoiceIssuer->fullName() }}</td>
-                                <td class="px-6 py-3 text-gray-600">{{ $invoice->description }}</td>
+                                <td class="px-6 py-3 text-gray-600">
+                                    {{ $invoice->description }}
+                                    @if ($invoice->settled_via_billing)
+                                        <span class="text-xs text-gray-400 whitespace-nowrap">({{ __('verrechnet') }})</span>
+                                    @endif
+                                </td>
                                 <td class="px-6 py-3 whitespace-nowrap">{{ euro($invoice->amount) }} €</td>
                                 <td class="px-6 py-3">{{ $invoice->periodicityLabel() }}</td>
                                 <td class="px-6 py-3 text-gray-600">{{ $invoice->costableLabel() }}</td>

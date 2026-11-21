@@ -703,5 +703,10 @@
     "Ob es ein Bild gibt, prüft": "Whether an image exists is checked by",
     "Verfügbare Variablen: $managementGroup, $managementUnit, $billingInterval, $leases, $costsByCategory, $costsByMonth, $headerImage, $footerImage, $images.": "Available variables: $managementGroup, $managementUnit, $billingInterval, $leases, $costsByCategory, $costsByMonth, $headerImage, $footerImage, $images.",
     "Weitere Bilder": "Further images",
-    "ein unbekannter Name meldet „Template überprüfen“ als Fehler.": "an unknown name is reported as an error by “Check template”."
+    "ein unbekannter Name meldet „Template überprüfen“ als Fehler.": "an unknown name is reported as an error by “Check template”.",
+    "verrechnet": "settled",
+    "Begleichung": "Settlement",
+    "Wird über die Betriebskostenabrechnung verrechnet – gilt nicht als offen.": "Settled via the utility cost statement – never counts as open.",
+    "Wird über die Betriebskostenabrechnung verrechnet (nicht direkt beglichen, gilt nie als offen; bleibt buchbar)": "Settled via the utility cost statement (not paid directly, never counts as open; can still be booked)",
+    "Nur eine Rechnung an einem Mietvertrag kann über die Betriebskostenabrechnung verrechnet werden.": "Only an invoice assigned to a lease can be settled via the utility cost statement."
 }

@@ -48,13 +48,12 @@ class InvoiceController extends Controller
             ->with('invoiceIssuer', 'costable', 'costs')
             ->latest('invoice_date');
 
-        // "Erledigt" (Invoice::isFullyBooked()) ausgeblendet, sofern nicht "show_completed"
-        // gesetzt ist (analog zu LeaseController::index()s "show_expired") – in SQL statt in
-        // PHP gefiltert, damit paginate() weiterhin auf der echten Gesamtzahl arbeitet: eine
-        // Rechnung zählt hier als nicht-erledigt, wenn sie entweder gar keine Kosten hat oder
-        // mindestens eine ihrer Kosten noch kein booking_date hat.
+        // "Erledigt" (Invoice::isSettled(): komplett gebucht oder über die
+        // Betriebskostenabrechnung verrechnet) ausgeblendet, sofern nicht "show_completed"
+        // gesetzt ist (analog zu LeaseController::index()s "show_expired") – in SQL
+        // (Invoice::scopeUnsettled()), damit paginate() auf der echten Gesamtzahl arbeitet.
         if (! $showCompleted) {
-            $query->where(fn ($q) => $q->whereDoesntHave('costs')->orWhereHas('costs', fn ($q2) => $q2->whereNull('booking_date')));
+            $query->unsettled();
         }
 
         $this->applySearch($query, $request);
@@ -214,6 +213,8 @@ class InvoiceController extends Controller
                 ? collect($validated['occurrences'])->sum('amount')
                 : $validated['amount'],
             'disable_amount_cap' => $request->boolean('disable_amount_cap'),
+            // Das Formular schickt den Schalter immer mit; fehlt er, belegt InvoiceObserver ihn vor.
+            ...$this->settledViaBilling($request),
         ]);
         $this->attachUpload($request, $invoice);
 
@@ -275,6 +276,7 @@ class InvoiceController extends Controller
         );
 
         $validated['disable_amount_cap'] = $request->boolean('disable_amount_cap');
+        $validated = [...$validated, ...$this->settledViaBilling($request)];
 
         // Ein Kundenaccount gehört zu genau einem Rechnungssteller (ReferenceIntegrity).
         if ((int) $validated['invoice_issuer_id'] !== $invoice->invoice_issuer_id) {
@@ -501,5 +503,18 @@ class InvoiceController extends Controller
             Lease::class => Lease::findOrFail($id),
             default => abort(404),
         };
+    }
+
+    /**
+     * Schalter "Wird über die Betriebskostenabrechnung verrechnet" aus der Anfrage –
+     * leer, wenn er fehlt (Anlegen: Vorbelegung, Bearbeiten: unverändert).
+     *
+     * @return array<string, bool>
+     */
+    private function settledViaBilling(Request $request): array
+    {
+        return $request->has(Invoice::FIELD_SETTLED_VIA_BILLING)
+            ? [Invoice::FIELD_SETTLED_VIA_BILLING => $request->boolean(Invoice::FIELD_SETTLED_VIA_BILLING)]
+            : [];
     }
 }

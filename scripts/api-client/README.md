@@ -126,6 +126,12 @@ def importieren(hv):
   gilt bei einer einzigen Kategorie der ganze Rechnungsbetrag, sonst 0. Der Betrag kommt
   dann mit den Abbuchungen, etwa bei Zins und Tilgung eines Kredits.
   - Die Summe muss dem Rechnungsbetrag entsprechen, außer bei `disable_amount_cap=True`.
+- **Über die Betriebskostenabrechnung verrechnet** (`settled_via_billing`): Eine solche
+  Rechnung wird nicht direkt beglichen und gilt nie als offen, bleibt aber buchbar. Der
+  Schalter ist nur bei einer Rechnung an einem Mietvertrag erlaubt und dort ohne Angabe
+  an; an anderer Stelle lehnt der Server ihn ab. Eine Angabe gilt auch für eine schon
+  vorhandene Rechnung, z. B. `settled_via_billing=False` für eine Handwerkerrechnung, die
+  du selbst bezahlst.
 - **Wiederholung:**
   - `"once"` (einmalig) oder `"weekly"`, `"biweekly"`, `"monthly"`, `"quarterly"`, `"yearly"`.
   - Die Termine laufen von `recurrence_start` bis `recurrence_end`. Ohne Ende laufen sie

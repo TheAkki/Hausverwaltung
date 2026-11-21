@@ -104,6 +104,7 @@ class FakeApi:
                 (r"/management-groups/(\d+)/cost-categories/(\d+)", self.ok),
                 (r"/management-groups/(\d+)", self.update_management_group), (r"/lease-intervals/(\d+)", self.update_interval),
                 (r"/billing-templates/(\d+)", self.update_template),
+                (r"/invoices/(\d+)", self.update_invoice),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
         }.get(method, [])
@@ -265,11 +266,22 @@ class FakeApi:
         return self._page(items, query)
 
     def create_invoice(self, body, query, files):
-        # Wie die echte API: Zuordnung als costable_type/costable_id.
+        # Wie die echte API: Zuordnung als costable_type/costable_id; der Schalter
+        # "verrechnet" ist ohne Angabe an einem Mietvertrag gesetzt.
         costable_type, _, costable_id = body["costable"].partition(":")
+        if body.get("settled_via_billing") and costable_type != "lease":
+            raise ApiError("POST", "/invoices", 422, {"message": "nur am Mietvertrag",
+                                                      "errors": {"settled_via_billing": ["nur am Mietvertrag"]}})
         return self._add("invoices", {**body, "amount": body.get("amount") or body["segments"][0]["amount"],
                                       "costable_type": costable_type, "costable_id": int(costable_id),
+                                      "settled_via_billing": body.get("settled_via_billing", costable_type == "lease"),
                                       "file_path": None, "costs": [{"id": 0}]})
+
+    # KI-generiert
+    def update_invoice(self, invoice_id, body, query, files):
+        invoice = self._get("invoices", invoice_id)
+        invoice.update(body)
+        return invoice
 
     def attach_file(self, invoice_id, body, query, files):
         return self.file_attacher("invoices")(invoice_id, body, query, files)

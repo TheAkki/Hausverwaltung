@@ -30,6 +30,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 trait SeedsInvoicesAndCosts
 {
+    /** Schalter "Wird über die Betriebskostenabrechnung verrechnet" einer Rechnung. */
+    private const SETTLED_VIA_BILLING_KEY = 'BKA';
+
     /**
      * When a Rechnung pins its costs to a specific "Abrechnungsintervall: Intervall-*",
      * this holds the resolved BillingInterval for the duration of that invoice's
@@ -248,6 +251,12 @@ trait SeedsInvoicesAndCosts
         // manually-added Kosten.
         $disableAmountCap = ! (bool) ($data['Betragsüberprüfung'] ?? true);
 
+        // "BKA": Schalter "Wird über die Betriebskosten-
+        // abrechnung verrechnet". Ohne Angabe belegt InvoiceObserver ihn nach der
+        // Zuordnung vor (Mietvertrag: an); eine Angabe gilt auch für eine schon
+        // vorhandene Rechnung.
+        $settledViaBilling = $this->settledViaBilling($data, $costable->getMorphClass(), $context);
+
         // Beschreibung ist Teil des "schon vorhanden"-Abgleichs: zwei rechnerisch
         // identische, aber inhaltlich verschiedene Rechnungen (gleicher Rechnungssteller/
         // gleiche Zuordnung/gleiches Datum/gleicher Betrag, z. B. "EC-Kartengebühr
@@ -280,7 +289,10 @@ trait SeedsInvoicesAndCosts
                 'description' => $data['Beschreibung'] ?? null,
                 'periodicity' => $this->mapPeriodicity($data['Wiederholung'] ?? null),
                 'disable_amount_cap' => $disableAmountCap,
+                ...($settledViaBilling === null ? [] : [Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]),
             ]);
+        } elseif ($settledViaBilling !== null && $invoice->settled_via_billing !== $settledViaBilling) {
+            $invoice->update([Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]);
         }
 
         $this->attachReceipt($invoice, $data['Rechnung'] ?? null, $context);
@@ -1006,5 +1018,31 @@ trait SeedsInvoicesAndCosts
         }
 
         return $interval;
+    }
+
+    /**
+     * "BKA" einer Rechnung: true/false oder null, wenn nicht angegeben. Alles andere
+     * bricht den Seed ab, statt still als false zu gelten – ebenso true an einer
+     * anderen Zuordnung als einem Mietvertrag.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function settledViaBilling(array $data, string $costableType, string $context): ?bool
+    {
+        if (! array_key_exists(self::SETTLED_VIA_BILLING_KEY, $data)) {
+            return null;
+        }
+
+        $value = $data[self::SETTLED_VIA_BILLING_KEY];
+
+        if (! is_bool($value)) {
+            throw new \RuntimeException("Rechnung ({$context}): \"".self::SETTLED_VIA_BILLING_KEY.'" muss true oder false sein.');
+        }
+
+        if ($value && ! Invoice::allowsSettlingViaBilling($costableType)) {
+            throw new \RuntimeException("Rechnung ({$context}): \"".self::SETTLED_VIA_BILLING_KEY.': true" ist nur bei einer Rechnung an einem Mietvertrag erlaubt.');
+        }
+
+        return $value;
     }
 }

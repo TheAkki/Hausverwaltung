@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Exceptions\SettlementNotAllowedException;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Services\GroupOwnership\GroupOwnership;
@@ -16,8 +17,37 @@ use App\Services\GroupOwnership\ReferenceIntegrity;
  */
 class InvoiceObserver
 {
+    /**
+     * Ohne ausdrückliche Angabe wird der Schalter "Wird über die
+     * Betriebskostenabrechnung verrechnet" nach der Zuordnung vorbelegt – für Web,
+     * API, Seeder und ältere Backups gleich (Invoice::settlesViaBillingByDefault()).
+     */
+    /**
+     * "Wird über die Betriebskostenabrechnung verrechnet" nur an einem Mietvertrag.
+     *
+     * @throws SettlementNotAllowedException
+     */
+    private function assertSettlingAllowed(Invoice $invoice): void
+    {
+        if ($invoice->settled_via_billing && ! Invoice::allowsSettlingViaBilling($invoice->costable_type)) {
+            throw new SettlementNotAllowedException(Invoice::FIELD_SETTLED_VIA_BILLING, __(
+                'Nur eine Rechnung an einem Mietvertrag kann über die Betriebskostenabrechnung verrechnet werden.'
+            ));
+        }
+    }
+
+    public function creating(Invoice $invoice): void
+    {
+        if (! array_key_exists(Invoice::FIELD_SETTLED_VIA_BILLING, $invoice->getAttributes())) {
+            $invoice->setAttribute(Invoice::FIELD_SETTLED_VIA_BILLING, Invoice::settlesViaBillingByDefault($invoice->costable_type));
+        }
+    }
+
     public function saving(Invoice $invoice): void
     {
+        // Gilt immer, auch beim Backup-Import (GroupOwnership ausgesetzt).
+        $this->assertSettlingAllowed($invoice);
+
         if (GroupOwnership::isSuspended()) {
             return;
         }

@@ -22,6 +22,8 @@
                             @endif
                             @if ($row['open'])
                                 <span class="text-xs text-gray-400">({{ __('offen') }})</span>
+                            @elseif ($row['settled_via_billing'] ?? false)
+                                <span class="text-xs text-gray-400">({{ __('verrechnet') }})</span>
                             @endif
                         </span>
                         <span>{{ number_format($row['amount'], 2, ',', '.') }} €</span>

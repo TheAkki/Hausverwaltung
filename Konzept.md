@@ -43,6 +43,7 @@ Einer Mieteinheit kann eine Etage zugeordnet werden.
 Ein Mieter hat einen Namen, Vornamen und eine Anschrift bestehend aus Straße, PLZ und Ort. Optional kann eine IBAN und BIC hinterlegt werden.
 Außerdem kann zu jedem Mieter eine Handynummer und eine Email-Adresse angegeben werden. Optional kann auch ein Firmenname gespeichert werden.
 Zu jeden Mieter können mehrzeilige Notizen schrieben werden.
+Zu einen Mieter können mehrere Dateien hinzugefügt werden.
 
 ### Mietvertrag
 Ein Mietvertrag ist einem Mieter und einer Mieteinheit zugeordnet. Er hat zwingend ein Startdatum; bei Kündigung ein Enddatum.
@@ -75,6 +76,7 @@ Abrechnungsintervalle können eine Beschreibung haben. Ein Abrechnungsintervall 
 ### Rechnung
 Rechnungen können abgelegt werden mit Rechnungsbetrag, Rechnungsdatum, Rechnungsnummer, Buchungsdatum und Zuordnung zu einem Rechnungssteller.
 Optional: Beschreibung, Datei-Upload (file_path), wirksamer Rechnungsbetrag (effective_amount) – z. B. Skonto oder Mahnkosten. Für die Betriebskostenabrechnung ist nur der wirksame (ggf. niedrigere) Betrag maßgeblich.
+Eine Rechnung, die einem Mietvertrag zugeordnet ist, hat den Schalter "Wird über die Betriebskostenabrechnung verrechnet" (settled_via_billing). Eine solche Rechnung wird nicht direkt beglichen, sondern mit der Betriebskostenabrechnung verrechnet. Sie gilt deshalb nie als offen (Übersicht aller Rechnungen, API), bleibt aber buchbar, falls doch einmal Geld fließt. Der Schalter ist beim Anlegen vorbelegt und kann jederzeit abgeschaltet werden – z. B. für eine Handwerkerrechnung, die der Vermieter selbst bezahlt. Für Rechnungen an einer Verwaltungsgruppe, Verwaltungseinheit oder Mieteinheit ist der Schalter nicht erlaubt: Das sind echte Ausgaben, die nicht unbemerkt aus den offenen Rechnungen verschwinden dürfen.
 Die Rechnungen können auch Sammelrechnungen für regelmäßige Abbuchungen sein. Diese Abbuchungen können sowohl im Betrag gleich wie auch unterschiedlich sein. Die Periodizität kann angegeben werden: einmalig (Standard), monatlich, quartalsweise, jährlich oder händisch. Bei monatlich, quartalsweise und jährlich werden Start und Ende der Wiederholung erfasst. Bei händisch können beliebig viele Termine mit jeweils zugehörigem Betrag angegeben werden; der Rechnungsbetrag ergibt sich aus der Summe dieser Beträge.
 Der Defaultwert ist „einmalig“. Die Felder für Periodizität (Start/Ende bzw. Termine und Beträge) werden abhängig von der gewählten Periodizität ein- oder ausgeblendet.
 Für jede Abbuchung müssen die entsprechenden Kostenpunkte angelegt werden. Für die Zuordnung des Abrechnungsintervalls gilt: Wenn ein Enddatum gesetzt ist, dann werden alle Abbuchungen dieser Rechnung dem ursprünglichen Abrechnungsintervall zugeordnet (dem, das beim Start der Wiederholung aktuell war) – auch wenn eine einzelne Abbuchung rein rechnerisch in ein späteres Kalenderjahr fällt, wird dafür kein neues Abrechnungsintervall angelegt. Wenn kein Enddatum gesetzt ist, wird für das Abrechnungsintervall stattdessen das Datum der jeweils geplanten Abbuchung herangezogen; ragt eine unbefristete Rechnung (z. B. ein Kredit) so in ein neues Kalenderjahr hinein, für das noch kein Abrechnungsintervall existiert, wird eines automatisch angefügt.
@@ -277,7 +279,7 @@ Zuerst erfolgt die Zuordnung der Verwaltungsgruppe, -einheit oder Mieteinheit. D
 
 #### Übersicht aller Rechnungen
 Es gibt eine Übersichtsseite über alle Rechnungen. Vollständig erledigte Rechnungen werden standardmäßig ausgeblendet. Es kann umgeschalten werden zwischen alle einblenden und erledigte ausblenden. (Wie bei den Mietverträgen)
-Als erledigt zählt eine Rechnung, wenn alle Buchungen gebucht sind.
+Als erledigt zählt eine Rechnung, wenn alle Buchungen gebucht sind oder sie über die Betriebskostenabrechnung verrechnet wird (Schalter "Wird über die Betriebskostenabrechnung verrechnet").
 
 Folgende Spalten sollen enthalten sein:
 - Rechnungsdatum
@@ -292,6 +294,7 @@ Folgende Spalten sollen enthalten sein:
 
 ### Detailbild offene Zahlungen
 Erstelle eine Übersichtsseite in dem alle offenen Buchungen bis zum jeweiligen Tag offen und somit ungebucht sind.
+Buchungen von Rechnungen an einem Mietvertrag (die über die Betriebskostenabrechnung verrechnet werden) erscheinen hier nicht.
 
 ### Detailbild nicht zugeordnete Buchungen
 Erstelle eine Übersichtsseite in der alle Buchungen bis zum jeweiligen Tag enthalten sind, bei der die Summe der Zuordnungen nicht der Rechnungssumme entspricht. (Es sei denn, dass die Option, dass die Buchungen nicht der Rechnungssumme entsprechen muss ist gesetzt.)
@@ -643,6 +646,7 @@ lang: "de"
               Rechnungsnummer: ""
               Betrag: 0,00€
               [Betragsüberprüfung]: true | false
+              [BKA]: true | false
               Beschreibung: ""
               [Anfang]: Datum
               [Ende]: Datum
@@ -809,6 +813,8 @@ Wenn bei der Zuordnung der Kosten kein Betrag genannt ist sollen trotzdem schon 
 
 Der Eintrag "Betragsüberprüfung" handelt den die Eigenschaft "disable_amount_cap". Wenn die Eigenschaft nicht existiert ist der Defaultwert true und die Eigenschaft "disable_amount_cap" false. Es ist also negiert.
 Wenn der Eintrag "Betragsüberprüfung" true ist, dann wird überprüft ob die Summe der Kategorien den wirksamen Rechnungsbetrag ergibt. Wenn nicht gibt es beim Seeden ein Fehler.
+
+Der Eintrag "BKA" setzt den Schalter "Wird über die Betriebskostenabrechnung verrechnet" (settled_via_billing). Fehlt er, ist der Schalter bei einer Rechnung an einem Mietvertrag gesetzt, sonst nicht. Ist er angegeben, gilt er auch für eine bei einem früheren Lauf schon angelegte Rechnung. Ein anderer Wert als true oder false ist ein Fehler beim Seeden, ebenso "BKA: true" bei einer Rechnung, die nicht einem Mietvertrag zugeordnet ist.
 
 Die Eigenschaft Anfang und Ende sind nur bei periodischen Intervallen notwendig. Diese bestimmen den Gültigkeitsbereich dieser Periodizität an.
 

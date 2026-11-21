@@ -95,6 +95,51 @@
     <x-input-label for="disable_amount_cap" :value="__('Betragsdeckel deaktivieren (Kostenzeilen dürfen den Rechnungsbetrag pro Periode übersteigen, z. B. bei wechselndem Zins/Tilgung-Verhältnis)')" class="!mb-0" />
 </div>
 
+@php
+    // "Wird über die Betriebskostenabrechnung verrechnet": nur an einem Mietvertrag
+    // erlaubt und dort vorbelegt (Invoice::allowsSettlingViaBilling()).
+    $settledField = \App\Models\Invoice::FIELD_SETTLED_VIA_BILLING;
+    $settledPrefix = \App\Models\Invoice::SETTLED_VIA_BILLING_COSTABLE.':';
+    $settledAllowed = $invoice
+        ? \App\Models\Invoice::allowsSettlingViaBilling($invoice->costable_type)
+        : \Illuminate\Support\Str::startsWith((string) $selectedCostable, $settledPrefix);
+    $settledChecked = $invoice ? $invoice->settled_via_billing : $settledAllowed;
+@endphp
+@if ($settledAllowed || ! $invoice)
+    <div id="{{ $settledField }}_row" class="flex items-center gap-2" @unless ($settledAllowed) hidden @endunless>
+        {{-- Damit ein abgewählter Schalter nach einem Validierungsfehler abgewählt bleibt. --}}
+        <input type="hidden" name="{{ $settledField }}" value="0">
+        <input id="{{ $settledField }}" name="{{ $settledField }}" type="checkbox" value="1" class="rounded border-gray-300 shadow-sm" @disabled(! $settledAllowed) {{ $settledAllowed && old($settledField, $settledChecked) ? 'checked' : '' }}>
+        <x-input-label for="{{ $settledField }}" :value="__('Wird über die Betriebskostenabrechnung verrechnet (nicht direkt beglichen, gilt nie als offen; bleibt buchbar)')" class="!mb-0" />
+    </div>
+    <x-input-error :messages="$errors->get($settledField)" class="mt-2" />
+@endif
+@unless ($invoice)
+    <script>
+        // Nur bei einem Mietvertrag sichtbar; dort vorbelegt, bis der Schalter von Hand geändert wird.
+        document.addEventListener('DOMContentLoaded', function () {
+            const costable = document.getElementById('costable');
+            const settled = document.getElementById(@json($settledField));
+            const row = document.getElementById(@json($settledField.'_row'));
+            if (! costable || ! settled || ! row) {
+                return;
+            }
+            let touched = @json(old($settledField) !== null);
+            settled.addEventListener('change', () => { touched = true; });
+            costable.addEventListener('change', () => {
+                const allowed = costable.value.startsWith(@json($settledPrefix));
+                row.hidden = ! allowed;
+                settled.disabled = ! allowed;
+                if (! allowed) {
+                    settled.checked = false;
+                } else if (! touched) {
+                    settled.checked = true;
+                }
+            });
+        });
+    </script>
+@endunless
+
 @if ($invoice && in_array($invoice->periodicity, ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'], true))
     <div class="grid grid-cols-2 gap-4">
         <div>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\GroupMismatchException;
+use App\Exceptions\SettlementNotAllowedException;
 use App\Http\Middleware\ForcePasswordChange;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TransactionPerRequest;
@@ -36,5 +37,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->map(
             GroupMismatchException::class,
             fn (GroupMismatchException $e) => ValidationException::withMessages([$e->field => $e->getMessage()]),
+        );
+        // "Wird über die Betriebskostenabrechnung verrechnet" an einer anderen Zuordnung
+        // als einem Mietvertrag: ebenso ein Validierungsfehler am Feld.
+        $exceptions->map(
+            SettlementNotAllowedException::class,
+            fn (SettlementNotAllowedException $e) => ValidationException::withMessages([$e->field => $e->getMessage()]),
         );
     })->create();

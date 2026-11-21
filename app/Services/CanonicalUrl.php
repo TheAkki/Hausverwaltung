@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,10 @@ class CanonicalUrl
         }
 
         URL::forceRootUrl($url);
+
+        // Seitenlinks ("Weiter", "2") bildet Laravel sonst aus der Anfrage
+        // (request()->url()) – dort fehlt hinter nginx der Port.
+        Paginator::currentPathResolver(fn () => URL::current());
 
         if (Str::startsWith($url, self::HTTPS_SCHEME.'://')) {
             URL::forceScheme(self::HTTPS_SCHEME);

@@ -7,6 +7,10 @@ from .session import DataError, Record, date_only, describe
 
 PERIODICITY_ONCE = "once"
 INVOICES = "/invoices"
+# Schalter "Wird über die Betriebskostenabrechnung verrechnet" (gilt nie als offen).
+SETTLED_VIA_BILLING = "settled_via_billing"
+# Pflichtfelder von PUT /invoices/{id}, aus der vorhandenen Rechnung übernommen.
+INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 
 # Datensätze, die einen Beleg haben können, und ihr API-Pfad (…/{id}/file).
 FILE_ENDPOINTS = {"Rechnung": "/invoices", "Forderung": "/settlement-claims", "Umbuchung": "/account-transfers"}
@@ -24,6 +28,9 @@ class Invoices(Base):
         ``segments`` sind Betragsintervalle: [{"start_date", "end_date", "amount", "note",
         "allocations"}]. ``billing_interval`` heftet alle Termine an ein Abrechnungs-
         intervall. ``file`` ist der Beleg (PDF, Bild), relativ zur Datendatei.
+        ``settled_via_billing`` ("Wird über die Betriebskostenabrechnung verrechnet"):
+        nur an einem Mietvertrag erlaubt und dort ohne Angabe an; eine Angabe gilt auch
+        für eine schon vorhandene Rechnung (wie beim Seeder).
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
         Beschreibung.
         """
@@ -39,9 +46,19 @@ class Invoices(Base):
         )
         if record.existed and (allocations or segments):
             self.extend_series(record, allocations, segments, billing_interval, fields)
+        settled = fields.get(SETTLED_VIA_BILLING)
+        if record.existed and settled is not None and record.data.get(SETTLED_VIA_BILLING) != settled:
+            self.session.apply("Rechnung verrechnet", label, [record], lambda: self._update_settled(record, settled))
         if file is not None:
             self.attach_file(record, file)
         return record
+
+    def _update_settled(self, invoice: Record, settled: bool) -> str:
+        body = {field: invoice.data.get(field) for field in INVOICE_UPDATE_FIELDS}
+        body["invoice_date"] = date_only(body["invoice_date"])
+        invoice.data.update(self.client.put(f"{INVOICES}/{invoice.id}", {**body, SETTLED_VIA_BILLING: settled}))
+        self.session.forget(INVOICES)
+        return UPDATED
 
     def extend_series(self, invoice: Record, allocations, segments, billing_interval: Record | None, fields: dict) -> None:
         """Termine einer schon vorhandenen Rechnung nach der (erneuten) Angabe ergänzen,

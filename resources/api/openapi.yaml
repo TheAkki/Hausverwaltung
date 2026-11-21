@@ -460,7 +460,7 @@ paths:
         - { name: invoice_date, in: query, schema: { type: string, format: date }, description: 'Genau dieses Rechnungsdatum (zum Wiederfinden einer Rechnung)' }
         - { name: invoice_issuer_id, in: query, schema: { type: integer }, description: Genau dieser Rechnungssteller }
         - { name: costable, in: query, schema: { type: string, example: 'management_group:5' }, description: 'Genau diese Zuordnung "<typ>:<id>"' }
-        - { name: show_completed, in: query, schema: { type: boolean }, description: Auch vollständig gebuchte Rechnungen liefern }
+        - { name: show_completed, in: query, schema: { type: boolean }, description: Auch erledigte Rechnungen liefern (vollständig gebucht oder settled_via_billing) }
         - { name: page, in: query, schema: { type: integer } }
       responses:
         '200':
@@ -2074,6 +2074,13 @@ components:
         recurrence_start: { type: string, format: date, nullable: true }
         recurrence_end: { type: string, format: date, nullable: true }
         disable_amount_cap: { type: boolean }
+        settled_via_billing:
+          type: boolean
+          description: >-
+            Wird über die Betriebskostenabrechnung verrechnet (nicht direkt beglichen): gilt nie
+            als offen (show_completed), bleibt aber buchbar. Nur bei einer Rechnung an einem
+            Mietvertrag erlaubt (sonst 422) und dort ohne Angabe beim Anlegen true; beim
+            Bearbeiten ohne Angabe unverändert.
     InvoiceCreateInput:
       type: object
       required: [invoice_issuer_id, invoice_date, periodicity, costable]
@@ -2103,6 +2110,13 @@ components:
         billing_interval_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
         cost_category_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
         disable_amount_cap: { type: boolean }
+        settled_via_billing:
+          type: boolean
+          description: >-
+            Wird über die Betriebskostenabrechnung verrechnet (nicht direkt beglichen): gilt nie
+            als offen (show_completed), bleibt aber buchbar. Nur bei einer Rechnung an einem
+            Mietvertrag erlaubt (sonst 422) und dort ohne Angabe beim Anlegen true; beim
+            Bearbeiten ohne Angabe unverändert.
     AllocationInput:
       type: object
       required: [cost_category_id]
@@ -2131,6 +2145,13 @@ components:
         costable: { type: string, example: 'lease:7' }
         billing_interval_id: { type: integer, nullable: true, description: Alle Termine an dieses Abrechnungsintervall heften }
         disable_amount_cap: { type: boolean }
+        settled_via_billing:
+          type: boolean
+          description: >-
+            Wird über die Betriebskostenabrechnung verrechnet (nicht direkt beglichen): gilt nie
+            als offen (show_completed), bleibt aber buchbar. Nur bei einer Rechnung an einem
+            Mietvertrag erlaubt (sonst 422) und dort ohne Angabe beim Anlegen true; beim
+            Bearbeiten ohne Angabe unverändert.
         allocations: { type: array, items: { $ref: '#/components/schemas/AllocationInput' }, description: 'Aufteilung auf Kategorien (z. B. Zins und Tilgung)' }
         segments:
           type: array
