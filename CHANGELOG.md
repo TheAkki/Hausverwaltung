@@ -25,6 +25,12 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   übernimmt die Migration; an anderen Zuordnungen abgelehnt). Solche Rechnungen gelten in
   der Rechnungsübersicht nie als offen, bleiben aber buchbar. In API
   (`settled_via_billing`), Seeder (`BKA`), Python-Client und Backup.
+- **Rechnungen suchen:** Die Auswahl „Account“ gruppiert die Kundenaccounts nach
+  Rechnungssteller und zeigt ihre Beschreibung, sodass gleiche Kundennummern
+  unterscheidbar sind. Ein gewählter Rechnungssteller schränkt die Accounts ein; ein
+  gewählter Account füllt den Rechnungssteller aus. Gleichnamige Kategorien verschiedener
+  Gruppen erscheinen einmal; die Suche findet Rechnungen mit jeder sichtbaren Kategorie
+  dieses Namens.
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.
 - **Dateien beim Seeden:** Dokumente eines Mietvertrags (`Dateien`, Liste oder ein

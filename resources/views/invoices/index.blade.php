@@ -30,14 +30,48 @@
                     </div>
                     <div>
                         <x-input-label for="issuer_account_id" :value="__('Account')" />
+                        {{-- Nach Rechnungssteller gruppiert: Kundennummern wiederholen sich zwischen
+                             Rechnungsstellern (z. B. Platzhalter "0"). Ist ein Rechnungssteller gewählt,
+                             bleiben nur seine Accounts sichtbar. --}}
                         <select id="issuer_account_id" name="issuer_account_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
                             <option value="">{{ __('Bitte wählen') }}</option>
-                            @foreach ($accountsByIssuer as $accounts)
-                                @foreach ($accounts as $account)
-                                    <option value="{{ $account->id }}" @selected((int) request('issuer_account_id') === $account->id)>{{ $account->customer_number }}</option>
-                                @endforeach
+                            @foreach ($invoiceIssuers as $issuer)
+                                @if ($accountsByIssuer->has($issuer->id))
+                                    <optgroup label="{{ $issuer->fullName() }}" data-issuer="{{ $issuer->id }}">
+                                        @foreach ($accountsByIssuer[$issuer->id] as $account)
+                                            <option value="{{ $account->id }}" @selected((int) request('issuer_account_id') === $account->id)>{{ $account->label() }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
                             @endforeach
                         </select>
+                        <script>
+                            (function () {
+                                const issuer = document.getElementById('issuer_id');
+                                const account = document.getElementById('issuer_account_id');
+                                function refresh() {
+                                    for (const group of account.querySelectorAll('optgroup')) {
+                                        const visible = issuer.value === '' || group.dataset.issuer === issuer.value;
+                                        group.hidden = ! visible;
+                                        group.disabled = ! visible;
+                                    }
+                                    const selected = account.selectedOptions[0];
+                                    if (selected && selected.parentElement.disabled) {
+                                        account.value = '';
+                                    }
+                                }
+                                issuer.addEventListener('change', refresh);
+                                // Ein Account gehört zu genau einem Rechnungssteller: diesen gleich mit auswählen.
+                                account.addEventListener('change', function () {
+                                    const group = account.selectedOptions[0]?.parentElement;
+                                    if (group && group.dataset.issuer && issuer.value !== group.dataset.issuer) {
+                                        issuer.value = group.dataset.issuer;
+                                        refresh();
+                                    }
+                                });
+                                refresh();
+                            })();
+                        </script>
                     </div>
                     <div>
                         <x-input-label :value="__('Rechnungsdatum')" />

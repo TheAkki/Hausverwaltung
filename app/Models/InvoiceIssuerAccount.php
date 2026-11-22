@@ -39,4 +39,13 @@ class InvoiceIssuerAccount extends Model
     {
         return $this->hasMany(Invoice::class);
     }
+
+    /**
+     * Anzeigename in Auswahllisten: Kundennummer, mit Beschreibung in Klammern – so
+     * bleiben Accounts mit gleicher (z. B. Platzhalter-)Kundennummer unterscheidbar.
+     */
+    public function label(): string
+    {
+        return $this->description ? "{$this->customer_number} ({$this->description})" : (string) $this->customer_number;
+    }
 }

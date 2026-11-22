@@ -66,7 +66,9 @@ class InvoiceController extends Controller
             'invoices' => $invoices,
             'showCompleted' => $showCompleted,
             'invoiceIssuers' => InvoiceIssuer::visibleTo($user)->orderBy('name')->get(),
-            'costCategories' => CostCategory::visibleTo($user)->orderBy('name')->get(),
+            // Je Name einmal: dieselbe Kategorie kann in mehreren Gruppen angelegt sein
+            // (z. B. persönliche Gruppe und GbR); die Suche findet alle gleichnamigen.
+            'costCategories' => CostCategory::visibleTo($user)->orderBy('name')->orderBy('id')->get()->unique('name')->values(),
             'accountsByIssuer' => InvoiceIssuerAccount::whereIn('invoice_issuer_id', InvoiceIssuer::visibleTo($user)->pluck('id'))
                 ->orderBy('customer_number')->get()->groupBy('invoice_issuer_id'),
         ]);
@@ -81,6 +83,20 @@ class InvoiceController extends Controller
      * eines vollen UND/ODER-Ausdrucksbaums) entweder alle mit UND oder alle mit ODER
      * verknüpft.
      */
+    /**
+     * Die gewählte Kategorie und alle sichtbaren gleichen Namens (in anderen Gruppen).
+     * Eine nicht sichtbare oder unbekannte Id ergibt keine Kategorie, also keinen Treffer.
+     *
+     * @return list<int>
+     */
+    private function sameNamedCategoryIds(Request $request): array
+    {
+        $visible = fn () => CostCategory::visibleTo($request->user());
+        $name = $visible()->whereKey($request->integer('cost_category_id'))->value('name');
+
+        return $name === null ? [] : $visible()->where('name', $name)->pluck('id')->all();
+    }
+
     private function applySearch(Builder $query, Request $request): void
     {
         $filters = [];
@@ -108,8 +124,8 @@ class InvoiceController extends Controller
         }
 
         if ($request->filled('cost_category_id')) {
-            $categoryId = $request->integer('cost_category_id');
-            $filters[] = fn ($q) => $q->whereHas('costs', fn ($cq) => $cq->where('cost_category_id', $categoryId));
+            $categoryIds = $this->sameNamedCategoryIds($request);
+            $filters[] = fn ($q) => $q->whereHas('costs', fn ($cq) => $cq->whereIn('cost_category_id', $categoryIds));
         }
 
         if ($request->filled('description')) {
@@ -435,9 +451,9 @@ class InvoiceController extends Controller
         $accountsByIssuer = InvoiceIssuerAccount::whereIn('invoice_issuer_id', InvoiceIssuer::visibleTo($user)->select('id'))
             ->orderBy('customer_number')->get()
             ->groupBy('invoice_issuer_id')
-            ->map(fn ($accounts) => $accounts->map(fn ($a) => [
+            ->map(fn ($accounts) => $accounts->map(fn (InvoiceIssuerAccount $a) => [
                 'id' => $a->id,
-                'label' => $a->description ? "{$a->customer_number} ({$a->description})" : $a->customer_number,
+                'label' => $a->label(),
             ])->values());
 
         return [
