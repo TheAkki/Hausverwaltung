@@ -105,14 +105,15 @@ def importieren(hv):
 | `management_group(gruppe, beschreibung, …)` | Verwaltungsgruppe | Beschreibung |
 | `management_group_landlord(vg, …)` | abweichender Vermieter der Verwaltungsgruppe | – |
 | `billing_interval(vg, beginn, ende)` | Abrechnungsjahr; schließt an die vorhandenen an | Beginn und Ende |
-| `account(vg, name, …)` | Konto (Kontensystem) | Name |
+| `account(vg, name, startdatum, startsaldo=0.0, …)` | Konto (Kontensystem); Startdatum und Startsaldo bilden die Initialbuchung – davor kann nichts gebucht werden; beide gelten auch für ein vorhandenes Konto | Name |
 | `allocation_key(vg, kategorie, schlüssel)` | Abrechnungsschlüssel: `person_count`, `area`, `individual`, `rental_unit` | – |
 | `management_unit(vg, straße, plz, ort)` | Haus | Anschrift |
 | `rental_unit(haus, typ, beschreibung, …)` | Wohnung, Garage, Stellplatz | Typ und Beschreibung |
 | `lease(einheit, beginn, tenants=[…] oder coupled_to=…, intervals=[…], documents=[…])` | Mietvertrag mit Mietintervallen und Dokumenten (Pfade relativ zur Datendatei) | Mieteinheit und Beginn |
 | `lease_document(vertrag, pfad)` | weiteres Dokument eines Mietvertrags, z. B. ein Übergabeprotokoll; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
 | `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg | Abrechnungsjahr und Datum |
-| `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung, optional mit Beleg | Konten, Datum, Betrag |
+| `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
+| `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |
 | `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung |
 | `bookings(rechnung, [(datum, betrag oder [(kategorie, betrag)])])` | tatsächliche Abbuchungen | – (erneut senden ändert nichts) |
 | `rent_payments(vertrag, [datum, …])` | eingegangene Mieten | – (erneut senden ändert nichts) |
@@ -132,6 +133,11 @@ def importieren(hv):
   an; an anderer Stelle lehnt der Server ihn ab. Eine Angabe gilt auch für eine schon
   vorhandene Rechnung, z. B. `settled_via_billing=False` für eine Handwerkerrechnung, die
   du selbst bezahlst.
+- **Konto** (`account`, nur mit Kontensystem): Die gebuchten Kostenzeilen der Rechnung
+  gehen auf dieses Konto, ohne Angabe auf das Defaultkonto. Es gilt auch für spätere
+  `bookings`; dort kannst du mit `account=` für einzelne Abbuchungen ein anderes Konto
+  angeben. Ohne Kontensystem und bei einer Rechnung an einem Mietvertrag lehnt der
+  Server ein Konto ab.
 - **Wiederholung:**
   - `"once"` (einmalig) oder `"weekly"`, `"biweekly"`, `"monthly"`, `"quarterly"`, `"yearly"`.
   - Die Termine laufen von `recurrence_start` bis `recurrence_end`. Ohne Ende laufen sie

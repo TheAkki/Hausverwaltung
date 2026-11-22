@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
+use App\Services\Accounts\AccountInput;
+use App\Services\Accounts\CostAccounts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\ForecastRefresher;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
@@ -18,7 +20,8 @@ use Illuminate\Validation\ValidationException;
  * Abbuchung dem nächstgelegenen Termin zu und macht aus dessen offener Prognosezeile
  * eine Buchung – dieselbe Logik wie der Seeder (InvoiceBookingRecorder). Danach passt
  * der ForecastRefresher die offenen Termine an (Prognosemodus der Verwaltungsgruppe).
- * Dieselbe Abbuchung erneut zu senden ändert nichts.
+ * Dieselbe Abbuchung erneut zu senden ändert nichts. Mit aktivem Kontensystem gehen die
+ * gebuchten Zeilen auf "account_id", sonst auf das Defaultkonto (CostAccounts).
  */
 class InvoiceBookingController extends Controller
 {
@@ -28,10 +31,12 @@ class InvoiceBookingController extends Controller
      */
     public const REFRESH_FORECAST = 'refresh_forecast';
 
-    public function store(Request $request, Invoice $invoice, InvoiceBookingRecorder $recorder, ForecastRefresher $refresher): JsonResponse
+    public function store(Request $request, Invoice $invoice, InvoiceBookingRecorder $recorder, ForecastRefresher $refresher, CostAccounts $costAccounts): JsonResponse
     {
         $this->authorize('update', $invoice);
         $validated = $request->validate($this->rules());
+        $accountId = $validated[CostAccounts::FIELD_ACCOUNT] ?? null;
+        $account = $accountId === null ? null : AccountInput::accountOf(CostableManagementGroup::of($invoice->costable), $accountId);
 
         $resolver = new SeriesInputResolver(CostableManagementGroup::of($invoice->costable), $request->user(), checkSums: false);
         $pin = $resolver->interval($validated['billing_interval_id'] ?? null, 'billing_interval_id');
@@ -42,6 +47,9 @@ class InvoiceBookingController extends Controller
             $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations");
             $booked = $booked->merge($recorder->record($invoice, $invoice->costable, $anchor, $booking['booking_date'], $allocations, $pin));
         }
+
+        $booked = $booked->map->fresh();
+        $costAccounts->assignTo($invoice->costable, $booked, $account);
 
         if ($request->boolean(self::REFRESH_FORECAST, true)) {
             $refresher->refreshInvoice($invoice);
@@ -64,6 +72,8 @@ class InvoiceBookingController extends Controller
             'bookings.*.allocations.*.amount' => ['required', 'numeric'],
             'bookings.*.allocations.*.billing_interval_id' => ['nullable', 'integer'],
             'billing_interval_id' => ['nullable', 'integer'],
+            // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.
+            CostAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
             self::REFRESH_FORECAST => ['boolean'],
         ];
     }

@@ -15,22 +15,32 @@
                     <thead class="bg-gray-50 text-gray-600">
                         <tr>
                             <th class="px-6 py-3">{{ __('Name') }}</th>
-                            <th class="px-6 py-3">{{ __('Herkunft') }}</th>
                             <th class="px-6 py-3">{{ __('Abrechnungsrelevant') }}</th>
                             <th class="px-6 py-3">{{ __('Steuerrelevant') }}</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y">
-                        @foreach ($costCategories as $costCategory)
+                    @foreach ($sections as $section)
+                    <tbody class="divide-y border-t" data-origin="{{ $section['label'] }}">
+                        <tr class="bg-gray-50">
+                            <th colspan="3" scope="rowgroup" class="px-6 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                                {{ __('Herkunft') }}: {{ $section['label'] }}
+                                <span class="font-normal normal-case text-gray-400">({{ $section['categories']->count() }})</span>
+                            </th>
+                        </tr>
+                        @foreach ($section['categories'] as $costCategory)
+                            @php
+                                // Steht die Überkategorie in einem anderen Abschnitt, zeigt die
+                                // Zeile den vollen Namen statt eingerückt nur den letzten Teil.
+                                $nested = $costCategory->isSubcategory() && in_array($costCategory->parentName(), $section['names'], true);
+                            @endphp
                             <tr>
-                                <td class="px-6 py-3" style="padding-left: {{ 1.5 + $costCategory->depth() * 1.25 }}rem">
-                                    @if ($costCategory->isSubcategory())
+                                <td class="px-6 py-3" style="padding-left: {{ 1.5 + ($nested ? $costCategory->depth() : 0) * 1.25 }}rem">
+                                    @if ($nested)
                                         <span class="text-gray-400">└</span>
+                                        {{ $costCategory->displayName() }}
+                                    @else
+                                        {{ $costCategory->name }}
                                     @endif
-                                    {{ $costCategory->displayName() }}
-                                </td>
-                                <td class="px-6 py-3 text-gray-500">
-                                    {{ $costCategory->user_group_id === null ? __('Systemweit') : $costCategory->userGroup->name }}
                                 </td>
                                 <td class="px-6 py-3">
                                     @if ($costCategory->isSubcategory())
@@ -70,6 +80,7 @@
                             </tr>
                         @endforeach
                     </tbody>
+                    @endforeach
                 </table>
             </div>
         </div>

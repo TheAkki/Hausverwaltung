@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Account;
+use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
 use App\Models\BillingInterval;
 use App\Models\BillingTemplate;
@@ -27,6 +28,7 @@ use App\Models\Tenant;
 use App\Models\TenantDocument;
 use App\Models\Theme;
 use App\Models\User;
+use App\Services\Accounts\AccountBookingRules;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -453,6 +455,14 @@ class BackupService
                 ->map(fn (Account $account) => [
                     'ref' => $account->id,
                     ...$account->only(['name', 'description', 'initial_balance', 'is_default']),
+                    'start_date' => $account->start_date?->toDateString(),
+                ])->all(),
+            'account_balance_bookings' => AccountBalanceBooking::whereIn('account_id', $managementGroup->accounts()->pluck('id'))
+                ->orderBy('id')->get()
+                ->map(fn (AccountBalanceBooking $booking) => [
+                    'account_ref' => $booking->account_id,
+                    'booking_date' => $booking->booking_date->toDateString(),
+                    ...$booking->only(['position', 'balance', 'comment']),
                 ])->all(),
             'account_transfers' => AccountTransfer::whereIn('from_account_id', $managementGroup->accounts()->pluck('id'))
                 ->orderBy('id')->get()
@@ -866,7 +876,7 @@ class BackupService
         foreach ($data['accounts'] ?? [] as $accountData) {
             $account = Account::create([
                 'management_group_id' => $managementGroup->id,
-                ...collect($accountData)->only(['name', 'description', 'initial_balance', 'is_default'])->all(),
+                ...collect($accountData)->only(['name', 'description', 'initial_balance', 'is_default', 'start_date'])->all(),
             ]);
             $this->accountMap[$accountData['ref']] = $account->id;
         }
@@ -908,6 +918,41 @@ class BackupService
 
         foreach ($data['costs'] ?? [] as $costData) {
             $this->importCost($group, $costData);
+        }
+
+        $this->completeAccountStartDates($managementGroup);
+        $this->importBalanceBookings($data['account_balance_bookings'] ?? []);
+    }
+
+    /**
+     * Ein Backup von vor dem Startdatum der Konten: Wie die Migration beginnt ein Konto am
+     * frühesten Tag, an dem auf ihm gebucht ist, sonst heute.
+     */
+    private function completeAccountStartDates(ManagementGroup $managementGroup): void
+    {
+        foreach ($managementGroup->accounts()->whereNull('start_date')->get() as $account) {
+            $account->update([
+                'start_date' => AccountBookingRules::earliestBookingDate($account->id) ?? now()->toDateString(),
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $bookings
+     */
+    private function importBalanceBookings(array $bookings): void
+    {
+        foreach ($bookings as $bookingData) {
+            $accountId = $this->accountMap[$bookingData['account_ref'] ?? null] ?? null;
+
+            if ($accountId === null) {
+                continue;
+            }
+
+            AccountBalanceBooking::create([
+                'account_id' => $accountId,
+                ...collect($bookingData)->only(['booking_date', 'position', 'balance', 'comment'])->all(),
+            ]);
         }
     }
 

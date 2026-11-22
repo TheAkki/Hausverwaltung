@@ -6,6 +6,7 @@ use App\Models\CostCategory;
 use App\Services\CostCategoryCreator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -17,19 +18,44 @@ use Illuminate\View\View;
  */
 class CostCategoryController extends Controller
 {
+    /** Schlüssel des Abschnitts der systemweiten Kategorien (ohne Benutzergruppe). */
+    private const SYSTEM_SECTION = 'system';
+
     public function __construct()
     {
         $this->authorizeResource(CostCategory::class, 'costCategory');
     }
 
     /**
-     * Display a listing of the resource.
+     * Liste der Kategorien, gruppiert nach Herkunft: zuerst die systemweiten, dann je
+     * Benutzergruppe (alphabetisch). Innerhalb eines Abschnitts nach Namen sortiert, so
+     * stehen Unterkategorien unter ihrer Überkategorie.
      */
     public function index(Request $request): View
     {
-        $costCategories = CostCategory::visibleTo($request->user())->orderBy('name')->get();
+        $costCategories = CostCategory::visibleTo($request->user())->with('userGroup')->orderBy('name')->get();
 
-        return view('cost-categories.index', compact('costCategories'));
+        return view('cost-categories.index', ['sections' => $this->sectionsByOrigin($costCategories)]);
+    }
+
+    /**
+     * @param  Collection<int, CostCategory>  $costCategories  nach Namen sortiert
+     * @return list<array{label: string, categories: Collection<int, CostCategory>, names: list<string>}>
+     */
+    private function sectionsByOrigin(Collection $costCategories): array
+    {
+        return $costCategories
+            ->groupBy(fn (CostCategory $category) => $category->user_group_id ?? self::SYSTEM_SECTION)
+            ->map(fn (Collection $categories) => [
+                'label' => $categories->first()->userGroup?->name ?? __('Systemweit'),
+                'system' => $categories->first()->user_group_id === null,
+                'categories' => $categories->values(),
+                'names' => $categories->pluck('name')->all(),
+            ])
+            ->sortBy([['system', 'desc'], fn (array $a, array $b) => strcasecmp($a['label'], $b['label'])])
+            ->map(fn (array $section) => collect($section)->except('system')->all())
+            ->values()
+            ->all();
     }
 
     /**

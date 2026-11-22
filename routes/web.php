@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountBalanceBookingController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AccountOverviewController;
 use App\Http\Controllers\AccountTransferController;
@@ -171,10 +172,19 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/accounts/create', [AccountController::class, 'create'])->name('accounts.create');
     Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
+    Route::get('/accounts/{account}', [AccountController::class, 'show'])->name('accounts.show');
     Route::get('/accounts/{account}/edit', [AccountController::class, 'edit'])->name('accounts.edit');
     Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
     Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('accounts.destroy');
     Route::post('/account-transfers', [AccountTransferController::class, 'store'])->name('account-transfers.store');
+    Route::get('/account-transfers/{accountTransfer}/edit', [AccountTransferController::class, 'edit'])->name('account-transfers.edit');
+    Route::put('/account-transfers/{accountTransfer}', [AccountTransferController::class, 'update'])->name('account-transfers.update');
+    Route::delete('/account-transfers/{accountTransfer}', [AccountTransferController::class, 'destroy'])->name('account-transfers.destroy');
+    Route::get('/management-groups/{managementGroup}/balance-bookings', [AccountBalanceBookingController::class, 'index'])->name('balance-bookings.index');
+    Route::post('/management-groups/{managementGroup}/balance-bookings', [AccountBalanceBookingController::class, 'store'])->name('balance-bookings.store');
+    Route::get('/balance-bookings/{balanceBooking}/edit', [AccountBalanceBookingController::class, 'edit'])->name('balance-bookings.edit');
+    Route::put('/balance-bookings/{balanceBooking}', [AccountBalanceBookingController::class, 'update'])->name('balance-bookings.update');
+    Route::delete('/balance-bookings/{balanceBooking}', [AccountBalanceBookingController::class, 'destroy'])->name('balance-bookings.destroy');
     Route::get('/management-groups/{managementGroup}/account-overview', [AccountOverviewController::class, 'show'])->name('account-overview.show');
 
     // Must be registered before the billing-templates resource below, otherwise

@@ -98,6 +98,11 @@ Route::name('api.')->group(function () {
         Route::put('/accounts/{account}', [AccountController::class, 'update'])->name('accounts.update');
         Route::delete('/accounts/{account}', [AccountController::class, 'destroy'])->name('accounts.destroy');
         Route::post('/account-transfers', [AccountController::class, 'transfer'])->name('account-transfers.store');
+        Route::put('/account-transfers/{accountTransfer}', [AccountController::class, 'updateTransfer'])->name('account-transfers.update');
+        Route::delete('/account-transfers/{accountTransfer}', [AccountController::class, 'destroyTransfer'])->name('account-transfers.destroy');
+        Route::post('/accounts/{account}/balance-bookings', [AccountController::class, 'storeBalance'])->name('balance-bookings.store');
+        Route::put('/balance-bookings/{balanceBooking}', [AccountController::class, 'updateBalance'])->name('balance-bookings.update');
+        Route::delete('/balance-bookings/{balanceBooking}', [AccountController::class, 'destroyBalance'])->name('balance-bookings.destroy');
         Route::post('/account-transfers/{accountTransfer}/file', [RecordReceiptController::class, 'storeTransfer'])->name('account-transfers.file.store');
         Route::get('/account-transfers/{accountTransfer}/file', [RecordReceiptController::class, 'showTransfer'])->name('account-transfers.file.show');
         Route::delete('/account-transfers/{accountTransfer}/file', [RecordReceiptController::class, 'destroyTransfer'])->name('account-transfers.file.destroy');

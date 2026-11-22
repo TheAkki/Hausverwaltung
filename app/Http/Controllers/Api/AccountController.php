@@ -4,52 +4,51 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Account;
+use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
 use App\Models\ManagementGroup;
+use App\Services\Accounts\AccountInput;
+use App\Support\FileStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 
 /**
- * REST-API für Konten (Kontensystem) einer Verwaltungsgruppe und Umbuchungen
- * zwischen ihnen, gespiegelt von AccountController/AccountTransferController.
+ * REST-API für Konten (Kontensystem) einer Verwaltungsgruppe, Umbuchungen zwischen
+ * ihnen und Saldenbuchungen – gespiegelt von den Web-Controllern, mit denselben Regeln
+ * (AccountInput, AccountBookingRules).
  */
 class AccountController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'management_group_id' => ['required', 'exists:management_groups,id'],
-            ...$this->rules(),
-        ]);
+        $managementGroupId = $request->validate(['management_group_id' => ['required', 'integer']])['management_group_id'];
+        $managementGroup = ManagementGroup::visibleTo($request->user())->findOrFail($managementGroupId);
+        $this->authorizeKontosystem($managementGroup);
 
-        $managementGroup = ManagementGroup::visibleTo($request->user())->findOrFail($validated['management_group_id']);
-        $this->authorize('update', $managementGroup);
-        abort_unless($managementGroup->kontosystemEnabled(), 404);
+        $validated = $request->validate(AccountInput::accountRules());
 
-        $this->resetDefaultIfRequested($request, $managementGroup);
-
-        $account = $managementGroup->accounts()->create($this->attributes($request, $validated));
+        AccountInput::resetDefaultIfRequested($request, $managementGroup);
+        $account = $managementGroup->accounts()->create(AccountInput::accountAttributes($request, $validated));
 
         return response()->json($account, 201);
     }
 
     public function update(Request $request, Account $account): JsonResponse
     {
-        $this->authorize('update', $account->managementGroup);
+        $this->authorizeKontosystem($account->managementGroup);
 
-        $validated = $request->validate($this->rules());
+        $validated = $request->validate(AccountInput::accountRules());
 
-        $this->resetDefaultIfRequested($request, $account->managementGroup);
-
-        $account->update($this->attributes($request, $validated));
+        AccountInput::resetDefaultIfRequested($request, $account->managementGroup, $account);
+        $account->update(AccountInput::accountAttributes($request, $validated));
 
         return response()->json($account);
     }
 
     public function destroy(Account $account): JsonResponse
     {
-        $this->authorize('update', $account->managementGroup);
+        $this->authorizeKontosystem($account->managementGroup);
 
         $account->delete();
 
@@ -59,61 +58,75 @@ class AccountController extends Controller
     public function transfer(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'management_group_id' => ['required', 'exists:management_groups,id'],
-            'from_account_id' => ['required', 'exists:accounts,id'],
-            'to_account_id' => ['required', 'exists:accounts,id', 'different:from_account_id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'transfer_date' => ['required', 'date'],
-            'comment' => ['nullable', 'string'],
+            'management_group_id' => ['required', 'integer'],
+            ...AccountInput::transferRules(),
         ]);
 
         $managementGroup = ManagementGroup::visibleTo($request->user())->findOrFail($validated['management_group_id']);
-        $this->authorize('update', $managementGroup);
+        $this->authorizeKontosystem($managementGroup);
+        AccountInput::assertTransferAccountsIn($managementGroup, $validated);
 
-        $accountIds = $managementGroup->accounts()->pluck('id');
-
-        if (! $accountIds->contains($validated['from_account_id']) || ! $accountIds->contains($validated['to_account_id'])) {
-            throw ValidationException::withMessages([
-                'to_account_id' => 'Beide Konten müssen zur selben Verwaltungsgruppe gehören.',
-            ]);
-        }
-
-        $transfer = AccountTransfer::create(collect($validated)->except('management_group_id')->all());
+        $transfer = AccountTransfer::create(AccountInput::transferAttributes($validated));
 
         return response()->json($transfer, 201);
     }
 
-    private function resetDefaultIfRequested(Request $request, ManagementGroup $managementGroup): void
+    public function updateTransfer(Request $request, AccountTransfer $accountTransfer): JsonResponse
     {
-        if ($request->boolean('is_default')) {
-            $managementGroup->accounts()->update(['is_default' => false]);
-        }
+        $managementGroup = $accountTransfer->fromAccount->managementGroup;
+        $this->authorizeKontosystem($managementGroup);
+
+        $validated = $request->validate(AccountInput::transferRules());
+        AccountInput::assertTransferAccountsIn($managementGroup, $validated);
+
+        $accountTransfer->update(AccountInput::transferAttributes($validated));
+
+        return response()->json($accountTransfer);
     }
 
-    /**
-     * @param  array<string, mixed>  $validated
-     * @return array<string, mixed>
-     */
-    private function attributes(Request $request, array $validated): array
+    public function destroyTransfer(AccountTransfer $accountTransfer): JsonResponse
     {
-        return [
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? null,
-            'initial_balance' => $validated['initial_balance'] ?? 0,
-            'is_default' => $request->boolean('is_default'),
-        ];
+        $this->authorizeKontosystem($accountTransfer->fromAccount->managementGroup);
+
+        $path = $accountTransfer->file_path;
+        $accountTransfer->delete();
+        DB::afterCommit(fn () => FileStorage::delete($path));
+
+        return response()->json(status: 204);
     }
 
-    /**
-     * @return array<string, array<int, string>>
-     */
-    private function rules(): array
+    public function storeBalance(Request $request, Account $account): JsonResponse
     {
-        return [
-            'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'initial_balance' => ['nullable', 'numeric'],
-            'is_default' => ['nullable', 'boolean'],
-        ];
+        $this->authorizeKontosystem($account->managementGroup);
+
+        $booking = $account->balanceBookings()->create(
+            AccountInput::balanceBookingAttributes($request->validate(AccountInput::balanceBookingRules()))
+        );
+
+        return response()->json($booking, 201);
+    }
+
+    public function updateBalance(Request $request, AccountBalanceBooking $balanceBooking): JsonResponse
+    {
+        $this->authorizeKontosystem($balanceBooking->account->managementGroup);
+
+        $balanceBooking->update(AccountInput::balanceBookingAttributes($request->validate(AccountInput::balanceBookingRules())));
+
+        return response()->json($balanceBooking);
+    }
+
+    public function destroyBalance(AccountBalanceBooking $balanceBooking): JsonResponse
+    {
+        $this->authorizeKontosystem($balanceBooking->account->managementGroup);
+
+        $balanceBooking->delete();
+
+        return response()->json(status: 204);
+    }
+
+    private function authorizeKontosystem(ManagementGroup $managementGroup): void
+    {
+        $this->authorize('update', $managementGroup);
+        abort_unless($managementGroup->kontosystemEnabled(), 404);
     }
 }

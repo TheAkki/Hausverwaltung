@@ -1263,7 +1263,8 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
 
     /**
      * Like seedFixture(), but the Verwaltungsgruppe additionally declares two Konten
-     * ("Konto-1"/"Konto-2"), for testing the Verwaltungsgruppe-level "Umbuchung-*" node.
+     * ("Konto-1"/"Konto-2", ab 01.01.2026), for testing the Verwaltungsgruppe-level
+     * "Umbuchungen" and "Salden" nodes.
      */
     private function seedFixtureWithKonten(string $buchungenYaml): ManagementGroup
     {
@@ -1283,9 +1284,11 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
 
                 Konto-1:
                     Name: "Kasse"
+                    Startdatum: 2026-01-01
 
                 Konto-2:
                     Name: "Bank"
+                    Startdatum: 2026-01-01
 
         $buchungenYaml
         YAML);
@@ -1300,12 +1303,13 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $managementGroup = $this->seedFixtureWithKonten(<<<'YAML'
         Buchungen:
             Verwaltungsgruppe-1:
-                Umbuchung-0:
-                    Von: Konto-1
-                    Nach: Konto-2
-                    Datum: 2026-03-15
-                    Betrag: 250,00
-                    Notiz: "Bargeld eingezahlt"
+                Umbuchungen:
+                    Umbuchung-0:
+                        Von: Konto-1
+                        Nach: Konto-2
+                        Datum: 2026-03-15
+                        Betrag: 250,00
+                        Notiz: "Bargeld eingezahlt"
         YAML);
 
         $kasse = $managementGroup->accounts()->where('name', 'Kasse')->first();
@@ -1332,11 +1336,12 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $this->seedFixtureWithKonten(<<<'YAML'
         Buchungen:
             Verwaltungsgruppe-1:
-                Umbuchung-0:
-                    Von: Konto-1
-                    Nach: Konto-1
-                    Datum: 2026-03-15
-                    Betrag: 250,00
+                Umbuchungen:
+                    Umbuchung-0:
+                        Von: Konto-1
+                        Nach: Konto-1
+                        Datum: 2026-03-15
+                        Betrag: 250,00
         YAML);
     }
 
@@ -1347,11 +1352,12 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $this->seedFixtureWithKonten(<<<'YAML'
         Buchungen:
             Verwaltungsgruppe-1:
-                Umbuchung-0:
-                    Von: Konto-1
-                    Nach: Konto-99
-                    Datum: 2026-03-15
-                    Betrag: 250,00
+                Umbuchungen:
+                    Umbuchung-0:
+                        Von: Konto-1
+                        Nach: Konto-99
+                        Datum: 2026-03-15
+                        Betrag: 250,00
         YAML);
     }
 
@@ -1360,12 +1366,13 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $this->seedFixtureWithKonten(<<<'YAML'
         Buchungen:
             Verwaltungsgruppe-1:
-                Umbuchung-0:
-                    Von: Konto-1
-                    Nach: Konto-2
-                    Datum: 2026-03-15
-                    Betrag: 250,00
-                    Notiz: "Erste Notiz"
+                Umbuchungen:
+                    Umbuchung-0:
+                        Von: Konto-1
+                        Nach: Konto-2
+                        Datum: 2026-03-15
+                        Betrag: 250,00
+                        Notiz: "Erste Notiz"
         YAML);
         $this->assertSame(1, AccountTransfer::count());
         $this->assertSame('Erste Notiz', AccountTransfer::first()->comment);

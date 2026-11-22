@@ -2,7 +2,9 @@
 
 namespace Database\Seeders\Concerns;
 
+use App\Exceptions\AccountBookingException;
 use App\Models\Account;
+use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
 use App\Models\BillingInterval;
 use App\Models\InvoiceIssuer;
@@ -23,12 +25,25 @@ use Symfony\Component\Yaml\Yaml;
  * additionally supports two Mietvertrag-level nodes "Rechnungen" doesn't have:
  * "Zahlungen" (bucht bereits vom RentPaymentGenerator erzeugte Mietzahlungen) and
  * "Forderung-*" (Betriebskostennachzahlung/-rückzahlung, siehe SettlementClaim), as
- * well as a Verwaltungsgruppe-level "Umbuchung-*" node (buchungsneutrale Verschiebung
- * zwischen zwei Konten dieser Verwaltungsgruppe, siehe AccountTransfer).
+ * well as the Verwaltungsgruppe-level nodes "Umbuchungen" (buchungsneutrale
+ * Verschiebung zwischen zwei Konten dieser Verwaltungsgruppe, siehe AccountTransfer)
+ * and "Salden" (Saldenbuchungen, siehe AccountBalanceBooking).
  * "Rechnungen" selbst bleibt davon vollständig unberührt.
  */
 trait SeedsBuchungen
 {
+    /** Knoten der Umbuchungen einer Verwaltungsgruppe unter "Buchungen". */
+    private const UMBUCHUNGEN_KEY = 'Umbuchungen';
+
+    /** Knoten der Saldenbuchungen einer Verwaltungsgruppe unter "Buchungen". */
+    private const SALDEN_KEY = 'Salden';
+
+    /** "Time" einer Saldenbuchung => Zeitpunkt (AccountBalanceBooking::POSITIONS). */
+    private const SALDO_TIMES = [
+        'Anfang' => AccountBalanceBooking::POSITION_START,
+        'Ende' => AccountBalanceBooking::POSITION_END,
+    ];
+
     /**
      * @param  array<string, mixed>  $data  the Account's "Buchungen" node (may itself be
      *                                      the from-File wrapper, or the structure directly)
@@ -64,7 +79,13 @@ trait SeedsBuchungen
         array $rechnungenData = [],
         array $accountsByKey = []
     ): void {
+        $files = array_map(fn (string $file) => self::seedFileLabel($this->resolveLocalAssetPath($file)), $this->fromFileValues($data));
         $data = $this->resolveBuchungenFromFile($data);
+
+        // Die Einträge mehrerer Buchungen-Dateien werden zusammengeführt; die Meldung nennt
+        // deshalb alle Dateien, aus denen sie stammen können.
+        $this->enterSeedContext($files === [] ? 'Buchungen' : 'Buchungen aus '.implode(', ', $files));
+        $this->enterSeedContext();
 
         foreach ($this->entriesMatchingWithKeys($data, 'Verwaltungsgruppe') as $vgKey => $vgData) {
             $managementGroup = $managementGroupsByKey[$vgKey] ?? null;
@@ -72,6 +93,9 @@ trait SeedsBuchungen
             if ($managementGroup === null) {
                 throw new \RuntimeException("Buchungen: \"Verwaltungsgruppe-{$vgKey}\" referenziert keine bestehende Verwaltungsgruppe dieses Accounts.");
             }
+
+            $this->replaceSeedContext(self::managementGroupLabel($vgKey, $managementGroup->description));
+            $this->kontenForCurrentManagementGroup = $accountsByKey[$vgKey] ?? [];
 
             $intervals = $billingIntervalsByKey[$vgKey] ?? [];
             $rechnungenVgData = $this->entriesMatchingWithKeys($rechnungenData, 'Verwaltungsgruppe')[$vgKey] ?? [];
@@ -82,6 +106,7 @@ trait SeedsBuchungen
             );
 
             $this->seedUmbuchungen($vgData, $accountsByKey[$vgKey] ?? []);
+            $this->seedSalden($vgData, $accountsByKey[$vgKey] ?? []);
 
             foreach ($this->entriesMatchingWithKeys($vgData, 'Verwaltungseinheit') as $veKey => $veData) {
                 $managementUnit = $managementUnitsByKey[$vgKey][$veKey] ?? null;
@@ -132,6 +157,8 @@ trait SeedsBuchungen
                 }
             }
         }
+        $this->leaveSeedContext();
+        $this->leaveSeedContext();
     }
 
     /**
@@ -538,37 +565,42 @@ trait SeedsBuchungen
     }
 
     /**
-     * Seeds a Verwaltungsgruppe's "Umbuchung-*" entries (booking-neutral transfers
-     * between two of its own Konten, see AccountTransfer). "Von"/"Nach" reference a
-     * "Konto-*" of this same Verwaltungsgruppe (Konzept.md: "'Von' und 'Nach'
-     * referenzieren je ein in der Verwaltungsgruppe definiertes Konto-*; beide müssen
-     * zu dieser Verwaltungsgruppe gehören und dürfen nicht dasselbe Konto sein. Datum
-     * und Betrag sind Pflichtangaben.").
+     * Seeds a Verwaltungsgruppe's "Umbuchungen" (booking-neutral transfers between two of
+     * its own Konten, see AccountTransfer). "Von"/"Nach" reference a "Konto-*" of this
+     * same Verwaltungsgruppe (Konzept.md: "'Von' und 'Nach' referenzieren je ein in der
+     * Verwaltungsgruppe definiertes Konto-*; beide müssen zu dieser Verwaltungsgruppe
+     * gehören und dürfen nicht dasselbe Konto sein. Datum und Betrag sind
+     * Pflichtangaben."). Der Betrag ist positiv.
      *
      * @param  array<string, mixed>  $vgData
      * @param  array<string, Account>  $accountsForThisVg  keyed by "Konto-*" YAML suffix
      */
     private function seedUmbuchungen(array $vgData, array $accountsForThisVg): void
     {
-        foreach ($this->entriesMatchingWithKeys($vgData, 'Umbuchung') as $key => $umbuchungData) {
+        if ($this->entriesMatchingWithKeys($vgData, 'Umbuchung') !== []) {
+            throw new \RuntimeException('Buchungen: "Umbuchung-*" steht unter "'.self::UMBUCHUNGEN_KEY.'" der Verwaltungsgruppe.');
+        }
+
+        foreach ($this->entriesMatchingWithKeys($this->listNode($vgData, self::UMBUCHUNGEN_KEY), 'Umbuchung') as $key => $umbuchungData) {
+            $context = "Umbuchung-{$key}";
             $vonRef = trim((string) ($umbuchungData['Von'] ?? ''));
             $nachRef = trim((string) ($umbuchungData['Nach'] ?? ''));
             $date = $this->parseDate($umbuchungData['Datum'] ?? null);
             $amount = $this->parseDecimal($umbuchungData['Betrag'] ?? null);
 
             if ($vonRef === '' || $nachRef === '' || $date === null || $amount === null) {
-                throw new \RuntimeException("Umbuchung-{$key}: 'Von', 'Nach', 'Datum' und 'Betrag' sind alle Pflichtangaben.");
+                throw new \RuntimeException("{$context}: 'Von', 'Nach', 'Datum' und 'Betrag' sind alle Pflichtangaben.");
             }
 
-            $fromAccount = $accountsForThisVg[$this->normalizeReferenceKey($vonRef, 'Konto-')] ?? null;
-            $toAccount = $accountsForThisVg[$this->normalizeReferenceKey($nachRef, 'Konto-')] ?? null;
-
-            if ($fromAccount === null || $toAccount === null) {
-                throw new \RuntimeException("Umbuchung-{$key}: \"{$vonRef}\"/\"{$nachRef}\" referenziert kein bestehendes Konto dieser Verwaltungsgruppe.");
+            if ($amount <= 0) {
+                throw new \RuntimeException("{$context}: 'Betrag' muss positiv sein.");
             }
+
+            $fromAccount = $this->kontoOf($accountsForThisVg, $vonRef, $context);
+            $toAccount = $this->kontoOf($accountsForThisVg, $nachRef, $context);
 
             if ($fromAccount->id === $toAccount->id) {
-                throw new \RuntimeException("Umbuchung-{$key}: 'Von' und 'Nach' dürfen nicht dasselbe Konto sein.");
+                throw new \RuntimeException("{$context}: 'Von' und 'Nach' dürfen nicht dasselbe Konto sein.");
             }
 
             $values = [
@@ -584,16 +616,92 @@ trait SeedsBuchungen
                 ->whereDate('transfer_date', $date)
                 ->first();
 
-            if ($transfer === null) {
-                AccountTransfer::create([
+            $this->wrapSeedError($context, fn () => $transfer === null
+                ? AccountTransfer::create([
                     'from_account_id' => $fromAccount->id,
                     'to_account_id' => $toAccount->id,
                     'transfer_date' => $date,
                     ...$values,
-                ]);
-            } else {
-                $transfer->update($values);
+                ])
+                : $transfer->update($values));
+        }
+    }
+
+    /**
+     * Seeds a Verwaltungsgruppe's "Salden" (Saldenbuchungen, see AccountBalanceBooking):
+     * "Konto" referenziert ein Konto-* dieser Verwaltungsgruppe, "Time" ist "Anfang" oder
+     * "Ende" des Tages. Wiedererkannt an Konto, Datum und Zeitpunkt; Betrag und Notiz
+     * gelten auch für eine schon angelegte Saldenbuchung.
+     *
+     * @param  array<string, mixed>  $vgData
+     * @param  array<string, Account>  $accountsForThisVg  keyed by "Konto-*" YAML suffix
+     */
+    private function seedSalden(array $vgData, array $accountsForThisVg): void
+    {
+        foreach ($this->entriesMatchingWithKeys($this->listNode($vgData, self::SALDEN_KEY), 'Saldo') as $key => $saldoData) {
+            $context = "Saldo-{$key}";
+            $kontoRef = trim((string) ($saldoData['Konto'] ?? ''));
+            $date = $this->parseDate($saldoData['Datum'] ?? null);
+            $amount = $this->parseDecimal($saldoData['Betrag'] ?? null);
+            $time = trim((string) ($saldoData['Time'] ?? ''));
+
+            if ($kontoRef === '' || $date === null || $amount === null || $time === '') {
+                throw new \RuntimeException("{$context}: 'Konto', 'Datum', 'Betrag' und 'Time' sind alle Pflichtangaben.");
             }
+
+            $position = self::SALDO_TIMES[$time] ?? throw new \RuntimeException(
+                "{$context}: 'Time' ist \"{$time}\", erlaubt sind ".implode(' oder ', array_keys(self::SALDO_TIMES)).'.'
+            );
+            $account = $this->kontoOf($accountsForThisVg, $kontoRef, $context);
+
+            $values = ['balance' => $amount, 'comment' => $saldoData['Notiz'] ?? null];
+            // Nach Tag vergleichen (wie bei den Umbuchungen): gespeichert wird mit Uhrzeit.
+            $booking = AccountBalanceBooking::where('account_id', $account->id)
+                ->whereDate('booking_date', $date)
+                ->where('position', $position)
+                ->first();
+
+            $this->wrapSeedError($context, fn () => $booking === null
+                ? $account->balanceBookings()->create(['booking_date' => $date, 'position' => $position, ...$values])
+                : $booking->update($values));
+        }
+    }
+
+    /**
+     * @param  array<string, Account>  $accountsForThisVg
+     */
+    private function kontoOf(array $accountsForThisVg, string $reference, string $context): Account
+    {
+        return $accountsForThisVg[$this->normalizeReferenceKey($reference, 'Konto-')]
+            ?? throw new \RuntimeException("{$context}: \"{$reference}\" referenziert kein bestehendes Konto dieser Verwaltungsgruppe.");
+    }
+
+    /**
+     * Ein optionaler Knoten mit Einträgen (z. B. "Umbuchungen"); fehlt er, ist er leer.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function listNode(array $data, string $key): array
+    {
+        $node = $data[$key] ?? [];
+
+        if (! is_array($node)) {
+            throw new \RuntimeException("Buchungen: \"{$key}\" muss Einträge enthalten.");
+        }
+
+        return $node;
+    }
+
+    /**
+     * Ein Regelverstoß (z. B. Buchung vor dem Startdatum) bricht den Seed mit dem Eintrag ab.
+     */
+    private function wrapSeedError(string $context, \Closure $seed): void
+    {
+        try {
+            $seed();
+        } catch (AccountBookingException $exception) {
+            throw new \RuntimeException("{$context}: {$exception->getMessage()}", previous: $exception);
         }
     }
 }

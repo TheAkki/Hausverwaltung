@@ -88,7 +88,8 @@ class FakeApi:
                 (r"/billing-templates/(\d+)/(header-image|footer-image)", self.template_slot_image),
                 (r"/billing-templates/(\d+)/images", self.template_image),
                 (r"/management-groups", self.creator("management-groups")), (r"/billing-intervals", self.creator("intervals")),
-                (r"/accounts", self.creator("accounts")), (r"/account-transfers", self.creator("transfers")),
+                (r"/accounts", self.create_account), (r"/account-transfers", self.creator("transfers")),
+                (r"/accounts/(\d+)/balance-bookings", self.create_balance),
                 (r"/management-units", self.creator("management-units")), (r"/rental-units", self.creator("rental-units")),
                 (r"/leases", self.create_lease), (r"/lease-intervals", self.creator("lease-intervals")),
                 (r"/settlement-claims", self.creator("settlement-claims")), (r"/invoices", self.create_invoice),
@@ -105,6 +106,7 @@ class FakeApi:
                 (r"/management-groups/(\d+)", self.update_management_group), (r"/lease-intervals/(\d+)", self.update_interval),
                 (r"/billing-templates/(\d+)", self.update_template),
                 (r"/invoices/(\d+)", self.update_invoice),
+                (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
         }.get(method, [])
@@ -215,9 +217,26 @@ class FakeApi:
     # --- Struktur -------------------------------------------------------------
 
     def show_management_group(self, group_id, body, query, files):
-        accounts = [{**a, "transfers_out": [t for t in self.data["transfers"] if t["from_account_id"] == a["id"]]}
+        accounts = [{**a, "transfers_out": [t for t in self.data["transfers"] if t["from_account_id"] == a["id"]],
+                     "balance_bookings": [b for b in self.data["balances"] if b["account_id"] == a["id"]]}
                     for a in self.data["accounts"] if a["management_group_id"] == int(group_id)]
         return {**self._get("management-groups", group_id), "accounts": accounts}
+
+    def create_account(self, body, query, files):
+        """POST /accounts: Startdatum (Initialbuchung) ist Pflicht."""
+        if not body.get("start_date"):
+            raise ApiError("POST", "/accounts", 422, {"message": "Startdatum fehlt", "errors": {"start_date": ["Pflicht"]}})
+        return self._add("accounts", body)
+
+    def create_balance(self, account_id, body, query, files):
+        return self._add("balances", {**body, "account_id": int(account_id)})
+
+    def updater(self, kind):
+        def update(item_id, body, query, files):
+            item = self._get(kind, item_id)
+            item.update(body)
+            return dict(item)
+        return update
 
     def update_management_group(self, group_id, body, query, files):
         self._get("management-groups", group_id).update(body)

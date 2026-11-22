@@ -1,6 +1,6 @@
 """Verwaltungsstruktur: Verwaltungsgruppen, Abrechnungsintervalle, Konten,
-Abrechnungsschlüssel, Verwaltungs- und Mieteinheiten, Mietverträge, Forderungen und
-Umbuchungen."""
+Abrechnungsschlüssel, Verwaltungs- und Mieteinheiten, Mietverträge, Forderungen,
+Umbuchungen und Saldenbuchungen."""
 
 import os
 
@@ -9,6 +9,7 @@ from .report import EXISTING, UPDATED
 from .session import Record, date_only, same
 
 LANDLORD_SCOPE_OVERRIDE = "override"
+BALANCE_POSITIONS = ("start", "end")
 LEASE_INTERVAL_FIELDS = ("start_date", "end_date", "rent_amount", "occupant_count", "utility_advance_payment", "notes")
 
 
@@ -62,14 +63,68 @@ class Structure(Base):
                 "description": description}),
         )
 
-    def account(self, management_group: Record, name: str, **fields) -> Record:
-        """Konto der Verwaltungsgruppe (Kontensystem), z. B. Girokonto oder Rücklage."""
-        return self.session.ensure(
+    def account(self, management_group: Record, name: str, start_date: str, initial_balance: float = 0.0,
+                **fields) -> Record:
+        """Konto der Verwaltungsgruppe (Kontensystem), z. B. Girokonto oder Rücklage.
+        ``start_date`` und ``initial_balance`` (Startsaldo) bilden die Initialbuchung: Davor
+        steht das Konto auf 0,00 €, und früher kann nichts gebucht werden. Beide gelten auch
+        für ein schon vorhandenes Konto (wie beim Seeder)."""
+        initial = {"start_date": start_date, "initial_balance": initial_balance}
+        record = self.session.ensure(
             "Konto", f"{management_group.label}: {name}", [management_group],
             find=lambda: self.first_match(self._details(management_group).get("accounts") or [], {"name": name}),
-            create=lambda: self._created_in(f"/management-groups/{management_group.id}", "/accounts", {
-                **fields, "name": name, "management_group_id": management_group.id}),
+            create=lambda: self._created_in(self._details_path(management_group), "/accounts", {
+                **fields, **initial, "name": name, "management_group_id": management_group.id}),
+            context={"management_group": management_group},
         )
+        if record.existed and not self._initial_matches(record.data, initial):
+            self.session.apply("Initialbuchung", record.label, [record],
+                               lambda: self._update_initial(management_group, record, initial))
+        return record
+
+    @staticmethod
+    def _initial_matches(account: dict, initial: dict) -> bool:
+        return date_only(account.get("start_date")) == initial["start_date"] \
+            and same(account.get("initial_balance"), initial["initial_balance"])
+
+    def _update_initial(self, management_group: Record, account: Record, initial: dict) -> str:
+        body = {"name": account.data["name"], "description": account.data.get("description"),
+                "is_default": bool(account.data.get("is_default")), **initial}
+        account.data.update(self.client.put(f"/accounts/{account.id}", body))
+        self.session.forget(self._details_path(management_group))
+        return UPDATED
+
+    def balance(self, management_group: Record, account: Record, booking_date: str, position: str, balance: float,
+                comment: str | None = None) -> Record:
+        """Saldenbuchung: Kontostand ``balance`` zu Beginn (``position="start"``) oder am Ende
+        (``"end"``) des Tages; die Buchungshöhe berechnet die Anwendung. Wiedererkannt an
+        Konto, Datum und Zeitpunkt; Betrag und Notiz gelten auch für eine schon vorhandene
+        (wie beim Seeder)."""
+        if position not in BALANCE_POSITIONS:
+            raise ValueError(f"Zeitpunkt {position!r}: erlaubt sind {' oder '.join(BALANCE_POSITIONS)}.")
+        values = {"balance": balance, "comment": comment}
+        record = self.session.ensure(
+            "Saldenbuchung", f"{account.label} {booking_date} {position}", [management_group, account],
+            find=lambda: self._find_balance(management_group, account, booking_date, position),
+            create=lambda: self._created_in(self._details_path(management_group), f"/accounts/{account.id}/balance-bookings", {
+                "booking_date": booking_date, "position": position, **values}),
+        )
+        if record.existed and not self.matches(record.data, values):
+            self.session.apply("Saldenbuchung", record.label, [record],
+                               lambda: self._update_balance(management_group, record, booking_date, position, values))
+        return record
+
+    def _find_balance(self, management_group: Record, account: Record, booking_date: str, position: str) -> dict | None:
+        details = next((a for a in self._details(management_group).get("accounts") or [] if a["id"] == account.id), {})
+        return next((b for b in details.get("balance_bookings") or []
+                     if date_only(b.get("booking_date")) == booking_date and b.get("position") == position), None)
+
+    def _update_balance(self, management_group: Record, booking: Record, booking_date: str, position: str,
+                        values: dict) -> str:
+        booking.data.update(self.client.put(f"/balance-bookings/{booking.id}", {
+            "booking_date": booking_date, "position": position, **values}))
+        self.session.forget(self._details_path(management_group))
+        return UPDATED
 
     def allocation_key(self, management_group: Record, category: str, allocation_key: str) -> bool:
         """Abrechnungsschlüssel einer Kategorie in dieser Verwaltungsgruppe
@@ -208,8 +263,12 @@ class Structure(Base):
         cached = self.session.cached(self._lease_path(lease))
         return cached[0] if cached else {}
 
+    @staticmethod
+    def _details_path(management_group: Record) -> str:
+        return f"/management-groups/{management_group.id}"
+
     def _details(self, management_group: Record) -> dict:
-        path = f"/management-groups/{management_group.id}"
+        path = self._details_path(management_group)
         cached = self.session.cached(path)
         return cached[0] if cached else {}
 

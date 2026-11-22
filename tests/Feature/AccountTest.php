@@ -76,6 +76,7 @@ class AccountTest extends TestCase
             'management_group_id' => $managementGroup->id,
             'name' => 'Girokonto',
             'initial_balance' => 500,
+            'start_date' => '2026-01-01',
             'is_default' => '1',
         ]);
 
@@ -97,6 +98,7 @@ class AccountTest extends TestCase
             'management_group_id' => $managementGroup->id,
             'name' => 'Girokonto',
             'description' => 'Laufendes Konto bei der Sparkasse',
+            'start_date' => '2026-01-01',
         ]);
 
         $account = Account::where('management_group_id', $managementGroup->id)->first();
@@ -112,6 +114,7 @@ class AccountTest extends TestCase
         $this->actingAs($user)->put(route('accounts.update', $account), [
             'name' => 'Girokonto',
             'description' => 'Neue Beschreibung',
+            'start_date' => '2026-01-01',
         ]);
 
         $this->assertSame('Neue Beschreibung', $account->fresh()->description);
@@ -127,6 +130,7 @@ class AccountTest extends TestCase
         $this->actingAs($user)->post(route('accounts.store'), [
             'management_group_id' => $managementGroup->id,
             'name' => 'Rücklagenkonto',
+            'start_date' => '2026-01-01',
             'is_default' => '1',
         ]);
 
@@ -143,6 +147,7 @@ class AccountTest extends TestCase
         $response = $this->actingAs($user)->put(route('accounts.update', $account), [
             'name' => 'Hauptkonto',
             'initial_balance' => 100,
+            'start_date' => '2026-01-01',
         ]);
 
         $response->assertRedirect(route('management-groups.show', $managementGroup));

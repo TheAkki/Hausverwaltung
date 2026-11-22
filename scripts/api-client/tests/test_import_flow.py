@@ -335,7 +335,7 @@ class SingleCallsTest(unittest.TestCase):
 
     # KI-generiert
     def test_claims_and_transfers_get_receipts_and_other_records_are_rejected(self):
-        giro, reserve = self.hv.account(self.mg, "Giro"), self.hv.account(self.mg, "Rücklage")
+        giro, reserve = self.hv.account(self.mg, "Giro", "2025-01-01"), self.hv.account(self.mg, "Rücklage", "2025-01-01")
         interval = self.hv.billing_interval(self.mg, "2025-01-01", "2025-12-31")
         rental = self.hv.rental_unit(self.hv.management_unit(self.mg, "Weg 1", "1", "O"), "Garage", "G1")
         tenant = self.hv.tenant(self.group, last_name="Meier", street="Weg 1", postal_code="1", city="O")
@@ -359,7 +359,7 @@ class SingleCallsTest(unittest.TestCase):
         self.assertEqual(0, self.api.count("PUT", f"/management-groups/{self.mg.id}"))
 
     def test_transfers_and_claims_are_recognised_again(self):
-        giro, reserve = self.hv.account(self.mg, "Giro"), self.hv.account(self.mg, "Rücklage")
+        giro, reserve = self.hv.account(self.mg, "Giro", "2025-01-01"), self.hv.account(self.mg, "Rücklage", "2025-01-01")
         interval = self.hv.billing_interval(self.mg, "2025-01-01", "2025-12-31")
         rental = self.hv.rental_unit(self.hv.management_unit(self.mg, "Weg 1", "1", "O"), "Garage", "G1")
         tenant = self.hv.tenant(self.group, last_name="Meier", street="Weg 1", postal_code="1", city="O")

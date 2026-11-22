@@ -53,7 +53,7 @@ class ManagementGroupController extends Controller
 
     public function show(ManagementGroup $managementGroup): JsonResponse
     {
-        $managementGroup->load('managementUnits.rentalUnits', 'costCategories', 'maintenanceContracts', 'accounts.transfersOut', 'billingIntervals', 'landlord');
+        $managementGroup->load('managementUnits.rentalUnits', 'costCategories', 'maintenanceContracts', 'accounts.transfersOut', 'accounts.balanceBookings', 'billingIntervals', 'landlord');
 
         return response()->json($managementGroup);
     }

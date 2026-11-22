@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
@@ -12,6 +13,8 @@ use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Rules\DateAfterField;
 use App\Rules\SameSignAs;
+use App\Services\Accounts\AccountInput;
+use App\Services\Accounts\CostAccounts;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\InvoiceReceipt;
 use App\Services\InvoiceSeries\CostableManagementGroup;
@@ -179,9 +182,10 @@ class InvoiceController extends Controller
         }
 
         GroupOwnership::assertIssuerFits(InvoiceIssuer::findOrFail($validated['invoice_issuer_id']), CostableManagementGroup::of($costable));
+        $account = $this->requestedAccount($validated, $costable);
 
         $invoice = Invoice::create([
-            ...collect($validated)->except(['file', self::GENERATE_COSTS])->all(),
+            ...collect($validated)->except(['file', self::GENERATE_COSTS, CostAccounts::FIELD_ACCOUNT])->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $validated['periodicity'] === Invoice::PERIODICITY_MANUAL
@@ -201,6 +205,8 @@ class InvoiceController extends Controller
         if ($costCategory !== null) {
             $this->rejectInvalidSeries(fn () => $series->write($invoice, $costable, $costCategory));
         }
+
+        app(CostAccounts::class)->assignBooked($invoice, $account);
 
         return response()->json($invoice, 201);
     }
@@ -225,9 +231,10 @@ class InvoiceController extends Controller
         $resolver = new SeriesInputResolver(CostableManagementGroup::of($costable), $request->user(), ! $request->boolean('disable_amount_cap'));
         $segments = isset($validated['segments']) ? $resolver->segments($validated['segments'], $validated['allocations'] ?? [], 'segments') : [];
         GroupOwnership::assertIssuerFits(InvoiceIssuer::findOrFail($validated['invoice_issuer_id']), CostableManagementGroup::of($costable));
+        $account = $this->requestedAccount($validated, $costable);
 
         $invoice = Invoice::create([
-            ...collect($validated)->except(['file', 'allocations', 'segments', 'billing_interval_id'])->all(),
+            ...collect($validated)->except(['file', 'allocations', 'segments', 'billing_interval_id', CostAccounts::FIELD_ACCOUNT])->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $segments !== [] ? $segments[0]->amount : $validated['amount'],
@@ -236,6 +243,7 @@ class InvoiceController extends Controller
         $this->attachUpload($request, $invoice);
 
         $this->writeSeries($invoice, $costable, $validated, $resolver, $segments, $writer, $refresher);
+        app(CostAccounts::class)->assignBooked($invoice, $account);
 
         return response()->json($invoice->fresh()->load('costs'), 201);
     }
@@ -288,6 +296,18 @@ class InvoiceController extends Controller
         $refresher->refreshInvoice($invoice);
     }
 
+    /**
+     * Ein angegebenes Konto muss zur Verwaltungsgruppe der Zuordnung gehören.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function requestedAccount(array $validated, Model $costable): ?Account
+    {
+        $accountId = $validated[CostAccounts::FIELD_ACCOUNT] ?? null;
+
+        return $accountId === null ? null : AccountInput::accountOf(CostableManagementGroup::of($costable), $accountId);
+    }
+
     private function rejectInvalidSeries(callable $write): void
     {
         try {
@@ -320,6 +340,8 @@ class InvoiceController extends Controller
             'recurrence_end' => [Rule::prohibitedIf($hasSegments), 'nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
             'costable' => ['required', 'string'],
             'billing_interval_id' => ['nullable', 'integer'],
+            // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.
+            CostAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
             'disable_amount_cap' => ['boolean'],
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
@@ -466,6 +488,8 @@ class InvoiceController extends Controller
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
             'billing_interval_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:cost_categories,id'],
+            // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.
+            CostAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
         ]);
     }
 

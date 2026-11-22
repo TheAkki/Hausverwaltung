@@ -24,7 +24,7 @@
                         <tr>
                             <th class="px-4 py-3"></th>
                             @foreach ($balances['rows'] as $row)
-                                <th class="px-2 py-3 text-right whitespace-nowrap">{{ $row['account']->name }}</th>
+                                <th class="px-2 py-3 text-right whitespace-nowrap"><a href="{{ route('accounts.show', ['account' => $row['account'], 'from' => $year . '-01-01', 'to' => $year . '-12-31']) }}" class="hover:underline">{{ $row['account']->name }}</a></th>
                             @endforeach
                             <th class="px-2 py-3 text-right whitespace-nowrap">{{ __('Summe') }}</th>
                         </tr>
@@ -66,7 +66,10 @@
                     <p class="text-sm text-gray-500 mt-4">{{ __('Noch keine Konten angelegt.') }}</p>
                 @endif
 
-                <a href="{{ route('management-groups.show', $managementGroup) }}" class="text-sm text-gray-600 hover:underline mt-4 inline-block">{{ __('Zurück zur Verwaltungsgruppe') }}</a>
+                <div class="flex gap-4 mt-4 text-sm">
+                    <a href="{{ route('balance-bookings.index', $managementGroup) }}" class="text-gray-600 hover:underline">{{ __('Saldenbuchungen') }}</a>
+                    <a href="{{ route('management-groups.show', $managementGroup) }}" class="text-gray-600 hover:underline">{{ __('Zurück zur Verwaltungsgruppe') }}</a>
+                </div>
             </div>
         </div>
     </div>

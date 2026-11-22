@@ -2,6 +2,9 @@
 
 namespace Database\Seeders\Concerns;
 
+use App\Exceptions\AccountBookingException;
+use App\Exceptions\GroupMismatchException;
+use App\Models\Account;
 use App\Models\BillingInterval;
 use App\Models\CostCategory;
 use App\Models\Invoice;
@@ -11,6 +14,7 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
+use App\Services\Accounts\CostAccounts;
 use App\Services\InvoiceReceipt;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\CostAllocation;
@@ -54,6 +58,15 @@ trait SeedsInvoicesAndCosts
     private array $billingIntervalsByKeyForCurrentInvoice = [];
 
     /**
+     * Die "Konto-*" der Verwaltungsgruppe, deren Rechnungen gerade geseedet werden
+     * (Schlüssel = Suffix nach "Konto-"), damit "Konto: Konto-n" einer Rechnung aufgelöst
+     * werden kann. Gesetzt von seedRechnungen()/seedBuchungen() je Verwaltungsgruppe.
+     *
+     * @var array<string, Account>
+     */
+    private array $kontenForCurrentManagementGroup = [];
+
+    /**
      * Walks the "Rechnungen" block, which mirrors the Verwaltungsgruppe/-einheit/
      * Mieteinheit/Mietvertrag structure: a "Rechnung-*" found at any level is booked
      * against whichever entity it is nested directly under (its "Wirkungsrahmen"). A
@@ -71,6 +84,7 @@ trait SeedsInvoicesAndCosts
      * @param  array<string, array<string, InvoiceIssuerAccount>>  $invoiceIssuerAccountsByKey
      * @param  array<string, array<string, BillingInterval>>  $billingIntervalsByKey  keyed by [vgKey][intervalKey]
      * @param  array<string, array<string, array<string, array<string, Lease>>>>  $leasesByKey  keyed by [vgKey][veKey][meKey][mietvertragKey]
+     * @param  array<string, array<string, Account>>  $accountsByKey  keyed by [vgKey][kontoKey], für "Konto: Konto-n" einer Rechnung
      */
     private function seedRechnungen(
         array $rechnungenData,
@@ -80,14 +94,19 @@ trait SeedsInvoicesAndCosts
         array $invoiceIssuersByKey,
         array $invoiceIssuerAccountsByKey,
         array $billingIntervalsByKey = [],
-        array $leasesByKey = []
+        array $leasesByKey = [],
+        array $accountsByKey = []
     ): void {
+        $this->enterSeedContext();
         foreach ($this->entriesMatchingWithKeys($rechnungenData, 'Verwaltungsgruppe') as $vgKey => $vgData) {
             $managementGroup = $managementGroupsByKey[$vgKey] ?? null;
 
             if ($managementGroup === null) {
                 throw new \RuntimeException("Rechnungen: \"Verwaltungsgruppe-{$vgKey}\" referenziert keine bestehende Verwaltungsgruppe dieses Accounts.");
             }
+
+            $this->replaceSeedContext('Rechnungen'.self::SEED_CONTEXT_SEPARATOR.self::managementGroupLabel($vgKey, $managementGroup->description));
+            $this->kontenForCurrentManagementGroup = $accountsByKey[$vgKey] ?? [];
 
             $intervals = $billingIntervalsByKey[$vgKey] ?? [];
 
@@ -125,6 +144,7 @@ trait SeedsInvoicesAndCosts
                 }
             }
         }
+        $this->leaveSeedContext();
     }
 
     /**
@@ -362,6 +382,32 @@ trait SeedsInvoicesAndCosts
             $this->seedExplicitBookings($buchungen, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
         } elseif ($buchungEntries !== []) {
             $this->seedExplicitBuchungEntries($buchungEntries, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
+        }
+
+        $this->seedCostAccount($invoice, $data['Konto'] ?? null, $context);
+    }
+
+    /**
+     * "Konto" einer Rechnung (Konzept.md "## Testdaten"): referenziert ein Konto-* der
+     * Verwaltungsgruppe; alle gebuchten Kostenzeilen der Rechnung gehen auf dieses Konto,
+     * ohne Angabe auf das Defaultkonto (CostAccounts – dieselbe Logik wie die REST-API).
+     * Ohne Kontensystem oder bei einem Mietvertrag bricht ein "Konto" das Seeden ab.
+     */
+    private function seedCostAccount(Invoice $invoice, mixed $reference, string $context): void
+    {
+        $account = null;
+
+        if ($reference !== null) {
+            $key = is_string($reference) ? $this->normalizeReferenceKey(trim($reference), 'Konto-') : '';
+            $account = $this->kontenForCurrentManagementGroup[$key] ?? throw new \RuntimeException(
+                "Rechnung {$context}: \"Konto\" muss ein bestehendes Konto-* dieser Verwaltungsgruppe referenzieren."
+            );
+        }
+
+        try {
+            app(CostAccounts::class)->assignBooked($invoice, $account);
+        } catch (AccountBookingException|GroupMismatchException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
         }
     }
 

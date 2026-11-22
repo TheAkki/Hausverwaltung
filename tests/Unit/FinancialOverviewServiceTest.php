@@ -945,7 +945,8 @@ class FinancialOverviewServiceTest extends TestCase
         $this->assertSame('Ohne Rechnung', $result['categories'][0]['invoices'][0]['label']);
     }
 
-    public function test_account_balances_debits_cost_allocations_in_the_month_of_their_period_date(): void
+    // KI-generiert: angepasst – Ausgaben zählen am Buchungsdatum, nicht am Periodendatum.
+    public function test_account_balances_debits_cost_allocations_in_the_month_of_their_booking_date(): void
     {
         $this->seed(CostCategorySeeder::class);
 
@@ -959,7 +960,8 @@ class FinancialOverviewServiceTest extends TestCase
             'billing_interval_id' => $billingInterval->id,
             'cost_category_id' => $category->id,
             'amount' => 150,
-            'period_date' => '2026-03-15',
+            'period_date' => '2026-02-15',
+            'booking_date' => '2026-03-15',
         ]);
         $cost->accounts()->attach($account->id, ['amount' => 150]);
 
@@ -968,7 +970,7 @@ class FinancialOverviewServiceTest extends TestCase
         $row = $result['rows'][0];
         $this->assertSame(1000.0, $row['opening']);
         $this->assertSame(-150.0, $row['months'][3]);
-        $this->assertSame(0.0, $row['months'][1]);
+        $this->assertSame(0.0, $row['months'][2]);
         $this->assertSame(850.0, $row['closing']);
     }
 
@@ -995,7 +997,8 @@ class FinancialOverviewServiceTest extends TestCase
         $this->assertSame(300.0, $rows['Rücklagenkonto']['closing']);
     }
 
-    public function test_account_balances_credits_rent_payments_in_the_month_of_their_period_date(): void
+    // KI-generiert: angepasst – Mietzahlungen zählen am Buchungsdatum.
+    public function test_account_balances_credits_rent_payments_in_the_month_of_their_booking_date(): void
     {
         $rentalUnit = $this->makeRentalUnit();
         $managementGroup = $rentalUnit->managementUnit->managementGroup;
@@ -1007,7 +1010,7 @@ class FinancialOverviewServiceTest extends TestCase
 
         $interval = $lease->currentLeaseInterval();
         $payment = $interval->rentPayments()->create([
-            'period_date' => '2026-03-01', 'amount' => 333, 'booking_date' => '2026-03-03',
+            'period_date' => '2026-02-01', 'amount' => 333, 'booking_date' => '2026-03-03',
         ]);
         $payment->accounts()->attach($account->id, ['amount' => 333]);
 

@@ -145,6 +145,27 @@ Zwischen den Konten kann buchungsneutral Geld verschoben werden. Dieser Buchung 
 Eine Buchung aus mehreren Konten gespeist werden, wobei im allgemeinen nur ein Konto benutzt wird.
 Dieses Konto kann in der Buchung ausgewählt werden.
 
+Alle Konten zwischen denen gebucht wird müssen sich in der selben Verwaltungsgruppe befinden.
+
+#### Buchungen
+Es gibt mehrere Arten von Buchungen, die keine Ausgabe/Einnahme sind.
+##### Initialbuchung
+Pro Konto kann es eine Initialbuchung geben. Diese definiert den Kontostand bei Beginn des Kontos. Der Beginn wird durch ein Datum definiert. Es darf keine Buchungen vor der Initialbuchung geben.
+Initial ist der Kontostand 0,00€.
+Diese Initialbuchung kann geändert werden, aber es kann keine zweite Buchung getätigt werden.
+Eine Initialbuchung ist eine Sonderform der Saldenbuchung.
+
+##### Saldenbuchung
+Eine Saldenbuchung ist eine dynamische Buchung. Es wird ein Datum angegeben und zu welchen Zeitpunkt der Betrag gültig sein soll.
+Der Zeitpunkt gibt an, ob es die erste oder letzte Buchung des Tages ist. Der Betrag gibt an, welchen Betrag das Konto zu diesen Zeitpunkt haben soll. Die Buchungshöhe ist damit dynamisch. 
+Pro Konto kann es mehrere Saldenbuchungen geben. Eine Saldenbuchung kann gearbeitet werden.
+Es gibt eine Übersicht über die Saldenbuchungen.
+
+##### Umbuchung
+Mit einer Umbuchung kann von einem Konto auf ein anderes Konto gebucht werden. Dazu muss des Quell- und Zielkonto angegeben werden. Außerdem auch der Umbuchungsbetrag.
+Der Umbuchungsbetrag kann nur positiv sein.
+
+
 #### Kontoübersicht
 ##### Grobübersicht
 Es soll eine Übersicht geben, in der die Bilanzen pro Monat angezeigt werden. Dies soll wie etwa so aussehen (mit einer Umschaltung zwischen Jahr − 1, Jahr und Jahr + 1):
@@ -553,6 +574,7 @@ lang: "de"
       [Beschreibung]: ""
       [Initial]: 0.00
       [Default]: false | true
+      Startdatum: Datum
 
     [Verwaltungseinheit-*]:
       Straße: ""
@@ -561,7 +583,7 @@ lang: "de"
       [Beschreibung]: ""
 
       [Mieteinheit-*]:
-        Typ: "Wohnung" | "Garage" | "Stellplatz"
+        Typ: "Wohnung" | "Garage" | "Stellplatz" | "Haus" | "Sonstiges"
         Größe: null | 0
         [Beschreibung]: ""
         Abrechnungsrelevant: true | false
@@ -647,6 +669,7 @@ lang: "de"
               Betrag: 0,00€
               [Betragsüberprüfung]: true | false
               [BKA]: true | false
+              [Konto]: Konto-*  # nur mit Kontosystem; Standard: Defaultkonto
               Beschreibung: ""
               [Anfang]: Datum
               [Ende]: Datum
@@ -828,6 +851,8 @@ Wenn Intervalle verwendet werden, dann entfallen auch die Elemente Anfang und En
 Unterhalb des Elements gibt es Kategorien. Die haben einen Namen und sind entweder abrechnungsrelevant oder nicht.
 Wenn sie Abrechnungsrelevant sind müssen sie einen Abrechnungsschlüssel zugewiesen haben.
 Wenn der Name schon existiert wid der Abrechnungsschlüssel überschrieben.
+Unter "Kategorien" (Account und Group-*) stehen nur "Kategorie-*"-Einträge; ein anderer Eintrag (z. B. ein Konto-*) bricht den Seed mit einer Fehlermeldung ab, statt still übergangen zu werden.
+Eine Fehlermeldung beim Seeden nennt am Ende, wo der Fehler steckt: Account und Datei (Seed-Datei oder From-File), Verwaltungsgruppe samt Beschreibung und bei Buchungen die Buchungen-Dateien.
 Desweiteren hat eine Kategorie die Information, ob diese steuerliche Relevanz hat.
 
 ### Template
@@ -863,18 +888,34 @@ Buchungen:
 
     [Rechnung-*]:
       # Zuordnung zu einer Rechnung (einer Verwaltungsgruppe) gemäß dem standard Seeder
-    [Umbuchung-*]:
-      Von: Konto-n
-      Nach: Konto-m
-      Datum: Datum
-      Betrag: x,xx €
-      [Notiz]: ""
+
+    [Umbuchungen]:
+      [Umbuchung-*]:
+        Von: Konto-n
+        Nach: Konto-m
+        Datum: Datum
+        Betrag: x,xx €
+        [Notiz]: ""
+
+    [Salden]:
+      [Saldo-*]:
+        Konto: Konto-n
+        Datum: Datum
+        Betrag: x,xx €
+        Time: Anfang | Ende
+        [Notiz]: ""
 
 ```
 
 Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
 
-Eine "Umbuchung" bildet eine buchungsneutrale Verschiebung von Geld zwischen zwei Konten derselben Verwaltungsgruppe ab (siehe "Kontosystem"). "Von" und "Nach" referenzieren je ein in der Verwaltungsgruppe definiertes Konto-*; beide müssen zu dieser Verwaltungsgruppe gehören und dürfen nicht dasselbe Konto sein. Datum und Betrag sind Pflichtangaben.
+Eine "Umbuchung" bildet eine buchungsneutrale Verschiebung von Geld zwischen zwei Konten derselben Verwaltungsgruppe ab (siehe "Kontosystem"). Umbuchungen stehen unter "Umbuchungen" der Verwaltungsgruppe. "Von" und "Nach" referenzieren je ein in der Verwaltungsgruppe definiertes Konto-*; beide müssen zu dieser Verwaltungsgruppe gehören und dürfen nicht dasselbe Konto sein. Datum und Betrag sind Pflichtangaben, der Betrag ist positiv. Ein "Umbuchung-*" direkt unter der Verwaltungsgruppe (frühere Form) bricht den Seed ab.
+
+Ein "Saldo" ist eine Saldenbuchung (siehe "##### Saldenbuchung") und steht unter "Salden" der Verwaltungsgruppe. "Konto" referenziert ein Konto-* dieser Verwaltungsgruppe, "Betrag" ist der Kontostand zum Zeitpunkt "Time" ("Anfang" oder "Ende" des Tages). Konto, Datum, Betrag und Time sind Pflichtangaben. Wiedererkannt wird ein Saldo an Konto, Datum und Time; Betrag und Notiz gelten auch für einen bei einem früheren Lauf schon angelegten. Am Anfang des Startdatums gilt die Initialbuchung, dort ist kein Saldo möglich.
+
+"Konto" einer Rechnung referenziert ein Konto-* ihrer Verwaltungsgruppe: Alle gebuchten Kostenzeilen der Rechnung gehen auf dieses Konto, ohne Angabe auf das Defaultkonto (wie die Mietzahlungen). Ein erneuter Lauf mit einem anderen Konto bucht sie um. Ohne Kontosystem, bei einer Rechnung an einem Mietvertrag oder mit einem unbekannten Konto bricht der Seed ab; ebenso, wenn die Verwaltungsgruppe mit Kontosystem gar kein Konto hat. Dieselbe Regel gilt in der API ("account_id").
+
+Das "Startdatum" eines Kontos ist das Datum seiner Initialbuchung, "Initial" ihr Betrag (Standard 0,00 €). Fehlt das Startdatum, bricht der Seed ab. Beide gelten auch für ein bei einem früheren Lauf schon angelegtes Konto. Liegt eine Buchung (Ausgabe, Mietzahlung, Umbuchung oder Saldo) vor dem Startdatum ihres Kontos, bricht der Seed mit einer Fehlermeldung ab.
 
 
 ## Administation

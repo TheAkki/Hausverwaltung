@@ -45,11 +45,24 @@ class CostCategoryObserver
      */
     public function updated(CostCategory $costCategory): void
     {
-        if ($costCategory->isSubcategory()) {
-            return;
+        if ($costCategory->wasChanged(['is_relevant_for_billing', 'is_tax_relevant'])) {
+            $this->cascadeToSubcategories($costCategory);
         }
+    }
 
-        if (! $costCategory->wasChanged(['is_relevant_for_billing', 'is_tax_relevant'])) {
+    /**
+     * Eine Hauptkategorie, die erst nach ihren Unterkategorien angelegt wird (z. B. im
+     * Seeder oder über die API), gibt ihre Werte ebenfalls an sie weiter – sonst behielten
+     * die Unterkategorien die beim Anlegen übergebenen Werte.
+     */
+    public function created(CostCategory $costCategory): void
+    {
+        $this->cascadeToSubcategories($costCategory);
+    }
+
+    private function cascadeToSubcategories(CostCategory $costCategory): void
+    {
+        if ($costCategory->isSubcategory()) {
             return;
         }
 

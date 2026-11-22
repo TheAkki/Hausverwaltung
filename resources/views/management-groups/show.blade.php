@@ -144,6 +144,9 @@
                             <a href="{{ route('account-overview.show', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">
                                 {{ __('Kontoübersicht') }}
                             </a>
+                            <a href="{{ route('balance-bookings.index', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">
+                                {{ __('Saldenbuchungen') }}
+                            </a>
                             <a href="{{ route('accounts.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
                                 {{ __('Neues Konto') }}
                             </a>
@@ -153,7 +156,9 @@
                         <thead class="text-gray-600">
                             <tr>
                                 <th class="py-2">{{ __('Name') }}</th>
-                                <th class="py-2">{{ __('Initialwert') }}</th>
+                                <th class="py-2">{{ __('Startdatum') }}</th>
+                                <th class="py-2">{{ __('Startsaldo') }}</th>
+                                <th class="py-2" title="{{ __('Stand am Ende des heutigen Tages') }}">{{ __('Aktueller Saldo') }}</th>
                                 <th class="py-2">{{ __('Default') }}</th>
                                 <th class="py-2"></th>
                             </tr>
@@ -162,23 +167,27 @@
                             @forelse ($managementGroup->accounts as $account)
                                 <tr>
                                     <td class="py-2">
-                                        <a href="{{ route('accounts.edit', $account) }}" class="hover:underline">{{ $account->name }}</a>
+                                        <a href="{{ route('accounts.show', $account) }}" class="hover:underline">{{ $account->name }}</a>
                                         @if ($account->description)
                                             <p class="text-xs text-gray-500">{{ $account->description }}</p>
                                         @endif
                                     </td>
-                                    <td class="py-2">{{ euro($account->initial_balance) }} €</td>
+                                    <td class="py-2 whitespace-nowrap">{{ $account->start_date?->format('d.m.Y') }}</td>
+                                    <td class="py-2 whitespace-nowrap">{{ euro($account->initial_balance) }} €</td>
+                                    @php($currentBalance = $accountBalances[$account->id] ?? 0.0)
+                                    <td class="py-2 whitespace-nowrap font-medium {{ $currentBalance < 0 ? 'text-red-600' : '' }}" data-current-balance="{{ $account->id }}">{{ euro($currentBalance) }} €</td>
                                     <td class="py-2">{{ $account->is_default ? __('Ja') : __('Nein') }}</td>
                                     <td class="py-2">
-                                        <form method="POST" action="{{ route('accounts.destroy', $account) }}" onsubmit="return confirm('{{ __('Konto wirklich löschen?') }}')">
+                                        <form method="POST" action="{{ route('accounts.destroy', $account) }}" onsubmit="return confirm('{{ __('Konto wirklich löschen?') }}')" class="flex gap-3">
                                             @csrf
                                             @method('DELETE')
+                                            <a href="{{ route('accounts.edit', $account) }}" class="text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
                                             <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                         </form>
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="4" class="py-2 text-gray-500">{{ __('Keine Konten vorhanden.') }}</td></tr>
+                                <tr><td colspan="6" class="py-2 text-gray-500">{{ __('Keine Konten vorhanden.') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -209,7 +218,7 @@
 
                             <div>
                                 <x-input-label for="transfer_amount" :value="__('Betrag')" />
-                                <x-text-input id="transfer_amount" name="amount" type="number" step="0.01" class="mt-1 block w-full" required />
+                                <x-text-input id="transfer_amount" name="amount" type="number" step="0.01" min="{{ \App\Services\Accounts\AccountInput::MIN_TRANSFER_AMOUNT }}" data-money class="mt-1 block w-full" required />
                             </div>
 
                             <div>
@@ -226,6 +235,8 @@
 
                             <div class="col-span-2">
                                 <x-input-error :messages="$errors->get('to_account_id')" class="mt-2" />
+                                <x-input-error :messages="$errors->get('transfer_date')" class="mt-2" />
+                                <x-input-error :messages="$errors->get('amount')" class="mt-2" />
                                 <x-primary-button>{{ __('Verschieben') }}</x-primary-button>
                             </div>
                         </form>
@@ -248,7 +259,7 @@
                             <tbody class="divide-y">
                                 @foreach ($transfers as $transfer)
                                     <tr>
-                                        <td class="py-2 whitespace-nowrap">{{ $transfer->transfer_date->format('d.m.Y') }}</td>
+                                        <td class="py-2 whitespace-nowrap"><a href="{{ route('account-transfers.edit', $transfer) }}" class="hover:underline">{{ $transfer->transfer_date->format('d.m.Y') }}</a></td>
                                         <td class="py-2">{{ $transfer->fromAccount->name }}</td>
                                         <td class="py-2">{{ $transfer->toAccount->name }}</td>
                                         <td class="py-2 whitespace-nowrap">{{ euro($transfer->amount) }} €</td>

@@ -2,53 +2,75 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Account;
 use App\Models\AccountTransfer;
 use App\Models\ManagementGroup;
+use App\Services\Accounts\AccountInput;
 use App\Services\RecordReceipt;
 use App\Support\FileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 /**
  * Records booking-neutral transfers of money between two Konten of the same
- * ManagementGroup, optionally with a Beleg (RecordReceipt).
+ * ManagementGroup, optionally with a Beleg (RecordReceipt). Umbuchungen lassen sich
+ * bearbeiten und löschen; die Regeln (positiver Betrag, beide Konten in derselben
+ * Verwaltungsgruppe, nicht vor dem Startdatum) gelten dabei ebenso.
  */
 class AccountTransferController extends Controller
 {
     public function store(Request $request, RecordReceipt $receipt): RedirectResponse
     {
         $validated = $request->validate([
-            'management_group_id' => ['required', 'exists:management_groups,id'],
-            'from_account_id' => ['required', 'exists:accounts,id'],
-            'to_account_id' => ['required', 'exists:accounts,id', 'different:from_account_id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'transfer_date' => ['required', 'date'],
-            'comment' => ['nullable', 'string'],
+            'management_group_id' => ['required', 'integer'],
+            ...AccountInput::transferRules(),
             ...RecordReceipt::rules(),
         ]);
 
         $managementGroup = ManagementGroup::visibleTo($request->user())->findOrFail($validated['management_group_id']);
-        $this->authorize('update', $managementGroup);
+        $this->authorizeKontosystem($managementGroup);
+        AccountInput::assertTransferAccountsIn($managementGroup, $validated);
 
-        $fromAccount = Account::findOrFail($validated['from_account_id']);
-        $toAccount = Account::findOrFail($validated['to_account_id']);
-
-        if ($fromAccount->management_group_id !== $managementGroup->id || $toAccount->management_group_id !== $managementGroup->id) {
-            throw ValidationException::withMessages([
-                'to_account_id' => 'Beide Konten müssen zur selben Verwaltungsgruppe gehören.',
-            ]);
-        }
-
-        $transfer = AccountTransfer::create([
-            'from_account_id' => $fromAccount->id,
-            'to_account_id' => $toAccount->id,
-            'amount' => $validated['amount'],
-            'transfer_date' => $validated['transfer_date'],
-            'comment' => $validated['comment'] ?? null,
-        ]);
+        $transfer = AccountTransfer::create(AccountInput::transferAttributes($validated));
         $receipt->applyUpload($transfer, $request->file(RecordReceipt::FIELD_FILE), false);
+
+        return $this->backTo($managementGroup);
+    }
+
+    public function edit(AccountTransfer $accountTransfer): View
+    {
+        $managementGroup = $accountTransfer->fromAccount->managementGroup;
+        $this->authorizeKontosystem($managementGroup);
+        $managementGroup->load('accounts');
+
+        return view('account-transfers.edit', ['transfer' => $accountTransfer, 'managementGroup' => $managementGroup]);
+    }
+
+    public function update(Request $request, AccountTransfer $accountTransfer): RedirectResponse
+    {
+        $managementGroup = $accountTransfer->fromAccount->managementGroup;
+        $this->authorizeKontosystem($managementGroup);
+
+        $validated = $request->validate(AccountInput::transferRules());
+        AccountInput::assertTransferAccountsIn($managementGroup, $validated);
+
+        $accountTransfer->update(AccountInput::transferAttributes($validated));
+
+        return $this->backTo($managementGroup);
+    }
+
+    /**
+     * Löscht die Umbuchung; ihr Beleg verschwindet erst nach dem Festschreiben.
+     */
+    public function destroy(AccountTransfer $accountTransfer): RedirectResponse
+    {
+        $managementGroup = $accountTransfer->fromAccount->managementGroup;
+        $this->authorizeKontosystem($managementGroup);
+
+        $path = $accountTransfer->file_path;
+        $accountTransfer->delete();
+        DB::afterCommit(fn () => FileStorage::delete($path));
 
         return $this->backTo($managementGroup);
     }
@@ -73,6 +95,12 @@ class AccountTransferController extends Controller
         $receipt->remove($accountTransfer);
 
         return $this->backTo($accountTransfer->fromAccount->managementGroup);
+    }
+
+    private function authorizeKontosystem(ManagementGroup $managementGroup): void
+    {
+        $this->authorize('update', $managementGroup);
+        abort_unless($managementGroup->kontosystemEnabled(), 404);
     }
 
     private function backTo(ManagementGroup $managementGroup): RedirectResponse

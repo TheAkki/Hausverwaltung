@@ -576,6 +576,7 @@ paths:
                             amount: { type: number }
                             billing_interval_id: { type: integer, nullable: true, description: 'Nur diesen Anteil an ein Abrechnungsintervall heften' }
                 billing_interval_id: { type: integer, nullable: true, description: 'Alle Anteile an dieses Abrechnungsintervall heften' }
+                account_id: { type: integer, nullable: true, description: 'Konto der hier gebuchten Kostenzeilen (Kontensystem); ohne Angabe das Defaultkonto. Frühere Buchungen behalten ihr Konto' }
                 refresh_forecast: { type: boolean, default: true, description: 'false = offene Termine unverändert lassen (z. B. bei Betragsintervallen)' }
       responses:
         '200':
@@ -1185,23 +1186,86 @@ paths:
     post:
       tags: [Konten]
       summary: Umbuchung zwischen zwei Konten derselben Verwaltungsgruppe
+      description: Der Betrag ist positiv; das Datum liegt nicht vor dem Startdatum eines der beiden Konten.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [management_group_id, from_account_id, to_account_id, amount, transfer_date]
-              properties:
-                management_group_id: { type: integer }
-                from_account_id: { type: integer }
-                to_account_id: { type: integer }
-                amount: { type: number, minimum: 0.01 }
-                transfer_date: { type: string, format: date }
-                comment: { type: string, nullable: true }
+              allOf:
+                - $ref: '#/components/schemas/AccountTransferInput'
+                - type: object
+                  required: [management_group_id]
+                  properties:
+                    management_group_id: { type: integer }
       responses:
         '201': { $ref: '#/components/responses/Object' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /account-transfers/{accountTransfer}:
+    parameters:
+      - { name: accountTransfer, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Konten]
+      summary: Umbuchung bearbeiten (gleiche Regeln wie beim Anlegen)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountTransferInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Konten]
+      summary: Umbuchung samt Beleg löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /accounts/{account}/balance-bookings:
+    parameters:
+      - { name: account, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Konten]
+      summary: Saldenbuchung anlegen
+      description: >-
+        Legt den Kontostand zu Beginn (`start`, erste Buchung des Tages) oder am Ende
+        (`end`, letzte Buchung des Tages) eines Tages fest; die Buchungshöhe ergibt sich
+        dynamisch. Nicht vor dem Startdatum des Kontos, nicht zu Beginn des Startdatums
+        (dort gilt die Initialbuchung), je Konto, Tag und Zeitpunkt höchstens eine.
+        `GET /management-groups/{id}` liefert sie je Konto unter `balance_bookings`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BalanceBookingInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /balance-bookings/{balanceBooking}:
+    parameters:
+      - { name: balanceBooking, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Konten]
+      summary: Saldenbuchung bearbeiten
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BalanceBookingInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Konten]
+      summary: Saldenbuchung löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /account-transfers/{accountTransfer}/file:
     parameters:
@@ -2109,6 +2173,7 @@ components:
         costable: { type: string, example: 'management_unit:3', description: 'Zuordnung "<typ>:<id>", typ = management_group | management_unit | rental_unit | lease' }
         billing_interval_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
         cost_category_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
+        account_id: { type: integer, nullable: true, description: 'Konto der gebuchten Kostenzeilen bei aktivem Kontensystem; ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
         disable_amount_cap: { type: boolean }
         settled_via_billing:
           type: boolean
@@ -2144,6 +2209,7 @@ components:
         recurrence_end: { type: string, format: date, nullable: true, description: 'Letzter möglicher Termin; ohne: bis Ende des Folgejahres. Verboten mit segments' }
         costable: { type: string, example: 'lease:7' }
         billing_interval_id: { type: integer, nullable: true, description: Alle Termine an dieses Abrechnungsintervall heften }
+        account_id: { type: integer, nullable: true, description: 'Konto der gebuchten Kostenzeilen bei aktivem Kontensystem; ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
         disable_amount_cap: { type: boolean }
         settled_via_billing:
           type: boolean
@@ -2241,12 +2307,30 @@ components:
         notes: { type: string, nullable: true }
     AccountInput:
       type: object
-      required: [name]
+      required: [name, start_date]
       properties:
-        name: { type: string }
+        name: { type: string, maxLength: 255 }
         description: { type: string, nullable: true }
-        initial_balance: { type: number, nullable: true }
+        initial_balance: { type: number, nullable: true, description: 'Startsaldo (Initialbuchung), Standard 0' }
+        start_date: { type: string, format: date, description: 'Startdatum (Initialbuchung); keine Buchung davor' }
         is_default: { type: boolean, description: Setzt alle anderen Konten der Verwaltungsgruppe auf "nicht Standard" }
+    AccountTransferInput:
+      type: object
+      required: [from_account_id, to_account_id, amount, transfer_date]
+      properties:
+        from_account_id: { type: integer }
+        to_account_id: { type: integer }
+        amount: { type: number, minimum: 0.01 }
+        transfer_date: { type: string, format: date }
+        comment: { type: string, nullable: true }
+    BalanceBookingInput:
+      type: object
+      required: [booking_date, position, balance]
+      properties:
+        booking_date: { type: string, format: date }
+        position: { type: string, enum: [start, end], description: 'Tagesanfang oder Tagesende' }
+        balance: { type: number, description: 'Kontostand zu diesem Zeitpunkt' }
+        comment: { type: string, nullable: true }
     MaintenanceContractInput:
       type: object
       required: [name, type, provider, start_date]

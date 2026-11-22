@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Models\Account;
 use App\Models\BillingInterval;
@@ -23,6 +24,7 @@ use Database\Seeders\Concerns\SeedsContacts;
 use Database\Seeders\Concerns\SeedsDocuments;
 use Database\Seeders\Concerns\SeedsInvoicesAndCosts;
 use Database\Seeders\Concerns\SeedsLeases;
+use Database\Seeders\Concerns\TracksSeedContext;
 use Illuminate\Database\Seeder;
 use Symfony\Component\Yaml\Yaml;
 
@@ -49,8 +51,12 @@ class TestDataSeeder extends Seeder
     use SeedsDocuments;
     use SeedsInvoicesAndCosts;
     use SeedsLeases;
+    use TracksSeedContext;
 
     private const RENTAL_UNIT_TYPES = ['Wohnung', 'Garage', 'Stellplatz'];
+
+    /** @var array<string, string> Datei je Account-Schlüssel (From-File oder die Seed-Datei) */
+    private array $accountFiles = [];
 
     /** Hinweis, wenn Stammdaten und Verwaltungsgruppe in verschiedenen Gruppen landen. */
     private const GROUP_MISMATCH_HINT = 'Mieter, Rechnungssteller und eigene Kategorien einer Verwaltungsgruppe, die unter "Groups" einer Group-* steht, gehören in diese Group-* (gleicher Aufbau wie auf Account-Ebene).';
@@ -59,6 +65,9 @@ class TestDataSeeder extends Seeder
     private const MASTER_DATA_ACCOUNT_LEVEL = 'Account';
 
     /** Schlüssel, die unter Group-* genau so stehen dürfen. */
+    /** Einträge unter "Kategorien". */
+    private const CATEGORY_PREFIX = 'Kategorie';
+
     private const SHAREGROUP_KEYS = ['Name', 'Admins', 'Users', 'Groups', 'Templates', 'Kategorien'];
 
     /** Schlüssel, die unter Group-* als Block ("Mieter:") oder einzeln ("Mieter-3:") stehen dürfen. */
@@ -97,6 +106,7 @@ class TestDataSeeder extends Seeder
 
         $accountsByKey = [];
         foreach ($this->entriesMatchingWithKeys($data, 'Account') as $key => $accountData) {
+            $this->accountFiles[$key] = $path;
             $accountsByKey[$key] = $this->resolveAccountFromFile($accountData, $key);
         }
 
@@ -104,11 +114,7 @@ class TestDataSeeder extends Seeder
         $managementGroupsByAccountKey = [];
 
         foreach ($accountsByKey as $key => $accountData) {
-            try {
-                [$user, $managementGroupsByKey] = $this->seedAccount($accountData);
-            } catch (GroupMismatchException $e) {
-                throw new \RuntimeException("Account-{$key}: {$e->getMessage()} ".self::GROUP_MISMATCH_HINT, previous: $e);
-            }
+            [$user, $managementGroupsByKey] = $this->inAccountContext($key, fn () => $this->seedAccount($accountData));
             $usersByAccountKey[$key] = $user;
             $managementGroupsByAccountKey[$key] = $managementGroupsByKey;
         }
@@ -117,13 +123,34 @@ class TestDataSeeder extends Seeder
         // Verwaltungsgruppen by key, so they can only be resolved once every Account has
         // been seeded once (first pass above).
         foreach ($accountsByKey as $key => $accountData) {
-            $this->seedSharegroups(
+            $this->inAccountContext($key, fn () => $this->seedSharegroups(
                 $accountData,
                 $usersByAccountKey[$key],
                 $managementGroupsByAccountKey[$key],
                 $usersByAccountKey
-            );
+            ));
         }
+    }
+
+    /**
+     * Seedet einen Account; eine Fehlermeldung nennt Account, Datei und – wo bekannt –
+     * Verwaltungsgruppe (TracksSeedContext).
+     */
+    private function inAccountContext(string $key, \Closure $seed): mixed
+    {
+        $this->enterSeedContext("Account-{$key} (Datei ".self::seedFileLabel($this->accountFiles[$key]).')');
+
+        try {
+            $result = $seed();
+        } catch (GroupMismatchException $e) {
+            throw $this->withSeedContext(new \RuntimeException("Account-{$key}: {$e->getMessage()} ".self::GROUP_MISMATCH_HINT, previous: $e));
+        } catch (\RuntimeException $e) {
+            throw $this->withSeedContext($e);
+        }
+
+        $this->leaveSeedContext();
+
+        return $result;
     }
 
     /**
@@ -153,6 +180,7 @@ class TestDataSeeder extends Seeder
         }
 
         $resolvedPath = $this->resolveLocalAssetPath($fromFile);
+        $this->accountFiles[$key] = $resolvedPath;
         $contents = file_get_contents($resolvedPath);
         $fileData = $contents !== false ? Yaml::parse($contents) : null;
 
@@ -251,7 +279,9 @@ class TestDataSeeder extends Seeder
         $leasesByKey = [];
         $accountsByKey = [];
 
+        $this->enterSeedContext();
         foreach ($this->entriesMatchingWithKeys($account, 'Verwaltungsgruppe') as $vgKey => $managementGroupData) {
+            $this->replaceSeedContext(self::managementGroupLabel($vgKey, $managementGroupData['Beschreibung'] ?? null));
             $unitsByKey = [];
             $rentalsByKey = [];
             $intervalsByKey = [];
@@ -267,17 +297,19 @@ class TestDataSeeder extends Seeder
             $leasesByKey[$vgKey] = $leasesForThisGroup;
             $accountsByKey[$vgKey] = $kontenForThisGroup;
         }
+        $this->leaveSeedContext();
 
-        if (isset($account['Kategorien']) && is_array($account['Kategorien'])) {
-            $this->seedCategories($account['Kategorien'], $managementGroupsByKey, $userGroup->id);
+        if (array_key_exists('Kategorien', $account)) {
+            $this->seedCategories($this->categoryEntries($account['Kategorien'], 'Account'), $managementGroupsByKey, $userGroup->id);
         }
 
         // Kategorien einer Group-* gehören dieser Gruppe und gelten für ihre
         // Verwaltungsgruppen – nach denen des Accounts, damit ihr Abrechnungsschlüssel gilt.
-        foreach ($sharegroups as [$sharegroup, $sharegroupData]) {
-            if (isset($sharegroupData['Kategorien']) && is_array($sharegroupData['Kategorien'])) {
+        foreach ($sharegroups as $groupKey => [$sharegroup, $sharegroupData]) {
+            if (array_key_exists('Kategorien', $sharegroupData)) {
                 $ownManagementGroups = array_filter($managementGroupsByKey, fn (ManagementGroup $mg) => $mg->user_group_id === $sharegroup->id);
-                $this->seedCategories($sharegroupData['Kategorien'], $ownManagementGroups, $sharegroup->id);
+                $entries = $this->categoryEntries($sharegroupData['Kategorien'], $groupKey === '' ? 'Group' : "Group-{$groupKey}");
+                $this->seedCategories($entries, $ownManagementGroups, $sharegroup->id);
             }
         }
 
@@ -290,7 +322,8 @@ class TestDataSeeder extends Seeder
                 $invoiceIssuersByKey,
                 $invoiceIssuerAccountsByKey,
                 $billingIntervalsByKey,
-                $leasesByKey
+                $leasesByKey,
+                $accountsByKey
             );
         }
 
@@ -310,6 +343,37 @@ class TestDataSeeder extends Seeder
         }
 
         return [$user, $managementGroupsByKey];
+    }
+
+    /**
+     * Der Knoten "Kategorien" enthält nur "Kategorie-*"-Einträge; alles andere (z. B. ein
+     * versehentlich hierher geratenes "Konto-*") bricht den Seed ab, statt still
+     * übergangen zu werden (Nutzerfeedback "Niemals stillschweigend Daten überspringen").
+     * Ein leerer Knoten ist erlaubt.
+     *
+     * @return array<string, mixed>
+     */
+    private function categoryEntries(mixed $node, string $context): array
+    {
+        if ($node === null) {
+            return [];
+        }
+
+        if (! is_array($node)) {
+            throw new \RuntimeException("{$context}: \"Kategorien\" muss \"Kategorie-*\"-Einträge enthalten.");
+        }
+
+        foreach ($node as $key => $value) {
+            $isCategory = is_string($key) && ($key === self::CATEGORY_PREFIX || str_starts_with($key, self::CATEGORY_PREFIX.'-'));
+
+            if (! $isCategory || ! is_array($value)) {
+                $hint = is_string($key) && str_starts_with($key, 'Konto') ? ' Konten stehen unter einer "Verwaltungsgruppe-*".' : '';
+
+                throw new \RuntimeException("{$context}: \"{$key}\" unter \"Kategorien\" ist kein \"Kategorie-*\"-Eintrag.{$hint}");
+            }
+        }
+
+        return $node;
     }
 
     /**
@@ -333,7 +397,7 @@ class TestDataSeeder extends Seeder
      */
     private function seedCategories(array $data, array $managementGroupsByKey, int $userGroupId): void
     {
-        foreach ($this->entriesMatchingWithKeys($data, 'Kategorie') as $categoryData) {
+        foreach ($this->entriesMatchingWithKeys($data, self::CATEGORY_PREFIX) as $categoryData) {
             $name = trim((string) ($categoryData['Name'] ?? ''));
 
             if ($name === '') {
@@ -658,15 +722,38 @@ class TestDataSeeder extends Seeder
                 $managementGroup->accounts()->update(['is_default' => false]);
             }
 
+            $startDate = $this->parseDate($kontoData['Startdatum'] ?? null);
+
+            if ($startDate === null) {
+                throw new \RuntimeException("Konto-{$kontoKey} ({$name}): 'Startdatum' ist eine Pflichtangabe (Beginn des Kontos, Datum der Initialbuchung).");
+            }
+
+            // Startsaldo und Startdatum bilden die Initialbuchung; sie gelten auch für ein
+            // bei einem früheren Lauf schon angelegtes Konto.
+            $initialBooking = [
+                'initial_balance' => $this->parseDecimal($kontoData['Initial'] ?? null) ?? 0,
+                'start_date' => $startDate,
+            ];
+
             // Populates the by-reference out-param so the caller can resolve an
             // "Umbuchung"'s "Von"/"Nach: Konto-*" references to the created Account.
-            $accountsByKey[$kontoKey] = $managementGroup->accounts()->firstOrCreate([
+            $account = $managementGroup->accounts()->firstOrCreate([
                 'name' => $name,
             ], [
                 'description' => $kontoData['Beschreibung'] ?? null,
-                'initial_balance' => $this->parseDecimal($kontoData['Initial'] ?? null) ?? 0,
                 'is_default' => $isDefault,
+                ...$initialBooking,
             ]);
+
+            if (! $account->wasRecentlyCreated) {
+                try {
+                    $account->update($initialBooking);
+                } catch (AccountBookingException $exception) {
+                    throw new \RuntimeException("Konto-{$kontoKey} ({$name}): {$exception->getMessage()}", previous: $exception);
+                }
+            }
+
+            $accountsByKey[$kontoKey] = $account;
         }
 
         foreach ($this->entriesMatchingWithKeys($data, 'Verwaltungseinheit') as $veKey => $unitData) {

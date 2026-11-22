@@ -33,12 +33,42 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   dieses Namens.
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.
+- **Aktueller Saldo:** Die Kontenliste einer Verwaltungsgruppe zeigt je Konto den Stand
+  am Ende des heutigen Tages; spätere Buchungen zählen noch nicht.
+- **Hauptkategorie nach ihren Unterkategorien angelegt:** Auch dann übernehmen die
+  Unterkategorien ihre Abrechnungs- und Steuerrelevanz (z. B. im Seeder, wenn
+  „Werbungskosten::Garten“ vor „Werbungskosten“ steht). Bisher blieben sie
+  abrechnungsrelevant.
+- **Kostenkategorien nach Herkunft:** Die Liste der Kostenkategorien ist in Abschnitte
+  gegliedert, zuerst die systemweiten, dann je Gruppe.
+- **Konto gebuchter Kosten:** Mit Kontensystem gehen die gebuchten Kostenzeilen einer
+  Rechnung auf das angegebene Konto (`Konto` im Seed, `account_id` in der API), sonst auf
+  das Defaultkonto – wie die Mietzahlungen. Bisher blieben geseedete und über die API
+  gebuchte Kosten ohne Konto und fehlten im Kontostand.
 - **Dateien beim Seeden:** Dokumente eines Mietvertrags (`Dateien`, Liste oder ein
   einzelner Pfad) und der Beleg einer Forderung (`Forderung`) werden hochgeladen; ein
   erneuter Lauf legt keine Kopien an. Dieselbe Logik nutzen Weboberfläche und API; die
   API liefert Mietvertragsdokumente unter `GET /api/lease-documents/{id}` aus, der
   Python-Client lädt sie mit `lease(…, documents=[…])` bzw. `lease_document()` hoch.
 - **Konten und Verträge:** Kontensystem mit Umbuchungen, Wartungsverträge.
+- **Kontensystem nach Konzept:** Startsaldo und Startdatum eines Kontos bilden seine
+  Initialbuchung. Davor steht das Konto auf 0,00 €, und nichts kann früher gebucht werden;
+  vorhandene Konten beginnen laut Migration an ihrer frühesten Buchung. Neu sind
+  **Saldenbuchungen**: der Kontostand zu Tagesanfang oder -ende, die Buchungshöhe ergibt
+  sich daraus; dazu eine Übersicht mit Anlegen, Bearbeiten, Löschen. Umbuchungen lassen
+  sich bearbeiten und löschen. Die **Feinübersicht** je Konto zeigt jede Buchung eines
+  Zeitraums mit laufendem Kontostand. Ausgaben und Mietzahlungen zählen in allen
+  Kontoübersichten am Buchungsdatum statt am Periodendatum. In API
+  (`start_date`, `PUT`/`DELETE /api/account-transfers/{id}`,
+  `/api/accounts/{id}/balance-bookings`, `/api/balance-bookings/{id}`), Seeder
+  (`Startdatum` Pflicht, `Umbuchungen` und `Salden` unter `Buchungen →
+  Verwaltungsgruppe-*`), Python-Client (`account(…, start_date, initial_balance)`,
+  `balance(…)`) und Backup.
+- **Seeder ohne stilles Überspringen unter `Kategorien`:** Ein anderer Eintrag als
+  `Kategorie-*` (etwa ein dorthin geratenes `Konto-*`) bricht den Seed mit Fehlermeldung ab. Jede
+  Fehlermeldung des Seeders nennt am Ende, wo der Fehler steckt: Account mit Datei
+  (Seed-Datei oder `From-File`), Verwaltungsgruppe samt Beschreibung und bei Buchungen
+  die Buchungen-Dateien.
 - **Übersichten:** offene Zahlungen, nicht zugeordnete Buchungen (Termine, deren
   Kostenzeilen nicht den Rechnungsbetrag ergeben), Ausgaben je Abrechnungszeitraum,
   Konten- und Steuerübersicht.

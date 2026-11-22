@@ -20,16 +20,16 @@ class AccountMaintenanceContractControllerTest extends TestCase
         $managementGroup = $this->makeManagementGroup($this->apiUser(), kontosystem: true);
 
         $giro = $this->postJson(route('api.accounts.store'), [
-            'management_group_id' => $managementGroup->id, 'name' => 'Giro', 'initial_balance' => 100, 'is_default' => true,
+            'management_group_id' => $managementGroup->id, 'name' => 'Giro', 'initial_balance' => 100, 'start_date' => '2026-01-01', 'is_default' => true,
         ])->assertCreated()->json('id');
         $reserve = $this->postJson(route('api.accounts.store'), [
-            'management_group_id' => $managementGroup->id, 'name' => 'Rücklage', 'is_default' => true,
+            'management_group_id' => $managementGroup->id, 'name' => 'Rücklage', 'start_date' => '2026-01-01', 'is_default' => true,
         ])->assertCreated()->json('id');
         $this->assertEquals(0, Account::find($reserve)->initial_balance);
 
         $this->assertFalse(Account::find($giro)->is_default);
 
-        $this->putJson(route('api.accounts.update', $giro), ['name' => 'Girokonto', 'is_default' => true])->assertOk();
+        $this->putJson(route('api.accounts.update', $giro), ['name' => 'Girokonto', 'start_date' => '2026-01-01', 'is_default' => true])->assertOk();
         $this->assertFalse(Account::find($reserve)->is_default);
 
         $this->deleteJson(route('api.accounts.destroy', $reserve))->assertNoContent();

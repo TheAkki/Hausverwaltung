@@ -19,7 +19,8 @@ FILE_ENDPOINTS = {"Rechnung": "/invoices", "Forderung": "/settlement-claims", "U
 class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,
-                issuer_account: Record | None = None, file: str | None = None, **fields) -> Record:
+                issuer_account: Record | None = None, file: str | None = None, account: Record | None = None,
+                **fields) -> Record:
         """Rechnung mit Aufteilung auf Kategorien, z. B. ``allocations=[("Zinsen", 300),
         ("Tilgung", 200)]`` (Betrag None: bei einem Anteil der ganze Betrag, sonst 0).
 
@@ -31,18 +32,20 @@ class Invoices(Base):
         ``settled_via_billing`` ("Wird über die Betriebskostenabrechnung verrechnet"):
         nur an einem Mietvertrag erlaubt und dort ohne Angabe an; eine Angabe gilt auch
         für eine schon vorhandene Rechnung (wie beim Seeder).
+        ``account`` ist das Konto (Kontensystem) der gebuchten Kostenzeilen, auch für
+        spätere ``bookings()``; ohne Angabe bucht die Anwendung auf das Defaultkonto.
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
         Beschreibung.
         """
         management_group = management_group_of(costable)
         label = f"{issuer.label} {invoice_date} {fields.get('description') or ''}".strip()
         record = self.session.ensure(
-            "Rechnung", label, [issuer, costable, billing_interval, issuer_account],
+            "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account],
             find=lambda: self._find_invoice(issuer, costable, invoice_date, amount, segments, fields.get("description")),
             create=lambda: self._appended(INVOICES, self._invoice_body(
                 issuer, costable, invoice_date, periodicity, amount, allocations, segments,
-                billing_interval, issuer_account, fields)),
-            context={"management_group": management_group, "billing_interval": billing_interval},
+                billing_interval, issuer_account, account, fields)),
+            context={"management_group": management_group, "billing_interval": billing_interval, "account": account},
         )
         if record.existed and (allocations or segments):
             self.extend_series(record, allocations, segments, billing_interval, fields)
@@ -88,12 +91,13 @@ class Invoices(Base):
                      and self.matches(candidate, {"amount": nominal, "description": description})), None)
 
     def _invoice_body(self, issuer, costable, invoice_date, periodicity, amount, allocations, segments,
-                      billing_interval, issuer_account, fields) -> dict:
+                      billing_interval, issuer_account, account, fields) -> dict:
         group_id = management_group_of(costable).data.get("user_group_id")
         body = without_none({
             **fields, "invoice_issuer_id": issuer.id, "costable": costable_ref(costable), "invoice_date": invoice_date,
             "periodicity": periodicity, "invoice_issuer_account_id": issuer_account.id if issuer_account else None,
             "billing_interval_id": billing_interval.id if billing_interval else None,
+            "account_id": account.id if account else None,
             "allocations": self._allocations(allocations, group_id) or None,
         })
         if segments:
@@ -133,22 +137,25 @@ class Invoices(Base):
         record.data.update(self.client.upload(endpoint, {}, {"file": (name, content)}))
         return outcome
 
-    def bookings(self, invoice: Record, entries, refresh_forecast: bool = True) -> bool:
+    def bookings(self, invoice: Record, entries, refresh_forecast: bool = True, account: Record | None = None) -> bool:
         """Tatsächliche Abbuchungen, z. B. vom Kontoauszug: ``[("2026-02-03", 31.20), …]``
         oder mit Beträgen je Kategorie ``[("2026-02-03", [("Zinsen", 299), ("Tilgung",
         201)]), …]``. Ein dritter Wert eines Anteils heftet ihn an ein
-        Abrechnungsintervall. Erneut gesendete Abbuchungen ändern nichts."""
+        Abrechnungsintervall. Erneut gesendete Abbuchungen ändern nichts. ``account`` ist
+        das Konto dieser Abbuchungen (sonst das der Rechnung bzw. das Defaultkonto)."""
         entries = list(entries)
+        account = account or invoice.context.get("account")
         return self.session.apply(
-            "Abbuchungen", f"{invoice.label} ({len(entries)})", [invoice],
-            lambda: self._book(invoice, entries, refresh_forecast))
+            "Abbuchungen", f"{invoice.label} ({len(entries)})", [invoice, account],
+            lambda: self._book(invoice, entries, refresh_forecast, account))
 
-    def _book(self, invoice: Record, entries: list, refresh_forecast: bool) -> None:
+    def _book(self, invoice: Record, entries: list, refresh_forecast: bool, account: Record | None) -> None:
         group_id = management_group_of(invoice).data.get("user_group_id")
         pin = invoice.context.get("billing_interval")
         self.client.post(f"/invoices/{invoice.id}/bookings", without_none({
             "bookings": [self._booking(date, amounts, group_id) for date, amounts in entries],
             "billing_interval_id": pin.id if pin else None,
+            "account_id": account.id if account else None,
             "refresh_forecast": refresh_forecast,
         }))
 

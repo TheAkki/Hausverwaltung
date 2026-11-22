@@ -285,7 +285,8 @@ class TestDataSeederSharegroupMasterDataTest extends TestDataSeederTestCase
             $this->seed(TestDataSeeder::class);
             $this->fail('Der Seed hätte abbrechen müssen.');
         } catch (\RuntimeException $e) {
-            $this->assertSame('Ein Group-Eintrag (Sharegroup) hat keinen Namen.', $e->getMessage());
+            // KI-generiert: angepasst – dahinter steht der Ort des Fehlers (Account, Datei).
+            $this->assertStringStartsWith('Ein Group-Eintrag (Sharegroup) hat keinen Namen. [Account-1 (Datei „', $e->getMessage());
         }
 
         $this->assertSame(0, Tenant::count());

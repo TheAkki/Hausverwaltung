@@ -453,10 +453,12 @@ class TestDataSeederStructureTest extends TestDataSeederTestCase
                     Name: "Girokonto"
                     Beschreibung: "Laufendes Konto bei der Sparkasse"
                     Initial: 1000,00€
+                    Startdatum: 2025-01-01
                     Default: true
 
                 Konto-2:
                     Name: "Rücklagenkonto"
+                    Startdatum: 2025-07-01
         YAML);
 
         $this->seed(TestDataSeeder::class);
@@ -559,6 +561,7 @@ class TestDataSeederStructureTest extends TestDataSeederTestCase
 
                 Konto-1:
                     Name: "Defaultkonto"
+                    Startdatum: 2026-01-01
                     Default: true
         YAML);
 

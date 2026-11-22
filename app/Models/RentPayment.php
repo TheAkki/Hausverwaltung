@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Models\Pivots\AccountRentPayment;
+use App\Observers\RentPaymentObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * set once the payment has actually been booked; a null booking_date for an elapsed
  * period marks it as an "offene Buchung" (outstanding booking).
  */
+#[ObservedBy(RentPaymentObserver::class)]
 #[Fillable(['lease_interval_id', 'period_date', 'amount', 'rent_amount', 'utility_amount', 'booking_date'])]
 class RentPayment extends Model
 {

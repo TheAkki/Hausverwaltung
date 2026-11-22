@@ -8,9 +8,9 @@ use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
+use App\Services\Accounts\AccountLedger;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Builds year-based financial overview matrices (rent income by lease/rental-unit
@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 class FinancialOverviewService
 {
+    private const MONTHS_PER_YEAR = 12;
+
     /**
      * Build a Mieteinheit x month occupancy matrix (Belegungsmatrix) for the given
      * year: every rental unit gets a row, even if vacant all year, and each month's
@@ -1021,9 +1023,9 @@ class FinancialOverviewService
     }
 
     /**
-     * Builds the Kontoübersicht: for every Konto of the group, the opening balance for
-     * the given year (initial_balance plus all Cost-account allocations and transfers
-     * before that year), the net monthly change, and the resulting closing balance.
+     * Builds the Kontoübersicht (Grobübersicht): for every Konto of the group the balance
+     * at the start of the given year, the net change per month (incl. the dynamic amount
+     * of Initial- and Saldenbuchungen, see AccountLedger) and the closing balance.
      *
      * @return array{
      *     rows: array<int, array{account: Account, opening: float, months: array<int, float>, closing: float}>,
@@ -1034,81 +1036,40 @@ class FinancialOverviewService
      */
     public function accountBalances(ManagementGroup $managementGroup, int $year): array
     {
-        $yearStart = Carbon::create($year, 1, 1)->startOfDay();
+        $yearStart = Carbon::create($year, 1, 1)->toDateString();
+        $yearEnd = Carbon::create($year, 12, 31)->toDateString();
+        $ledgers = (new AccountLedger)->forAccounts($managementGroup->accounts);
 
         $rows = [];
-        $monthTotals = array_fill(1, 12, 0.0);
-        $openingTotal = 0.0;
-        $closingTotal = 0.0;
+        $monthTotals = array_fill(1, self::MONTHS_PER_YEAR, 0.0);
 
         foreach ($managementGroup->accounts as $account) {
-            $opening = (float) $account->initial_balance + $this->accountNetChange($account, null, $yearStart);
+            $ledger = $ledgers[$account->id];
+            $opening = AccountLedger::balanceBefore($ledger, $yearStart);
+            $months = array_fill(1, self::MONTHS_PER_YEAR, 0.0);
 
-            $months = array_fill(1, 12, 0.0);
-
-            for ($month = 1; $month <= 12; $month++) {
-                $monthStart = Carbon::create($year, $month, 1)->startOfDay();
-                $monthEnd = $monthStart->copy()->addMonthNoOverflow();
-                $months[$month] = $this->accountNetChange($account, $monthStart, $monthEnd);
+            foreach (AccountLedger::between($ledger, $yearStart, $yearEnd) as $entry) {
+                $months[(int) substr($entry['date'], 5, 2)] += $entry['amount'];
             }
-
-            $closing = $opening + array_sum($months);
 
             foreach ($months as $month => $amount) {
-                $monthTotals[$month] += $amount;
+                $months[$month] = round($amount, MONEY_DECIMALS);
+                $monthTotals[$month] += $months[$month];
             }
-            $openingTotal += $opening;
-            $closingTotal += $closing;
 
             $rows[] = [
                 'account' => $account,
                 'opening' => $opening,
                 'months' => $months,
-                'closing' => $closing,
+                'closing' => round($opening + array_sum($months), MONEY_DECIMALS),
             ];
         }
 
         return [
             'rows' => $rows,
-            'openingTotal' => $openingTotal,
-            'monthTotals' => $monthTotals,
-            'closingTotal' => $closingTotal,
+            'openingTotal' => round(array_sum(array_column($rows, 'opening')), MONEY_DECIMALS),
+            'monthTotals' => array_map(fn (float $total) => round($total, MONEY_DECIMALS), $monthTotals),
+            'closingTotal' => round(array_sum(array_column($rows, 'closing')), MONEY_DECIMALS),
         ];
-    }
-
-    /**
-     * Net balance change for an account within [start, end) — Cost allocations debit the
-     * account (Ausgaben), RentPayment allocations credit it (Einnahmen), transfers
-     * credit/debit depending on direction. A null $start means "from the beginning of time".
-     */
-    private function accountNetChange(Account $account, ?Carbon $start, Carbon $end): float
-    {
-        $costDebits = (float) DB::table('account_cost')
-            ->join('costs', 'costs.id', '=', 'account_cost.cost_id')
-            ->where('account_cost.account_id', $account->id)
-            ->when($start, fn ($q) => $q->where('costs.period_date', '>=', $start))
-            ->where('costs.period_date', '<', $end)
-            ->sum('account_cost.amount');
-
-        $rentCredits = (float) DB::table('account_rent_payment')
-            ->join('rent_payments', 'rent_payments.id', '=', 'account_rent_payment.rent_payment_id')
-            ->where('account_rent_payment.account_id', $account->id)
-            ->when($start, fn ($q) => $q->where('rent_payments.period_date', '>=', $start))
-            ->where('rent_payments.period_date', '<', $end)
-            ->sum('account_rent_payment.amount');
-
-        $transfersOut = (float) DB::table('account_transfers')
-            ->where('from_account_id', $account->id)
-            ->when($start, fn ($q) => $q->where('transfer_date', '>=', $start))
-            ->where('transfer_date', '<', $end)
-            ->sum('amount');
-
-        $transfersIn = (float) DB::table('account_transfers')
-            ->where('to_account_id', $account->id)
-            ->when($start, fn ($q) => $q->where('transfer_date', '>=', $start))
-            ->where('transfer_date', '<', $end)
-            ->sum('amount');
-
-        return -$costDebits + $rentCredits - $transfersOut + $transfersIn;
     }
 }

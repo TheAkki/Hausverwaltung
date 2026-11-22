@@ -6,6 +6,7 @@ use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\CostCategory;
 use App\Models\ManagementGroup;
+use App\Services\Accounts\AccountLedger;
 use App\Services\FinancialOverviewService;
 use App\Services\GroupOwnership\ManagementGroupTransfer;
 use App\Services\InvoiceSeries\ForecastRefresher;
@@ -77,7 +78,7 @@ class ManagementGroupController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Request $request, ManagementGroup $managementGroup, FinancialOverviewService $overview, RentPaymentGenerator $rentPaymentGenerator): View
+    public function show(Request $request, ManagementGroup $managementGroup, FinancialOverviewService $overview, RentPaymentGenerator $rentPaymentGenerator, AccountLedger $ledger): View
     {
         $managementGroup->load(
             'managementUnits.rentalUnits.leases.tenants',
@@ -135,10 +136,32 @@ class ManagementGroupController extends Controller
             ->orderByDesc('transfer_date')->orderByDesc('id')
             ->get();
 
+        // Nach generateMany(): erst dann sind die Mietzahlungen ihren Konten zugeordnet.
+        $accountBalances = $this->currentBalances($managementGroup, $ledger);
+
         return view('management-groups.show', compact(
             'managementGroup', 'billingIntervals', 'costCategories', 'year', 'income', 'bookedIncome',
-            'expenses', 'bookedExpenses', 'occupancyPlan', 'occupancyPlanOpen', 'bookingsByInterval', 'transfers'
+            'expenses', 'bookedExpenses', 'occupancyPlan', 'occupancyPlanOpen', 'bookingsByInterval', 'transfers',
+            'accountBalances'
         ));
+    }
+
+    /**
+     * Aktueller Saldo je Konto (Stand am Ende des heutigen Tages), nur mit Kontensystem.
+     *
+     * @return array<int, float> Konto-ID => Saldo
+     */
+    private function currentBalances(ManagementGroup $managementGroup, AccountLedger $ledger): array
+    {
+        if (! $managementGroup->kontosystemEnabled() || $managementGroup->accounts->isEmpty()) {
+            return [];
+        }
+
+        $today = now()->toDateString();
+
+        return collect($ledger->forAccounts($managementGroup->accounts))
+            ->map(fn (array $accountLedger) => AccountLedger::balanceAt($accountLedger, $today))
+            ->all();
     }
 
     /**

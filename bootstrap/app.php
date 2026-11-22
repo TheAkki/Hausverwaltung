@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Exceptions\SettlementNotAllowedException;
 use App\Http\Middleware\ForcePasswordChange;
@@ -43,5 +44,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->map(
             SettlementNotAllowedException::class,
             fn (SettlementNotAllowedException $e) => ValidationException::withMessages([$e->field => $e->getMessage()]),
+        );
+        // Eine Buchung vor dem Startdatum eines Kontos oder eine kollidierende
+        // Saldenbuchung: ebenso ein Validierungsfehler am Feld.
+        $exceptions->map(
+            AccountBookingException::class,
+            fn (AccountBookingException $e) => ValidationException::withMessages([$e->field => $e->getMessage()]),
         );
     })->create();

@@ -79,6 +79,17 @@ Die **Mieteinnahmen**-Tabelle lässt sich zwischen drei Gruppierungen umschalten
 
 ![Eine Rechnung anlegen](screenshots/rechnung-anlegen.png)
 
+## Kontensystem
+
+Das Kontensystem schaltest du je Verwaltungsgruppe ein (**Kontensystem** in den Einstellungen der Verwaltungsgruppe). Ist es aus, ist nirgends etwas davon zu sehen. Ist es an, legst du im Detailbild der Verwaltungsgruppe unter **Konten** beliebig viele Konten an, z. B. Girokonto und Rücklage; eines davon ist das **Defaultkonto**, auf das neue Mietzahlungen gebucht werden.
+
+- **Initialbuchung:** Jedes Konto hat ein **Startdatum** und einen **Startsaldo**. Davor steht das Konto auf 0,00 €, und es kann nichts früher gebucht werden – weder Ausgaben, Mietzahlungen, Umbuchungen noch Saldenbuchungen. Startsaldo und Startdatum änderst du über **Bearbeiten** am Konto; ein Startdatum nach einer vorhandenen Buchung wird abgelehnt.
+- **Buchungen:** Ausgaben und Mietzahlungen zählen an ihrem **Buchungsdatum**; eine noch nicht gebuchte Zahlung verändert den Kontostand nicht.
+- **Umbuchung:** verschiebt einen positiven Betrag zwischen zwei Konten derselben Verwaltungsgruppe, optional mit Kommentar und Beleg. Über das Datum in der Liste der Umbuchungen bearbeitest oder löschst du sie.
+- **Saldenbuchung:** legt fest, welchen Stand ein Konto zu **Tagesanfang** (vor allen Buchungen des Tages) oder **Tagesende** (nach allen) hat – etwa den Stand laut Kontoauszug. Die Buchungshöhe ergibt sich aus der Differenz zum berechneten Stand und passt sich an, wenn sich davor etwas ändert. Je Konto, Tag und Zeitpunkt gibt es eine Saldenbuchung. Unter **Saldenbuchungen** siehst du alle samt Initialbuchungen und ihrer Buchungshöhe und legst neue an.
+- **Kontoübersicht (Grobübersicht):** Saldo zum Jahresanfang, Veränderung je Monat und Saldo zum Jahresende für jedes Konto und in Summe, umschaltbar nach Jahr.
+- **Feinübersicht:** Ein Klick auf ein Konto zeigt jede Buchung eines frei wählbaren Zeitraums mit dem Kontostand danach, dazu den Stand zu Beginn und am Ende.
+
 ## Wartungsverträge
 
 Unter **Wartungsverträge** hinterlegst du wiederkehrende Verträge wie Rauchwarnanlagen- oder Lüftungswartung mit Name, Typ, Anbieter und Laufzeit je Verwaltungsgruppe.
@@ -243,6 +254,37 @@ Account-1:
   Mieter-1:
     # … wie oben
     Dateien: dokumente/selbstauskunft.pdf
+```
+
+Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit `Initial` (Startsaldo) bildet es die Initialbuchung und gilt auch für ein schon vorhandenes Konto. Umbuchungen und Saldenbuchungen stehen unter `Buchungen` bei der Verwaltungsgruppe; `Time` ist `Anfang` oder `Ende` des Tages:
+
+```yaml
+  Verwaltungsgruppe-1:
+    Kontosystem: true
+    Konto-1:
+      Name: "Girokonto"
+      Initial: 1000,00€
+      Startdatum: 2024-01-01
+      Default: true
+    Konto-2:
+      Name: "Rücklage"
+      Startdatum: 2024-01-01
+
+  Buchungen:
+    Verwaltungsgruppe-1:
+      Umbuchungen:
+        Umbuchung-1:
+          Von: Konto-1
+          Nach: Konto-2
+          Datum: 2024-03-01
+          Betrag: 200,00€
+      Salden:
+        Saldo-1:
+          Konto: Konto-1
+          Datum: 2024-03-31
+          Betrag: 1234,56€
+          Time: Ende
+          Notiz: "Kontoauszug März"
 ```
 
 Attribute in eckigen Klammern (z. B. `[Beschreibung]`) sind optional; ein Sternchen im Namen (z. B. `Mieteinheit-*`) bedeutet, dass beliebig viele nummerierte Einträge dieser Art vorkommen können (`Mieteinheit-1`, `Mieteinheit-2`, …). Die vollständige, ausführlich kommentierte Schemabeschreibung findest du im Abschnitt "Testdaten" der `Konzept.md` im Projektverzeichnis.
