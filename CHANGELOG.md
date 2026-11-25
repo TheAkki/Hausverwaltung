@@ -69,6 +69,11 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   Fehlermeldung des Seeders nennt am Ende, wo der Fehler steckt: Account mit Datei
   (Seed-Datei oder `From-File`), Verwaltungsgruppe samt Beschreibung und bei Buchungen
   die Buchungen-Dateien.
+- **Beträge mit Tausenderpunkt beim Seeden:** „22.500,00 €“ oder „1.234.567“ werden
+  vollständig gelesen; bisher wurde daraus still 22,50 € bzw. 1,23 €. Ein einzelner Punkt
+  vor genau drei Ziffern („1.500“) ist mehrdeutig, und ein unlesbarer Betrag (etwa
+  „12,50 EUR“ oder „1,234.56“) bricht den Seed mit Fundstelle ab, statt einen falschen
+  Wert zu buchen. Das gilt für alle Beträge und Größen im Seed-YAML.
 - **Übersichten:** offene Zahlungen, nicht zugeordnete Buchungen (Termine, deren
   Kostenzeilen nicht den Rechnungsbetrag ergeben), Ausgaben je Abrechnungszeitraum,
   Konten- und Steuerübersicht.

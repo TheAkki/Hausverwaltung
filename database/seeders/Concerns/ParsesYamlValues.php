@@ -14,6 +14,18 @@ use Illuminate\Support\Str;
  */
 trait ParsesYamlValues
 {
+    /** Leerraum (auch geschützt) und Euro-Zeichen am Anfang/Ende eines Betrags. */
+    private const DECIMAL_TRIM_PATTERN = '/^[\s€]+|[\s€]+$/u';
+
+    /** Ein einzelner Punkt vor genau drei Ziffern, z. B. "1.500": 1,5 oder 1500? */
+    private const DECIMAL_AMBIGUOUS_PATTERN = '/^[-+]?\d{1,3}\.\d{3}$/';
+
+    /** Deutsche Tausenderpunkte: "22.500,00", "-1.234,5" oder "1.234.567". */
+    private const DECIMAL_GROUPED_PATTERN = '/^[-+]?\d{1,3}(?:\.\d{3})+,\d+$|^[-+]?\d{1,3}(?:\.\d{3}){2,}$/';
+
+    /** Ganze Zahl oder ein Dezimaltrenner (Komma oder Punkt): "108", "108,30", "108.30". */
+    private const DECIMAL_PLAIN_PATTERN = '/^[-+]?\d*[.,]?\d+$/';
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<int, array<string, mixed>>
@@ -206,7 +218,11 @@ trait ParsesYamlValues
     }
 
     /**
-     * Accepts either a plain number or a German-formatted decimal string (e.g. "108,30").
+     * Liest einen Betrag/eine Größe: eine YAML-Zahl oder einen Text wie "108,30",
+     * "108.30", "22.500,00 €" oder "-1.234.567". Ein Punkt ist nur dann Tausendertrenner,
+     * wenn er Dreiergruppen vor einem Komma trennt oder mehrfach vorkommt; ein einzelner
+     * Punkt vor genau drei Ziffern ("1.500") ist mehrdeutig und wird – wie jeder andere
+     * unlesbare Text – abgelehnt, statt still einen falschen Betrag zu buchen.
      */
     private function parseDecimal(mixed $value): ?float
     {
@@ -214,11 +230,38 @@ trait ParsesYamlValues
             return null;
         }
 
-        if (is_string($value)) {
-            $value = str_replace(',', '.', $value);
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
         }
 
-        return (float) $value;
+        if (! is_string($value)) {
+            throw new \RuntimeException('Ungültiger Betrag: erwartet wird eine Zahl, gefunden '.get_debug_type($value).'.');
+        }
+
+        return $this->parseDecimalString($value);
+    }
+
+    private function parseDecimalString(string $value): ?float
+    {
+        $text = trim((string) preg_replace(self::DECIMAL_TRIM_PATTERN, '', $value));
+
+        if ($text === '') {
+            return null;
+        }
+
+        if (preg_match(self::DECIMAL_AMBIGUOUS_PATTERN, $text) === 1) {
+            throw new \RuntimeException("Mehrdeutiger Betrag \"{$value}\": Tausenderpunkt oder Dezimalpunkt? Bitte ohne Tausenderpunkt (z. B. \"1500\") oder mit Komma (z. B. \"1,500\") angeben.");
+        }
+
+        if (preg_match(self::DECIMAL_GROUPED_PATTERN, $text) === 1) {
+            return (float) str_replace(['.', ','], ['', '.'], $text);
+        }
+
+        if (preg_match(self::DECIMAL_PLAIN_PATTERN, $text) === 1) {
+            return (float) str_replace(',', '.', $text);
+        }
+
+        throw new \RuntimeException("Ungültiger Betrag \"{$value}\": erwartet z. B. \"108,30\", \"108.30\" oder \"22.500,00 €\".");
     }
 
     /**

@@ -539,6 +539,7 @@ Erstelle einen Seeder, der die Datei seeddata.yaml ausliest und die Datenbank mi
 Die yaml Datei hat folgenden Aufbau.
 Attribute, die in eckigen Klammern sind sind optional. Attribute, die ein "*" im Namen haben können an der Stelle beliebig oft vorhanden sein. Beliebige Werte sind mit einen leeren String markiert.
 Wenn nur bestimmte Werte möglich sind, werden diese durch einen senkrechten Strich "|" von einander getrennt. Beliebige Zahlenwerte werden durch eine 0 gekennzeichnet. Nicht vorhandene Werte durch "null".
+Beträge und Größen dürfen als Text mit Dezimalkomma oder -punkt, Tausenderpunkten und "€" angegeben werden (z. B. "108,30", "108.30", "22.500,00 €"). Ein einzelner Punkt vor genau drei Ziffern ("1.500") ist mehrdeutig; er bricht den Seed ebenso ab wie ein unlesbarer Betrag.
 Optional kann auch eine Rechnung angeben werden. Dies ist ein relativer Pfad zu einer Datei, die dann hochgeladen wird und der Rechnung zugeordnet wird.
 
 ```yaml
