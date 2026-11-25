@@ -2,6 +2,25 @@
   "permissions": {
     "allow": [
       "Bash(doxygen Doxyfile)"
+    ],
+    "deny": [
+      "Edit(/private-assets/**)",
+      "Edit(**/private-assets/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect_private_assets.py\"",
+            "timeout": 10,
+            "statusMessage": "Prüfe Schreibschutz für private-assets"
+          }
+        ]
+      }
     ]
   }
 }
