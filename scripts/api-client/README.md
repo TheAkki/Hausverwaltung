@@ -100,6 +100,8 @@ def importieren(hv):
 | `tenant_document(mieter, pfad)` | weiteres Dokument eines Mieters, z. B. eine Selbstauskunft; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
 | `invoice_issuer(gruppe, …)` | Rechnungssteller | Name, PLZ, Ort |
 | `issuer_account(rechnungssteller, kundennummer, …)` | Kundenaccount, z. B. Strom und Wasser getrennt | Kundennummer |
+| `unused_issuer_accounts(gruppe)` | leere Kundenaccounts der Gruppe (von keiner Rechnung verwendet) als Liste; nur für Admins der Gruppe, liest auch im Trockenlauf | – |
+| `delete_unused_issuer_accounts(gruppe, accounts=None)` | leere Kundenaccounts löschen – alle oder nur die übergebenen Einträge aus `unused_issuer_accounts()`; ein inzwischen verwendeter Account bleibt und erscheint als Problem; im Trockenlauf nur „geplant“ | – |
 | `category(gruppe, name, …)` | eigene Kategorie, Unterkategorie als `"Haupt::Unter"` | Name |
 | `billing_template(gruppe, name, header_image=…, footer_image=…, images={"unterschrift": "dateien/u.png"}, content=…)` | Vorlage der Betriebskostenabrechnung mit Kopf-, Fußbild und weiteren Bildern (`$images['unterschrift']`); geänderte Texte werden beim nächsten Lauf übernommen, ein vorhandenes Kopf-/Fußbild bleibt, ein fehlendes wird ergänzt; weitere Bilder werden ergänzt bzw. bei anderem Dateinamen ersetzt | Name |
 | `management_group(gruppe, beschreibung, kontosystem_enabled=False)` | Verwaltungsgruppe; mit `kontosystem_enabled=True` wird das Kontensystem auch in einer vorhandenen Gruppe eingeschaltet (ausgeschaltet wird es nie) | Beschreibung |

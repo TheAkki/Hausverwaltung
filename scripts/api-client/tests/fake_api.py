@@ -70,6 +70,7 @@ class FakeApi:
                 (r"/user", self.current_user),
                 (r"/users", self.list_users), (r"/users/(\d+)", self.show_user), (r"/groups", self.list_groups),
                 (r"/groups/(\d+)", self.show_group), (r"/tenants", self.paged("tenants")),
+                (r"/groups/(\d+)/unused-issuer-accounts", self.unused_issuer_accounts),
                 (r"/tenants/(\d+)", self.show_tenant),
                 (r"/invoice-issuers", self.paged("invoice-issuers")), (r"/cost-categories", self.plain("cost-categories")),
                 (r"/billing-templates", self.plain("billing-templates")),
@@ -109,6 +110,7 @@ class FakeApi:
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
+            "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account)],
         }.get(method, [])
 
     # --- Allgemein ----------------------------------------------------------
@@ -180,6 +182,25 @@ class FakeApi:
         account = self._add("invoice-issuer-accounts", body)
         self._get("invoice-issuers", body["invoice_issuer_id"])["accounts"].append(account)
         return account
+
+    def _unused_accounts(self, group_id):
+        """Wie die echte API: Accounts der Rechnungssteller der Gruppe ohne Rechnung."""
+        used = {invoice.get("invoice_issuer_account_id") for invoice in self.data["invoices"]}
+        return [{**account, "label": account["customer_number"], "invoice_issuer": {
+                    "id": issuer["id"], "name": issuer["name"], "full_name": issuer["name"]}}
+                for issuer in self.data["invoice-issuers"] if issuer.get("user_group_id") == int(group_id)
+                for account in issuer["accounts"] if account["id"] not in used]
+
+    def unused_issuer_accounts(self, group_id, body, query, files):
+        return self._unused_accounts(group_id)
+
+    def delete_unused_issuer_account(self, group_id, account_id, body, query, files):
+        if int(account_id) not in {account["id"] for account in self._unused_accounts(group_id)}:
+            raise ApiError("DELETE", f"/groups/{group_id}/unused-issuer-accounts/{account_id}", 422,
+                           {"message": "verwendet", "errors": {"invoice_issuer_account": ["wird verwendet"]}})
+        for issuer in self.data["invoice-issuers"]:
+            issuer["accounts"] = [account for account in issuer["accounts"] if account["id"] != int(account_id)]
+        self.data["invoice-issuer-accounts"] = [a for a in self.data["invoice-issuer-accounts"] if a["id"] != int(account_id)]
 
     def create_category(self, body, query, files):
         name = body["name"]
@@ -355,6 +376,9 @@ class FakeClient:
 
     def patch(self, path, body=None):
         return self.api.handle("PATCH", path, body)
+
+    def delete(self, path):
+        return self.api.handle("DELETE", path)
 
     def upload(self, path, fields, files):
         return self.api.handle("POST", path, fields, files)

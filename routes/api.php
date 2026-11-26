@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\BillingTemplateImageController;
 use App\Http\Controllers\Api\CostCategoryController;
 use App\Http\Controllers\Api\CostController;
 use App\Http\Controllers\Api\CurrentUserController;
+use App\Http\Controllers\Api\GroupAdministrationController;
 use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\GroupMembershipController;
 use App\Http\Controllers\Api\InvoiceBookingController;
@@ -75,6 +76,12 @@ Route::name('api.')->group(function () {
         Route::post('/groups/{group}/members', [GroupMembershipController::class, 'store'])->name('groups.members.store');
         Route::patch('/groups/{group}/members/{user}', [GroupMembershipController::class, 'update'])->name('groups.members.update');
         Route::delete('/groups/{group}/members/{user}', [GroupMembershipController::class, 'destroy'])->name('groups.members.destroy');
+        Route::get('/groups/{group}/unused-issuer-accounts', [GroupAdministrationController::class, 'index'])
+            ->name('groups.unused-issuer-accounts.index');
+        Route::delete('/groups/{group}/unused-issuer-accounts', [GroupAdministrationController::class, 'destroyAll'])
+            ->name('groups.unused-issuer-accounts.destroy-all');
+        Route::delete('/groups/{group}/unused-issuer-accounts/{invoiceIssuerAccount}', [GroupAdministrationController::class, 'destroy'])
+            ->name('groups.unused-issuer-accounts.destroy');
 
         Route::apiResource('invoice-issuers', InvoiceIssuerController::class)->parameters(['invoice-issuers' => 'invoiceIssuer']);
         Route::post('/invoice-issuers/{invoiceIssuer}/copy', [InvoiceIssuerController::class, 'copy'])->name('invoice-issuers.copy');

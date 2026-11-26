@@ -3,8 +3,8 @@
 import os
 
 from .base import SEPARATOR, Base, without_none
-from .report import CREATED, EXISTING, UPDATED
-from .session import FAILED, Record
+from .report import CREATED, DELETED, EXISTING, UPDATED
+from .session import FAILED, DataError, Record
 
 TENANT_KEY_FIELDS = ("first_name", "last_name", "street", "postal_code", "city")
 ISSUER_KEY_FIELDS = ("name", "postal_code", "city")
@@ -12,6 +12,22 @@ TEMPLATE_TEXT_FIELDS = ("content", "css_content", "header", "footer")
 # Feld von GET /user mit der persönlichen Gruppe (fehlt bei Servern vor dieser Funktion).
 PERSONAL_GROUP_FIELD = "personal_group"
 PERSONAL_GROUP_LABEL = "persönliche Gruppe"
+UNUSED_ACCOUNTS_ENDPOINT = "unused-issuer-accounts"
+UNUSED_ACCOUNT_KIND = "Kundenaccount"
+
+
+def unused_accounts_path(group: Record) -> str:
+    return f"/groups/{group.id}/{UNUSED_ACCOUNTS_ENDPOINT}"
+
+
+def unused_account_label(account: dict) -> str:
+    """Wie bei issuer_account(): "Rechnungssteller Kundennummer (Beschreibung)"."""
+    if not isinstance(account, dict):
+        return str(account)
+    issuer = account.get("invoice_issuer") or {}
+    name = issuer.get("full_name") or issuer.get("name") or ""
+    label = account.get("label") or account.get("customer_number") or ""
+    return f"{name} {label}".strip()
 
 
 def issuer_account_label(issuer: Record, customer_number: str, description) -> str:
@@ -107,6 +123,32 @@ class MasterData(Base):
             create=lambda: self.client.post("/invoice-issuer-accounts", {
                 **fields, "customer_number": customer_number, "invoice_issuer_id": issuer.id}),
         )
+
+    def unused_issuer_accounts(self, group: Record) -> list[dict]:
+        """Leere Kundenaccounts der Gruppe: Accounts ihrer Rechnungssteller, die keine
+        Rechnung verwendet (Gruppen-Administration). Nur für Admins der Gruppe; liest
+        auch im Trockenlauf. Jeder Eintrag hat u. a. ``id``, ``customer_number``,
+        ``label`` und ``invoice_issuer`` (mit ``full_name``)."""
+        if not group.ready:
+            return []
+        return self.session.get(unused_accounts_path(group)) or []
+
+    def delete_unused_issuer_accounts(self, group: Record, accounts=None) -> int:
+        """Löscht leere Kundenaccounts der Gruppe – alle oder nur die übergebenen
+        Einträge aus ``unused_issuer_accounts()``. Der Server prüft jeden noch einmal:
+        Verwendet ihn inzwischen eine Rechnung, bleibt er und erscheint als Problem.
+        Im Trockenlauf wird nur angezeigt, was gelöscht würde. Liefert die Anzahl."""
+        targets = self.unused_issuer_accounts(group) if accounts is None else list(accounts)
+        return sum(1 for account in targets if self.session.apply(
+            UNUSED_ACCOUNT_KIND, unused_account_label(account), [group],
+            lambda account=account: self._delete_unused_account(group, account)))
+
+    def _delete_unused_account(self, group: Record, account: dict) -> str:
+        account_id = account.get("id") if isinstance(account, dict) else None
+        if not isinstance(account_id, int) or isinstance(account_id, bool):
+            raise DataError("kein Eintrag aus unused_issuer_accounts() – es fehlt die id.")
+        self.client.delete(f"{unused_accounts_path(group)}/{account_id}")
+        return DELETED
 
     def category(self, group: Record, name: str, is_relevant_for_billing: bool = True, is_tax_relevant: bool = True) -> Record:
         """Eigene Kostenkategorie; Unterkategorien mit "Haupt::Unter" (die Hauptkategorie

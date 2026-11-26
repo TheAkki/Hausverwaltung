@@ -23,6 +23,7 @@ Die Bilder in dieser Anleitung zeigen frei erfundene Beispieldaten.
 - Unter **Benutzer** siehst du alle Nutzer, mit denen du gemeinsam in einer Gruppe bist.
 - Unter **Gruppen** kannst du neue Benutzergruppen anlegen und – als Besitzer – wieder löschen.
 - Innerhalb einer Gruppe kannst du als Administrator weitere Mitglieder hinzufügen, entfernen oder zu Administratoren machen.
+- **Gruppe aufräumen:** Als Administrator der Gruppe findest du auf der Gruppenseite den Link **Administration**. Unter **Leere Kundenaccounts** stehen die Kundenaccounts der Rechnungssteller dieser Gruppe, die in keiner Rechnung verwendet werden – etwa nach einem Import oder wenn ein Vertrag nie zustande kam. Du kannst sie einzeln oder mit **Alle löschen** auf einmal entfernen. Ein Account, den inzwischen eine Rechnung verwendet, wird dabei nie gelöscht.
 - Ein Benutzer kann sich selbst nicht löschen und auch keine anderen Benutzer löschen.
 
 ### Gemeinsame Gruppen und ihre Daten

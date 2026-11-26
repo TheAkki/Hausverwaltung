@@ -897,6 +897,48 @@ paths:
       responses:
         '204': { description: Entfernt }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /groups/{group}/unused-issuer-accounts:
+    parameters:
+      - $ref: '#/components/parameters/Group'
+    get:
+      tags: [Gruppen]
+      summary: Leere Kundenaccounts der Gruppe (Administration)
+      description: >-
+        Kundenaccounts der Rechnungssteller dieser Gruppe, auf die keine Rechnung verweist
+        (auch keine wiederkehrende), sortiert nach Rechnungssteller und Kundennummer. Jeder
+        Eintrag enthält `label` (Kundennummer mit Beschreibung) und `invoice_issuer` (id,
+        name, first_name, company_name, full_name). Nur für Admins der Gruppe und den
+        Administrator.
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Gruppen]
+      summary: Alle leeren Kundenaccounts der Gruppe löschen
+      description: Gelöscht wird nur, was beim Löschen noch von keiner Rechnung verwendet wird.
+      responses:
+        '200':
+          description: Anzahl der gelöschten Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /groups/{group}/unused-issuer-accounts/{invoiceIssuerAccount}:
+    parameters:
+      - $ref: '#/components/parameters/Group'
+      - { name: invoiceIssuerAccount, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Gruppen]
+      summary: Einen leeren Kundenaccount löschen
+      description: 422, wenn eine Rechnung den Account verwendet oder er zu einer anderen Gruppe gehört.
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /groups/{group}/landlord:
     parameters:
       - $ref: '#/components/parameters/Group'

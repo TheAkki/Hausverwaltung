@@ -50,6 +50,13 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   erneuter Lauf legt keine Kopien an. Dieselbe Logik nutzen Weboberfläche und API; die
   API liefert Mietvertragsdokumente unter `GET /api/lease-documents/{id}` aus, der
   Python-Client lädt sie mit `lease(…, documents=[…])` bzw. `lease_document()` hoch.
+- **Gruppen-Administration:** Admins einer Gruppe (und der Administrator) finden auf der
+  Gruppenseite den Link „Administration“. Dort stehen die **leeren Kundenaccounts** –
+  Accounts der Rechnungssteller dieser Gruppe, die keine Rechnung verwendet. Sie lassen
+  sich einzeln oder alle auf einmal löschen; ein inzwischen verwendeter Account bleibt.
+  Dasselbe über die API (`GET`/`DELETE /api/groups/{group}/unused-issuer-accounts`) und
+  den Python-Client (`unused_issuer_accounts()`, `delete_unused_issuer_accounts()`, neue
+  Ausgabe „gelöscht“). Neuer Index auf `invoices.invoice_issuer_account_id`.
 - **Kontensystem beim API-Import:** `management_group(…, kontosystem_enabled=True)`
   schaltet das Kontensystem auch in einer schon vorhandenen Verwaltungsgruppe ein (nie
   aus). Bisher scheiterten danach die Konten mit einer leeren Fehlermeldung. Die API nennt

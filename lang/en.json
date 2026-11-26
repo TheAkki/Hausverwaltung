@@ -749,5 +749,15 @@
     "Von": "From",
     "Zeitpunkt": "Point in time",
     "Zu Beginn des Startdatums gilt die Initialbuchung des Kontos; ändere dafür den Startsaldo.": "At the beginning of the start date the account's initial booking applies; change the opening balance instead.",
-    "Das Enddatum darf nicht vor dem Startdatum liegen.": "The end date must not be before the start date."
+    "Das Enddatum darf nicht vor dem Startdatum liegen.": "The end date must not be before the start date.",
+    "Administration": "Administration",
+    "Zurück zur Gruppe": "Back to the group",
+    "Leere Kundenaccounts": "Empty customer accounts",
+    "Alle löschen": "Delete all",
+    "Alle leeren Kundenaccounts dieser Gruppe löschen?": "Delete all empty customer accounts of this group?",
+    "Kundenaccounts der Rechnungssteller dieser Gruppe, die in keiner Rechnung verwendet werden.": "Customer accounts of this group's invoice issuers that are not used in any invoice.",
+    "Es gibt keine leeren Kundenaccounts.": "There are no empty customer accounts.",
+    "Diesen Kundenaccount löschen?": "Delete this customer account?",
+    "Der Kundenaccount „:account“ wird verwendet oder gehört nicht zu dieser Gruppe und wurde nicht gelöscht.": "The customer account “:account” is in use or does not belong to this group and was not deleted.",
+    "{0} Es gab keine leeren Kundenaccounts.|{1} Ein leerer Kundenaccount wurde gelöscht.|[2,*] :count leere Kundenaccounts wurden gelöscht.": "{0} There were no empty customer accounts.|{1} One empty customer account was deleted.|[2,*] :count empty customer accounts were deleted."
 }

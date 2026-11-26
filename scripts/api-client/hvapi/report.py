@@ -1,4 +1,4 @@
-"""Was ein Lauf getan hat: angelegt, schon vorhanden, geändert, geplant (Trockenlauf), Probleme."""
+"""Was ein Lauf getan hat: angelegt, schon vorhanden, geändert, gelöscht, geplant (Trockenlauf), Probleme."""
 
 from collections import Counter
 from dataclasses import dataclass
@@ -7,8 +7,11 @@ CREATED = "angelegt"
 EXISTING = "vorhanden"
 UPDATED = "aktualisiert"
 PLANNED = "geplant"
+DELETED = "gelöscht"
 SKIPPED = "übersprungen"
-OUTCOMES = (CREATED, EXISTING, UPDATED, PLANNED, SKIPPED)
+OUTCOMES = (CREATED, EXISTING, UPDATED, DELETED, PLANNED, SKIPPED)
+# Ergebnisse, die auch ohne --verbose eine Zeile bekommen.
+SHOWN = (CREATED, UPDATED, DELETED, PLANNED)
 
 
 @dataclass
@@ -30,7 +33,7 @@ class Report:
 
     def record(self, outcome: str, kind: str, label: str) -> None:
         self.counts[outcome] += 1
-        if self.verbose or outcome in (CREATED, UPDATED, PLANNED):
+        if self.verbose or outcome in SHOWN:
             self.out(f"{outcome:>12}  {kind}: {label}")
 
     def problem(self, kind: str, label: str, message: str) -> None:

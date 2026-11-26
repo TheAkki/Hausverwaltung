@@ -2,9 +2,14 @@
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ $group->name }}</h2>
-            @if ($canManage)
-                <a href="{{ route('groups.edit', $group) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
-            @endif
+            <div class="space-x-4">
+                @can('update', $group)
+                    <a href="{{ route('groups.administration', $group) }}" class="text-sm text-gray-600 hover:underline" data-group-administration-link>{{ __('Administration') }}</a>
+                @endcan
+                @if ($canManage)
+                    <a href="{{ route('groups.edit', $group) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+                @endif
+            </div>
         </div>
     </x-slot>
 

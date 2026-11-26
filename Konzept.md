@@ -504,6 +504,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **Startseite:** Gäste sehen eine Willkommensseite mit „Anmelden“ und „Registrieren“. Nach Login Redirect auf das Dashboard.
 - **Mehrsprachigkeit:** Deutsch (Standard) und Englisch. Umschaltung über Route locale/{de|en} (Session), Middleware SetLocale. Übersetzungen in lang/de.json, lang/en.json sowie lang/de/auth.php, lang/de/validation.php. Da die App-Inhalte selbst überwiegend als deutsche Literal-Strings direkt in `__()` stehen, braucht `lang/de.json` dafür keinen eigenen Eintrag (der Literal-String ist bereits die deutsche Anzeige); `lang/en.json` muss dagegen für praktisch jeden dieser `__()`-Aufrufe eine Übersetzung enthalten, sonst zeigt die Oberfläche auch bei "Englisch" den deutschen Text. `tests/Feature/LocalizationTest.php` prüft das automatisiert: durchsucht app/resources/routes nach allen `__()`/`@lang()`-Aufrufen (Literal-Strings; dotted "group.item"-Referenzen wie "auth.password" ausgenommen, die laufen über die PHP-Array-Lang-Dateien statt über JSON) und schlägt mit Datei:Zeile fehl, sobald ein Aufruf keine Entsprechung in lang/en.json hat, sowie umgekehrt, sobald ein Eintrag in lang/de.json oder lang/en.json zu keinem tatsächlichen `__()`-Aufruf mehr passt (verwaister Eintrag – z. B. nach einer Umformulierung im Blade-Template).
 - **E-Mail:** Speicherung und Abgleich von E-Mail-Adressen einheitlich in Kleinbuchstaben (User-Mutator + Normalisierung vor Validierung bei Login/Registrierung/Profil/Passwort-Reset).
+- **Gruppen-Administration (Leere Accounts):** `/groups/{group}/administration`, verlinkt auf der Gruppenseite, nur für Admins der Gruppe und den Administrator (`GroupPolicy::update`). „Leer“ heißt: Kein Rechnungsdatensatz verweist auf den Kundenaccount (auch keine wiederkehrende Rechnung) – andere Verweise auf Kundenaccounts gibt es nicht. Löschen einzeln oder alle; die Leer-Bedingung steckt in derselben DELETE-Abfrage, damit eine inzwischen angelegte Rechnung ihren Account nicht verliert (der Fremdschlüssel würde sonst still auf NULL gesetzt). Gemeinsame Logik für Web und API: `App\Services\GroupAdministration\UnusedIssuerAccounts`; API `GET`/`DELETE /api/groups/{group}/unused-issuer-accounts[/{id}]`, Python-Client `unused_issuer_accounts()`/`delete_unused_issuer_accounts()`. Index auf `invoices.invoice_issuer_account_id`, weil SQLite Fremdschlüssel nicht indiziert.
 - **Benutzer:** CRUD unter /users (nur eingeloggt). Beim Anlegen eines Benutzers (Registrierung oder Benutzerverwaltung) erstellt ein User-Observer automatisch eine Benutzergruppe und ordnet den Benutzer als Besitzer (admin) zu.
 - **Ressourcen (CRUD):** Benutzergruppen, Benutzer, Verwaltungsgruppen, Verwaltungseinheiten, Mieteinheiten, Mieter, Mietverträge, Rechnungssteller, Rechnungen, Kostenkategorien, Kosten – jeweils mit Index, Erstellen, Bearbeiten, Anzeigen, Löschen wo fachlich vorgesehen.
 - **Kostenkategorien – Unterkategorien:** Eine Kategorie kann per Name-Suffix (`CostCategory::SEPARATOR`, `"::"`) beliebig tief verschachtelt werden, z. B. "Hauswart::Winterdienst". Beim Anlegen wählt man dazu im Formular eine bereits existierende Kategorie (Haupt- oder Unterkategorie) als Überkategorie; `is_relevant_for_billing`/`is_tax_relevant` werden dann unabhängig vom übermittelten Formularwert immer von der Hauptkategorie (dem obersten Segment) übernommen – erzwungen serverseitig durch `CostCategoryObserver`, nicht nur im Formular. Ändert sich die Relevanz der Hauptkategorie, wird sie auf alle Unterkategorien (jeder Tiefe) kaskadiert. In der Kostenkategorien-Übersicht sind die beiden Haken bei Unterkategorien deshalb nur les-, nicht bearbeitbar.
@@ -995,8 +996,17 @@ Erstelle eine REST-API für die oben genannten Anforderungen, mindestens aber
   - Benutzer kann Gruppen erstellen und wird Besitzer
   - Besitzer kann Gruppenmitglieder verwalten und Gruppen ohne Member löschen
   - Administrator kann Gruppen löschen
+- Software Version auslesen.
 
 Erstelle für die API außerdem eine Swagger Dokumentation.
+
+### Berechtigungen
+Es sollen für die API-Tokens Berechtigungen erstellt werden können.
+Im ersten Schritt soll dem Token eine Berechtigung für das Lesen, eine Berechtigung für Schreibzugriffe und eine Berechtigung für Export zugewiesen werden können.
+Schreibzugriff bedeutet: Daten löschen oder verändern oder importieren.
+Lesezugriff bedeutet: Daten lesen
+Export: Es sollen die Daten exportiert werden können.
+
 
 ---
 

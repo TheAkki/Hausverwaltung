@@ -14,6 +14,7 @@ use App\Http\Controllers\BillingTemplateImageController;
 use App\Http\Controllers\CostCategoryController;
 use App\Http\Controllers\CostController;
 use App\Http\Controllers\FileDownloadController;
+use App\Http\Controllers\GroupAdministrationController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GroupMembershipController;
 use App\Http\Controllers\HelpController;
@@ -85,6 +86,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/groups/{group}/members', [GroupMembershipController::class, 'store'])->name('groups.members.store');
     Route::patch('/groups/{group}/members/{user}', [GroupMembershipController::class, 'update'])->name('groups.members.update');
     Route::delete('/groups/{group}/members/{user}', [GroupMembershipController::class, 'destroy'])->name('groups.members.destroy');
+    Route::get('/groups/{group}/administration', [GroupAdministrationController::class, 'show'])->name('groups.administration');
+    Route::delete('/groups/{group}/unused-issuer-accounts', [GroupAdministrationController::class, 'destroyAllAccounts'])
+        ->name('groups.unused-issuer-accounts.destroy-all');
+    Route::delete('/groups/{group}/unused-issuer-accounts/{invoiceIssuerAccount}', [GroupAdministrationController::class, 'destroyAccount'])
+        ->name('groups.unused-issuer-accounts.destroy');
 
     Route::resource('management-groups', ManagementGroupController::class)
         ->parameters(['management-groups' => 'managementGroup']);
