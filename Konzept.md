@@ -21,6 +21,12 @@ Wird der Besitzer gelöscht, werden die zugehörigen Gruppen durch cascade gelö
 Wenn ein Benutzer eingeloggt ist, kann er Gruppen anlegen und (als Besitzer) löschen.
 Die Zuordnung Benutzer–Gruppe erfolgt über die Pivot-Tabelle group_user mit Rolle (admin/user).
 
+#### Administration
+Jeder Administrator einer Gruppe bekommt eine Adminstrationsseite, in der er die Gruppe aufräumen kann.
+##### Leere Accounts
+Es wird eine Liste angezeigt, mit dem Accounts eines Rechnungsstellers aufgelistet werden können, die nicht in Buchungen verwendet werden.
+Es können dann alle leeren Accounts auf einmal gelöscht werden oder jeder Account einzeln.
+
 ## Verwaltungsstruktur
 
 ### Verwaltungsgruppe

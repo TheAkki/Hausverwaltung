@@ -127,6 +127,9 @@ class AccountController extends Controller
     private function authorizeKontosystem(ManagementGroup $managementGroup): void
     {
         $this->authorize('update', $managementGroup);
-        abort_unless($managementGroup->kontosystemEnabled(), 404);
+        abort_unless($managementGroup->kontosystemEnabled(), 404, __(
+            'In der Verwaltungsgruppe „:management_group“ ist das Kontensystem nicht aktiviert.',
+            ['management_group' => $managementGroup->description],
+        ));
     }
 }

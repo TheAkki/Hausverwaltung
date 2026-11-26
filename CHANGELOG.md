@@ -50,6 +50,12 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   erneuter Lauf legt keine Kopien an. Dieselbe Logik nutzen Weboberfläche und API; die
   API liefert Mietvertragsdokumente unter `GET /api/lease-documents/{id}` aus, der
   Python-Client lädt sie mit `lease(…, documents=[…])` bzw. `lease_document()` hoch.
+- **Kontensystem beim API-Import:** `management_group(…, kontosystem_enabled=True)`
+  schaltet das Kontensystem auch in einer schon vorhandenen Verwaltungsgruppe ein (nie
+  aus). Bisher scheiterten danach die Konten mit einer leeren Fehlermeldung. Die API nennt
+  jetzt den Grund („Kontensystem nicht aktiviert“), und der Python-Client zeigt bei
+  Fehlern ohne Text den HTTP-Status, z. B. „404 Not Found“. Kundenaccounts erscheinen
+  in der Ausgabe mit ihrer Beschreibung.
 - **Konten und Verträge:** Kontensystem mit Umbuchungen, Wartungsverträge.
 - **Kontensystem nach Konzept:** Startsaldo und Startdatum eines Kontos bilden seine
   Initialbuchung. Davor steht das Konto auf 0,00 €, und nichts kann früher gebucht werden;

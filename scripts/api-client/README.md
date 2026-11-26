@@ -102,7 +102,7 @@ def importieren(hv):
 | `issuer_account(rechnungssteller, kundennummer, …)` | Kundenaccount, z. B. Strom und Wasser getrennt | Kundennummer |
 | `category(gruppe, name, …)` | eigene Kategorie, Unterkategorie als `"Haupt::Unter"` | Name |
 | `billing_template(gruppe, name, header_image=…, footer_image=…, images={"unterschrift": "dateien/u.png"}, content=…)` | Vorlage der Betriebskostenabrechnung mit Kopf-, Fußbild und weiteren Bildern (`$images['unterschrift']`); geänderte Texte werden beim nächsten Lauf übernommen, ein vorhandenes Kopf-/Fußbild bleibt, ein fehlendes wird ergänzt; weitere Bilder werden ergänzt bzw. bei anderem Dateinamen ersetzt | Name |
-| `management_group(gruppe, beschreibung, …)` | Verwaltungsgruppe | Beschreibung |
+| `management_group(gruppe, beschreibung, kontosystem_enabled=False)` | Verwaltungsgruppe; mit `kontosystem_enabled=True` wird das Kontensystem auch in einer vorhandenen Gruppe eingeschaltet (ausgeschaltet wird es nie) | Beschreibung |
 | `management_group_landlord(vg, …)` | abweichender Vermieter der Verwaltungsgruppe | – |
 | `billing_interval(vg, beginn, ende)` | Abrechnungsjahr; schließt an die vorhandenen an | Beginn und Ende |
 | `account(vg, name, startdatum, startsaldo=0.0, …)` | Konto (Kontensystem); Startdatum und Startsaldo bilden die Initialbuchung – davor kann nichts gebucht werden; beide gelten auch für ein vorhandenes Konto | Name |

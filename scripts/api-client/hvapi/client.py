@@ -3,6 +3,7 @@
 import json
 import mimetypes
 import uuid
+from http import HTTPStatus
 from urllib import error, parse, request
 
 DEFAULT_TIMEOUT = 120
@@ -31,7 +32,16 @@ class ApiError(Exception):
                 return "; ".join(f"{field}: {' '.join(map(str, messages))}" for field, messages in errors.items())
             if self.body.get("message"):
                 return str(self.body["message"])
-        return str(self.body)[:SUMMARY_LENGTH]
+            if "message" in self.body:
+                return self.status_text()
+        return str(self.body)[:SUMMARY_LENGTH] if self.body else self.status_text()
+
+    def status_text(self) -> str:
+        """HTTP-Status mit Bezeichnung, z. B. "404 Not Found" – für Antworten ohne Text."""
+        try:
+            return f"{self.status} {HTTPStatus(self.status).phrase}"
+        except ValueError:
+            return f"HTTP {self.status}"
 
 
 def form_value(value) -> str:

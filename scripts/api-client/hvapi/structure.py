@@ -9,20 +9,38 @@ from .report import EXISTING, UPDATED
 from .session import Record, date_only, same
 
 LANDLORD_SCOPE_OVERRIDE = "override"
+KONTOSYSTEM_FIELD = "kontosystem_enabled"
+KONTOSYSTEM_LABEL = "Kontensystem einschalten"
 BALANCE_POSITIONS = ("start", "end")
 LEASE_INTERVAL_FIELDS = ("start_date", "end_date", "rent_amount", "occupant_count", "utility_advance_payment", "notes")
 
 
 class Structure(Base):
     def management_group(self, group: Record, description: str, kontosystem_enabled: bool = False) -> Record:
-        """Verwaltungsgruppe; wiedererkannt an der Beschreibung in allen eigenen Gruppen."""
-        return self.session.ensure(
+        """Verwaltungsgruppe; wiedererkannt an der Beschreibung in allen eigenen Gruppen.
+        Mit ``kontosystem_enabled=True`` wird das Kontensystem auch in einer schon
+        vorhandenen Gruppe eingeschaltet (nie ausgeschaltet – Konten und Buchungen bleiben)."""
+        record = self.session.ensure(
             "Verwaltungsgruppe", description, [group],
             find=lambda: self.first_match(self.session.cached("/management-groups"), {"description": description}),
             create=lambda: self._created("/management-groups", {
                 "description": description, "user_group_id": group.id, "kontosystem_enabled": kontosystem_enabled}),
             context={"costable_type": "management_group"},
         )
+        if kontosystem_enabled and record.existed and not record.data.get(KONTOSYSTEM_FIELD):
+            self.session.apply(KONTOSYSTEM_LABEL, record.label, [record], lambda: self._enable_kontosystem(record))
+        return record
+
+    def _enable_kontosystem(self, management_group: Record) -> str:
+        """Schaltet nur das Kontensystem ein; Beschreibung und Benutzergruppe bleiben,
+        Standardvorlage und Prognosemodus sendet der Client nicht und ändert sie daher nicht."""
+        current = self.session.get(f"/management-groups/{management_group.id}")
+        if current.get(KONTOSYSTEM_FIELD):
+            return EXISTING
+        self.client.put(f"/management-groups/{management_group.id}", {
+            "description": current["description"], "user_group_id": current["user_group_id"], KONTOSYSTEM_FIELD: True})
+        management_group.data[KONTOSYSTEM_FIELD] = True
+        return UPDATED
 
     def management_group_landlord(self, management_group: Record, **fields) -> bool:
         """Abweichender Vermieter nur für diese Verwaltungsgruppe."""

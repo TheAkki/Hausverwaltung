@@ -129,4 +129,18 @@ class AccountBookingsApiTest extends TestCase
             ->assertNotFound();
         $this->assertSame(1, AccountBalanceBooking::count());
     }
+
+    // KI-generiert
+    public function test_a_disabled_kontosystem_is_named_in_the_error_message(): void
+    {
+        $managementGroup = $this->makeManagementGroup($this->apiUser(), kontosystem: false);
+
+        $this->postJson(route('api.accounts.store'), [
+            'management_group_id' => $managementGroup->id, 'name' => 'Giro', 'start_date' => self::START,
+        ])->assertNotFound()->assertJsonPath('message', __(
+            'In der Verwaltungsgruppe „:management_group“ ist das Kontensystem nicht aktiviert.',
+            ['management_group' => $managementGroup->description],
+        ));
+        $this->assertSame(0, Account::count());
+    }
 }

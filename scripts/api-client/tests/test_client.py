@@ -74,8 +74,19 @@ class ClientTest(unittest.TestCase):
 
     def test_error_summaries_fall_back_to_message_or_text(self):
         self.assertEqual("kaputt", ApiError("GET", "/a", 500, {"message": "kaputt"}).summary())
-        self.assertEqual("{}", ApiError("GET", "/a", 500, {}).summary())
+        self.assertEqual("{'x': 1}", ApiError("GET", "/a", 500, {"x": 1}).summary())
         self.assertEqual("Text", ApiError("GET", "/a", 500, "Text").summary())
+
+    # KI-generiert
+    def test_responses_without_text_show_the_http_status(self):
+        self.assertEqual("404 Not Found", ApiError("POST", "/accounts", 404, {"message": ""}).summary())
+        self.assertEqual("404 Not Found", ApiError("POST", "/accounts", 404, {
+            "message": "", "exception": "NotFoundHttpException", "trace": []}).summary())
+        self.assertEqual("500 Internal Server Error", ApiError("GET", "/a", 500, {}).summary())
+        self.assertEqual("502 Bad Gateway", ApiError("GET", "/a", 502, "").summary())
+        self.assertEqual("502 Bad Gateway", ApiError("GET", "/a", 502, None).summary())
+        self.assertEqual("HTTP 599", ApiError("GET", "/a", 599, {"message": ""}).summary())
+        self.assertIn("POST /accounts -> 404: 404 Not Found", str(ApiError("POST", "/accounts", 404, {"message": ""})))
 
     def test_upload_sends_multipart(self):
         opener = Opener(json_response({"id": 3}))

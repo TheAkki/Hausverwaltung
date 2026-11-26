@@ -14,6 +14,14 @@ PERSONAL_GROUP_FIELD = "personal_group"
 PERSONAL_GROUP_LABEL = "persönliche Gruppe"
 
 
+def issuer_account_label(issuer: Record, customer_number: str, description) -> str:
+    """Wie die Oberfläche: "Rechnungssteller Kundennummer (Beschreibung)"; ohne
+    Beschreibung entfallen die Klammern."""
+    label = f"{issuer.label} {customer_number}"
+    text = description.strip() if isinstance(description, str) else ""
+    return f"{label} ({text})" if text else label
+
+
 class MasterData(Base):
     def group(self, name: str, create: bool = False, description: str | None = None) -> Record:
         """Eine Gruppe, in der du Mitglied bist, z. B. "Gruppe von Anna" oder eine
@@ -94,7 +102,7 @@ class MasterData(Base):
     def issuer_account(self, issuer: Record, customer_number: str, **fields) -> Record:
         """Kundenaccount beim Rechnungssteller (z. B. Strom und Wasser getrennt)."""
         return self.session.ensure(
-            "Kundenaccount", f"{issuer.label} {customer_number}", [issuer],
+            "Kundenaccount", issuer_account_label(issuer, customer_number, fields.get("description")), [issuer],
             find=lambda: self.first_match(issuer.data.get("accounts") or [], {"customer_number": customer_number}),
             create=lambda: self.client.post("/invoice-issuer-accounts", {
                 **fields, "customer_number": customer_number, "invoice_issuer_id": issuer.id}),
