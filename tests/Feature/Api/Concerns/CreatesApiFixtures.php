@@ -18,7 +18,7 @@ trait CreatesApiFixtures
     protected function apiUser(): User
     {
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         return $user;
     }

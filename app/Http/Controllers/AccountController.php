@@ -5,12 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Models\ManagementGroup;
 use App\Services\Accounts\AccountInput;
-use App\Services\Accounts\AccountLedger;
-use App\Services\Accounts\AccountLedgerLabels;
-use Carbon\Carbon;
+use App\Services\Accounts\AccountStatement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -47,44 +44,20 @@ class AccountController extends Controller
      * Feinübersicht: Kontostand zu Beginn, jede Buchung mit dem Stand danach und der
      * Stand am Ende des gewählten Zeitraums (Standard: das laufende Jahr).
      */
-    public function show(Request $request, Account $account, AccountLedger $ledger, AccountLedgerLabels $labels): View
+    public function show(Request $request, Account $account, AccountStatement $statement): View
     {
         $managementGroup = $account->managementGroup;
         $this->authorize('view', $managementGroup);
         abort_unless($managementGroup->kontosystemEnabled(), 404);
 
-        [$from, $to] = $this->range($request);
+        [$from, $to] = AccountStatement::range($request->validate(AccountStatement::RANGE_RULES));
+        $result = $statement->for($account, $from, $to);
 
-        $accountLedger = $ledger->forAccounts(collect([$account]))[$account->id];
-        $entries = AccountLedger::between($accountLedger, $from, $to);
-        $opening = AccountLedger::balanceBefore($accountLedger, $from);
-        $closing = $entries === [] ? $opening : end($entries)['balance'];
-        $entryLabels = $labels->for($entries, $account);
-
-        return view('accounts.show', compact('account', 'managementGroup', 'from', 'to', 'entries', 'opening', 'closing', 'entryLabels'));
-    }
-
-    /**
-     * Zeitraum der Feinübersicht (Y-m-d), Standard ist das laufende Jahr.
-     *
-     * @return array{0: string, 1: string}
-     *
-     * @throws ValidationException
-     */
-    private function range(Request $request): array
-    {
-        $range = $request->validate([
-            'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date'],
+        return view('accounts.show', [
+            'account' => $account, 'managementGroup' => $managementGroup, 'from' => $from, 'to' => $to,
+            'entries' => $result['entries'], 'opening' => $result['opening'], 'closing' => $result['closing'],
+            'entryLabels' => $result['labels'],
         ]);
-        $from = Carbon::parse($range['from'] ?? now()->startOfYear())->toDateString();
-        $to = Carbon::parse($range['to'] ?? now()->endOfYear())->toDateString();
-
-        if ($to < $from) {
-            throw ValidationException::withMessages(['to' => __('Das Enddatum darf nicht vor dem Startdatum liegen.')]);
-        }
-
-        return [$from, $to];
     }
 
     public function edit(Account $account): View

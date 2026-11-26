@@ -25,6 +25,12 @@ class ApiTokenControllerTest extends TestCase
         $this->assertSame('Import-Script', $user->tokens()->sole()->name);
 
         $this->followRedirects($response)->assertSee($plain)->assertSee('Import-Script');
+
+        // KI-generiert: Ein neuer Token hat keine Berechtigung (Konzept.md "### Berechtigungen").
+        $this->app['auth']->forgetGuards();
+        $this->withToken($plain)->getJson(route('api.user'))->assertForbidden()->assertJsonPath('required_ability', 'read');
+
+        $this->actingAs($user)->put(route('profile.api-tokens.update', $user->tokens()->sole()->id), ['name' => 'Import-Script', 'abilities' => ['read']]);
         $this->app['auth']->forgetGuards();
         $this->withToken($plain)->getJson(route('api.user'))->assertOk()->assertJsonPath('id', $user->id);
     }

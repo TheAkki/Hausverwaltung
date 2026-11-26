@@ -82,6 +82,7 @@ class FakeApi:
             ],
             "POST": [
                 (r"/login", self.login), (r"/logout", self.ok), (r"/users", self.create_user), (r"/groups", self.create_group),
+                (r"/users/(\d+)/tokens", self.create_token),
                 (r"/groups/(\d+)/members", self.add_member), (r"/tenants", self.creator("tenants")),
                 (r"/invoice-issuers", lambda body, query, files: self._add("invoice-issuers", {**body, "accounts": []})),
                 (r"/invoice-issuer-accounts", self.create_issuer_account),
@@ -108,6 +109,7 @@ class FakeApi:
                 (r"/billing-templates/(\d+)", self.update_template),
                 (r"/invoices/(\d+)", self.update_invoice),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
+                (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
             "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account)],
@@ -151,6 +153,18 @@ class FakeApi:
         self._add("groups", {"name": f"Gruppe von {body['name']}", "owner_id": user["id"],
                              "users": [{"id": user["id"], "pivot": {"role": "admin"}}]})
         return user
+
+    def create_token(self, user_id, body, query, files):
+        self._get("users", user_id)
+        token = self._add("tokens", {"name": body["name"], "user_id": int(user_id), "abilities": []})
+        return {**token, "token": f"{token['id']}|fake-token-{token['id']}"}
+
+    def set_token_abilities(self, user_id, token_id, body, query, files):
+        token = self._get("tokens", token_id)
+        if token["user_id"] != int(user_id):
+            raise ApiError("PUT", f"/users/{user_id}/tokens/{token_id}", 404, {"message": "unbekannt"})
+        token["abilities"] = list(body["abilities"])
+        return {"id": token["id"], "abilities": token["abilities"]}
 
     def show_user(self, user_id, body, query, files):
         groups = [g for g in self.data["groups"] if any(u["id"] == int(user_id) for u in g["users"])]

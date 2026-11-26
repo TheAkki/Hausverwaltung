@@ -1,4 +1,4 @@
-"""Einrichten durch den Administrator: Benutzerkonten, Gruppen und Mitglieder.
+"""Einrichten durch den Administrator: Benutzerkonten, API-Tokens, Gruppen und Mitglieder.
 
 Nur der Administrator der Anwendung (ADMIN_EMAIL) darf Benutzer anlegen und Gruppen
 für andere Benutzer einrichten. Alle Schritte sind wiederholbar: Vorhandenes wird
@@ -14,6 +14,11 @@ ROLE_ADMIN = "admin"
 ROLE_USER = "user"
 ROLES = (ROLE_ADMIN, ROLE_USER)
 PASSWORD_BYTES = 12
+DEFAULT_TOKEN_NAME = "Import"
+TOKEN_KIND = "API-Token"
+# Berechtigungen eines Tokens (Konzept.md "### Berechtigungen"); ein Import braucht Lesen und Schreiben.
+TOKEN_ABILITIES = ("read", "write", "export")
+DEFAULT_TOKEN_ABILITIES = ("read", "write")
 
 
 class Admin:
@@ -39,6 +44,40 @@ class Admin:
         if not self.start_password:
             self.out(f"Startpasswort für {email}: {password}")
         return created
+
+    def token(self, user: Record, name: str = DEFAULT_TOKEN_NAME, force: bool = False,
+              abilities=DEFAULT_TOKEN_ABILITIES) -> str | None:
+        """API-Token für ``user``, z. B. damit sein Import ohne Startpasswort läuft. Der
+        Token wird einmal ausgegeben und nirgends gespeichert.
+
+        ``abilities`` sind seine Berechtigungen aus "read", "write", "export" (Standard:
+        Lesen und Schreiben); der Server vergibt nie mehr, als der Token des
+        Administrators selbst hat. Ohne ``force`` nur für einen Benutzer, der in diesem
+        Lauf angelegt wurde – so erzeugt ein wiederholter Lauf keine weiteren Tokens.
+        Liefert den Token oder None."""
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Der Token braucht einen Namen.")
+        abilities = list(dict.fromkeys(abilities or ()))
+        unknown = [ability for ability in abilities if ability not in TOKEN_ABILITIES]
+        if unknown:
+            raise ValueError(f"Unbekannte Berechtigung {unknown!r}; erlaubt sind {', '.join(TOKEN_ABILITIES)}.")
+        if user.existed and not force:
+            self.session.report.record(EXISTING, TOKEN_KIND, f"{user.label}: {name} (nur für neue Benutzer, sonst force=True)")
+            return None
+        issued = {}
+        label = f"{user.label}: {name} ({', '.join(abilities) or 'ohne Berechtigung'})"
+        self.session.apply(TOKEN_KIND, label, [user], lambda: self._issue_token(user, name, abilities, issued))
+        return issued.get("token")
+
+    def _issue_token(self, user: Record, name: str, abilities: list, issued: dict) -> str:
+        created = self.session.client.post(f"/users/{user.id}/tokens", {"name": name})
+        if abilities:
+            # Erst setzen, dann ausgeben: Scheitert das, bleibt der Token ohne Rechte unbenutzt.
+            self.session.client.put(f"/users/{user.id}/tokens/{created['id']}", {"abilities": abilities})
+        issued["token"] = created["token"]
+        self.out(f"API-Token für {user.label} ({name}): {issued['token']}")
+        return CREATED
 
     def group(self, name: str, owner: Record, members=(), description: str | None = None) -> Record:
         """Gruppe von ``owner`` (Eigentümer und Admin) mit weiteren Mitgliedern.

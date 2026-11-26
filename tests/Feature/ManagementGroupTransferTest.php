@@ -216,7 +216,7 @@ class ManagementGroupTransferTest extends TestCase
 
     public function test_the_api_reports_the_transfer(): void
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->leaseIn($this->moving, $this->tenant('Api'));
 
         $this->putJson(route('api.management-groups.update', $this->moving), ['user_group_id' => $this->shared->id, 'description' => 'Umzug'])

@@ -66,7 +66,7 @@ class GroupAdministrationApiTest extends TestCase
     {
         $user = User::factory()->create();
         $this->group->users()->attach($user->id, ['role' => $role]);
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
     }
 
     public function test_the_list_contains_unused_accounts_with_label_and_issuer_without_bank_data(): void
@@ -98,7 +98,7 @@ class GroupAdministrationApiTest extends TestCase
         $account = $this->account('1');
 
         foreach (['user', null] as $role) {
-            $role === null ? Sanctum::actingAs(User::factory()->create()) : $this->actAsMember($role);
+            $role === null ? Sanctum::actingAs(User::factory()->create(), ['*']) : $this->actAsMember($role);
 
             $this->getJson(route('api.groups.unused-issuer-accounts.index', $this->group))->assertForbidden();
             $this->deleteJson(route('api.groups.unused-issuer-accounts.destroy', [$this->group, $account]))->assertForbidden();

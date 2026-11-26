@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
+use App\Services\ApiTokens;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +29,9 @@ class AuthTokenController extends Controller
         /** @var User $user */
         $user = Auth::user();
 
-        $token = $user->createToken((string) $request->string('device_name', 'api'));
+        // Wer sich mit Passwort anmeldet, bekommt alle Berechtigungen (Konzept.md
+        // "### Berechtigungen"; neu angelegte Tokens starten dagegen ohne).
+        $token = app(ApiTokens::class)->createForLogin($user, (string) $request->string('device_name', 'api'));
 
         return response()->json([
             'token' => $token->plainTextToken,

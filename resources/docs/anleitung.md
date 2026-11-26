@@ -18,10 +18,20 @@ Die Bilder in dieser Anleitung zeigen frei erfundene Beispieldaten.
 
 ![Übersicht nach dem Anmelden](screenshots/dashboard.png)
 
+## API-Zugang
+
+Unter **Profil → API-Zugang** legst du Tokens für Scripts an, z. B. für den Import (siehe `scripts/api-client`). Lege für jedes Script oder Gerät einen eigenen Token an; der Name beschreibt ihn und lässt sich später ändern. Jeder Token hat eigene Berechtigungen:
+
+- **Lesen:** Daten abrufen.
+- **Schreiben:** Daten anlegen, ändern, löschen oder importieren.
+- **Export:** das Backup herunterladen.
+
+Ein neuer Token hat keine Berechtigung – hake sie in der Liste an und speichere. Ein Import-Script braucht Lesen und Schreiben. Fehlt eine Berechtigung, antwortet die API mit einer Meldung, welche. Tokens, die du nicht mehr brauchst, widerrufst du dort ebenfalls. Die Softwareversion liefert `GET /api/version`.
+
 ## Benutzer und Gruppen
 
 - Unter **Benutzer** siehst du alle Nutzer, mit denen du gemeinsam in einer Gruppe bist.
-- Unter **Gruppen** kannst du neue Benutzergruppen anlegen und – als Besitzer – wieder löschen.
+- Unter **Gruppen** kannst du neue Benutzergruppen anlegen und – als Besitzer – wieder löschen, sobald außer dir niemand mehr Mitglied ist. Deine persönliche Gruppe („Gruppe von …“) lässt sich nicht löschen. Der Administrator kann jede andere Gruppe löschen. Mit einer Gruppe werden auch ihre Verwaltungsgruppen und Stammdaten gelöscht; die Gruppenseite zeigt, warum eine Gruppe gerade nicht gelöscht werden kann.
 - Innerhalb einer Gruppe kannst du als Administrator weitere Mitglieder hinzufügen, entfernen oder zu Administratoren machen.
 - **Gruppe aufräumen:** Als Administrator der Gruppe findest du auf der Gruppenseite den Link **Administration**. Unter **Leere Kundenaccounts** stehen die Kundenaccounts der Rechnungssteller dieser Gruppe, die in keiner Rechnung verwendet werden – etwa nach einem Import oder wenn ein Vertrag nie zustande kam. Du kannst sie einzeln oder mit **Alle löschen** auf einmal entfernen. Ein Account, den inzwischen eine Rechnung verwendet, wird dabei nie gelöscht.
 - Ein Benutzer kann sich selbst nicht löschen und auch keine anderen Benutzer löschen.

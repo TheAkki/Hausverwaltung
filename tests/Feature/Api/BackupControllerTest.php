@@ -55,7 +55,7 @@ class BackupControllerTest extends TestCase
         $this->apiUser();
         $this->getJson(route('api.backup.export-full'))->assertForbidden();
 
-        Sanctum::actingAs(User::factory()->create(['email' => self::ADMIN_EMAIL]));
+        Sanctum::actingAs(User::factory()->create(['email' => self::ADMIN_EMAIL]), ['*']);
         $response = $this->get(route('api.backup.export-full'))->assertOk()->assertDownload();
         $this->assertSame('full', $this->backupJson($response->getFile()->getPathname())['type']);
     }

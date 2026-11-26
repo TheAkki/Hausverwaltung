@@ -4,11 +4,13 @@ namespace App\Policies;
 
 use App\Models\Group;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 /**
  * Authorizes access to Group models: membership grants view, admin role grants
- * update, and only the owner may delete the group. The Administrator (who sets up
- * user accounts and their groups) may view and manage every group.
+ * update. Deleting: the owner only while nobody else is a member, the Administrator
+ * always, the personal group never. The Administrator (who sets up user accounts and
+ * their groups) may view and manage every group.
  */
 class GroupPolicy
 {
@@ -45,10 +47,26 @@ class GroupPolicy
     }
 
     /**
-     * Determine whether the user can delete the model.
+     * Löschen (Konzept.md "## API" → Gruppen): Die persönliche Gruppe nie, sonst der
+     * Administrator immer und der Besitzer nur, solange außer ihm niemand Mitglied ist.
+     * Die Begründung steht in der Antwort, damit Web und API sie anzeigen können.
      */
-    public function delete(User $user, Group $group): bool
+    public function delete(User $user, Group $group): Response
     {
-        return $group->owner_id === $user->id;
+        if ($group->isPersonal()) {
+            return Response::deny(__('Die persönliche Gruppe kann nicht gelöscht werden.'));
+        }
+
+        if ($user->isAdministrator()) {
+            return Response::allow();
+        }
+
+        if ($group->owner_id !== $user->id) {
+            return Response::deny(__('Nur der Besitzer kann die Gruppe löschen.'));
+        }
+
+        return $group->hasOtherMembers()
+            ? Response::deny(__('Die Gruppe hat noch weitere Mitglieder. Entferne sie zuerst, dann kannst du die Gruppe löschen.'))
+            : Response::allow();
     }
 }

@@ -135,7 +135,7 @@ class BillingTemplateOwnershipTest extends TestCase
         $template = $this->template($this->groupOf($this->user)->id, 'Hausvorlage');
         $managementGroup = $this->makeManagementGroup($this->user);
         $managementGroup->update(['default_billing_template_id' => $template->id]);
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
 
         $response = $this->putJson("/api/management-groups/{$managementGroup->id}", $this->formFor($managementGroup, $this->shared->id, $template->id))
             ->assertOk();

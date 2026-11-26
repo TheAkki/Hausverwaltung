@@ -26,7 +26,10 @@ seine eigenen Daten mit seinem eigenen Zugang.
 ## Anmelden
 
 1. Im Web unter **Profil → API-Zugang** einen Token erzeugen und kopieren. Er wird nur
-   einmal angezeigt.
+   einmal angezeigt. Ein neuer Token darf noch nichts: Hake in der Liste **Lesen** und
+   **Schreiben** an und speichere – das braucht ein Import. **Export** braucht nur, wer
+   das Backup herunterlädt. Lege je Script oder Gerät einen eigenen Token mit
+   passendem Namen an.
 2. Den Token als Umgebungsvariable setzen, nie in eine Datei schreiben:
 
    ```bash
@@ -34,8 +37,10 @@ seine eigenen Daten mit seinem eigenen Zugang.
    export HV_API_TOKEN=1|abc…
    ```
 
-Alternativ gehen `HV_API_EMAIL` und `HV_API_PASSWORD`. Das Script meldet sich dann an und
-widerruft seinen Token am Ende wieder. Nicht mehr benötigte Tokens widerrufst du im Profil.
+Alternativ gehen `HV_API_EMAIL` und `HV_API_PASSWORD`. Das Script meldet sich dann an
+(dieser Token hat alle Berechtigungen) und widerruft ihn am Ende wieder. Fehlt einem Token
+eine Berechtigung, meldet der Lauf z. B. „Diesem API-Token fehlt die Berechtigung
+„Schreiben““. Nicht mehr benötigte Tokens widerrufst du im Profil.
 
 ## Erst prüfen, dann importieren
 
@@ -197,6 +202,8 @@ Monatswechsel zählt für den Folgemonat. Maßgeblich ist der Tag des Mietbeginn
 
 ## Für den Administrator
 
+Der Token des Administrators braucht **Lesen** und **Schreiben**.
+
 ```bash
 export HV_API_TOKEN=<Token des Administrators>
 export HV_START_PASSWORD=<Startpasswort für neue Benutzer>   # sonst je Benutzer zufällig und einmal angezeigt
@@ -216,6 +223,14 @@ def einrichten(admin):
 
 - **Benutzer:** Jeder neue Benutzer bekommt automatisch seine Gruppe „Gruppe von <Name>“.
   Er sollte sein Startpasswort nach der ersten Anmeldung ändern.
+- **API-Token für einen Benutzer:** `admin.token(anna, "Import")` erzeugt einen Token mit
+  den Berechtigungen Lesen und Schreiben, mit dem Anna ihren Import ohne Passwort startet
+  (`HV_API_TOKEN`); andere mit `abilities=["read", "export"]`. Der Token des
+  Administrators muss die vergebenen Berechtigungen selbst haben. Er wird einmal ausgegeben
+  und nirgends gespeichert – gib ihn sicher weiter. Standardmäßig nur für Benutzer, die im
+  selben Lauf angelegt werden, damit ein wiederholter Lauf keine weiteren Tokens erzeugt;
+  `force=True` erzeugt auch für einen vorhandenen Benutzer einen neuen. Anna sieht und
+  widerruft ihre Tokens im Profil.
 - **Rollen:** `"admin"` darf die Gruppe verwalten, `"user"` darf in ihr arbeiten.
 
 ## Eigene Daten ablegen

@@ -36,6 +36,17 @@ info:
     **Anmeldung:** Am einfachsten mit einem persönlichen Token aus dem Profil
     (API-Zugang) als `Authorization: Bearer <Token>`; alternativ `POST /api/login`.
 
+    **Berechtigungen der Tokens** (Konzept.md "### Berechtigungen"): `read` für jede
+    lesende Anfrage (GET), `write` für alles, was anlegt, ändert, löscht oder importiert
+    (POST, PUT, PATCH, DELETE, auch `POST /backup`), `export` für den Backup-Download
+    (`GET /backup`, `GET /backup/full`). `POST /logout` und `GET /version` brauchen keine.
+    Jeder Benutzer kann beliebig viele Tokens anlegen, jeden mit eigenem Namen (seiner
+    Beschreibung) und eigenen Berechtigungen. Ein neu erstellter Token (Profil,
+    `POST /tokens`, `POST /users/{user}/tokens`) hat keine Berechtigung; der Token von `POST /login` hat alle, ebenso Tokens von vor
+    dieser Funktion. Fehlt eine Berechtigung, antwortet die API mit 403 und nennt sie im
+    Feld `required_ability`. Gesetzt werden Berechtigungen im Profil oder mit
+    `PUT /tokens/{id}` – über die API nie mehr, als der aufrufende Token selbst hat.
+
     **Sichtbarkeit:** Jeder Endpunkt liefert/ändert nur Daten der Benutzergruppen,
     denen der angemeldete Benutzer angehört (dieselben Policies wie die Web-Oberfläche).
 servers:
@@ -103,6 +114,21 @@ paths:
         '204': { description: Token widerrufen }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /version:
+    get:
+      tags: [Authentifizierung]
+      summary: Softwareversion der Hausverwaltung (ohne Token-Berechtigung)
+      description: Aus der Datei VERSION; null, wenn sie fehlt oder keine Versionsnummer enthält.
+      responses:
+        '200':
+          description: Version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string, nullable: true, example: 1.0.0 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
   /user:
     get:
       tags: [Authentifizierung]
@@ -816,6 +842,68 @@ paths:
         '200': { $ref: '#/components/responses/Object' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /users/{user}/tokens:
+    parameters:
+      - { name: user, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Authentifizierung]
+      summary: API-Token für einen Benutzer erstellen (nur Administrator)
+      description: Der Klartext-Token steht nur in dieser Antwort.
+      requestBody: { $ref: '#/components/requestBodies/TokenName' }
+      responses:
+        '201': { $ref: '#/components/responses/NewToken' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /users/{user}/tokens/{tokenId}:
+    parameters:
+      - { name: user, in: path, required: true, schema: { type: integer } }
+      - { name: tokenId, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Authentifizierung]
+      summary: Token eines Benutzers umbenennen und/oder seine Berechtigungen setzen (nur Administrator)
+      description: Nie mehr, als der aufrufende Token selbst hat.
+      requestBody: { $ref: '#/components/requestBodies/TokenAbilities' }
+      responses:
+        '200': { $ref: '#/components/responses/TokenAbilities' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /tokens:
+    get:
+      tags: [Authentifizierung]
+      summary: Eigene API-Tokens (ohne Klartext; "current" markiert den gerade benutzten)
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+    post:
+      tags: [Authentifizierung]
+      summary: Eigenen API-Token erstellen
+      description: Der Klartext-Token steht nur in dieser Antwort.
+      requestBody: { $ref: '#/components/requestBodies/TokenName' }
+      responses:
+        '201': { $ref: '#/components/responses/NewToken' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /tokens/{tokenId}:
+    parameters:
+      - { name: tokenId, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Authentifizierung]
+      summary: Eigenen Token umbenennen und/oder seine Berechtigungen setzen
+      description: Nie mehr Berechtigungen, als der aufrufende Token selbst hat (sonst 422). Braucht die Berechtigung write.
+      requestBody: { $ref: '#/components/requestBodies/TokenAbilities' }
+      responses:
+        '200': { $ref: '#/components/responses/TokenAbilities' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Authentifizierung]
+      summary: Eigenen API-Token löschen (nicht den gerade benutzten – dafür /logout)
+      responses:
+        '204': { description: Gelöscht }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /groups:
     get:
       tags: [Gruppen]
@@ -849,7 +937,12 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
     delete:
       tags: [Gruppen]
-      summary: Gruppe löschen (nur Eigentümer)
+      summary: Gruppe löschen
+      description: >-
+        Der Administrator darf jede Gruppe löschen, der Besitzer nur, solange außer ihm
+        niemand Mitglied ist. Die persönliche Gruppe ("Gruppe von …") kann niemand löschen.
+        Die 403-Antwort nennt den Grund. Mit der Gruppe werden ihre Verwaltungsgruppen und
+        Stammdaten gelöscht.
       responses:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1822,6 +1915,115 @@ paths:
                   expenses: { type: object, additionalProperties: true }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /management-groups/{managementGroup}/tax-overview:
+    get:
+      tags: [Berichte]
+      summary: Steuerübersicht (Mieteinnahmen je Etage, Werbungskosten) eines Jahres
+      description: Nur tatsächlich gebuchte Beträge, Werbungskosten nur aus steuerrelevanten Kategorien – wie die Webseite.
+      parameters:
+        - $ref: '#/components/parameters/ManagementGroup'
+        - $ref: '#/components/parameters/Year'
+      responses:
+        '200':
+          description: Steuerübersicht
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year: { type: integer }
+                  income: { type: object, additionalProperties: true, description: 'floors (je Etage mit leases) und totals: rent, utility, settlement' }
+                  expenses: { type: object, additionalProperties: true, description: 'categories (mit months, total, invoices), totals, grandTotal' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /management-groups/{managementGroup}/account-overview:
+    get:
+      tags: [Berichte]
+      summary: Kontoübersicht (Grobübersicht) eines Jahres
+      description: Je Konto Stand zu Jahresbeginn, Veränderung je Monat (1–12) und Stand am Jahresende. 404, wenn das Kontensystem nicht aktiviert ist.
+      parameters:
+        - $ref: '#/components/parameters/ManagementGroup'
+        - $ref: '#/components/parameters/Year'
+      responses:
+        '200':
+          description: Kontoübersicht
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year: { type: integer }
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        account: { type: object, additionalProperties: true }
+                        opening: { type: number }
+                        months: { type: object, additionalProperties: { type: number } }
+                        closing: { type: number }
+                  openingTotal: { type: number }
+                  monthTotals: { type: object, additionalProperties: { type: number } }
+                  closingTotal: { type: number }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /accounts/{account}/statement:
+    get:
+      tags: [Berichte]
+      summary: Feinübersicht eines Kontos (jede Buchung mit Stand danach)
+      description: Zeitraum from–to, Standard das laufende Jahr. 404, wenn das Kontensystem nicht aktiviert ist.
+      parameters:
+        - { name: account, in: path, required: true, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Feinübersicht
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account: { type: object, additionalProperties: true }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  opening: { type: number }
+                  closing: { type: number }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        type: { type: string, enum: [initial, balance, cost, rent, transfer_in, transfer_out] }
+                        id: { type: integer }
+                        amount: { type: number }
+                        balance: { type: number }
+                        label: { type: string, nullable: true }
+                        detail: { type: string, nullable: true }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /unassigned-bookings:
+    get:
+      tags: [Berichte]
+      summary: Nicht zugeordnete Buchungen (gebuchte Kostenzeilen passen nicht zum Rechnungsbetrag)
+      responses:
+        '200':
+          description: Liste, sortiert nach Datum
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    invoice: { type: object, additionalProperties: true }
+                    date: { type: string, format: date }
+                    expected: { type: number }
+                    assigned: { type: number }
+                    difference: { type: number }
   /management-units/{managementUnit}/billing-intervals/{billingInterval}/statement.pdf:
     get:
       tags: [Berichte]
@@ -1874,12 +2076,35 @@ components:
 
     Group: { name: group, in: path, required: true, schema: { type: integer } }
     ManagementGroup: { name: managementGroup, in: path, required: true, schema: { type: integer } }
+    Year: { name: year, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 }, description: Jahr (Default laufendes Jahr) }
     CostCategory: { name: costCategory, in: path, required: true, schema: { type: integer } }
     LeaseInterval: { name: leaseInterval, in: path, required: true, schema: { type: integer } }
     BillingTemplate: { name: billingTemplate, in: path, required: true, schema: { type: integer } }
 
 
   requestBodies:
+    TokenAbilities:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            description: Mindestens eins von beiden; fehlende Felder bleiben unverändert.
+            properties:
+              name: { type: string, maxLength: 255, description: 'Neuer Name (Beschreibung) des Tokens' }
+              abilities:
+                type: array
+                items: { type: string, enum: [read, write, export] }
+                description: Ersetzt die Berechtigungen; leere Liste entzieht alle.
+    TokenName:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, maxLength: 255, description: 'Name des Tokens, z. B. Rechner oder Script' }
     Group:
       required: true
       content:
@@ -1937,13 +2162,35 @@ components:
               bic: { type: string, nullable: true }
               comment: { type: string, nullable: true }
   responses:
+    TokenAbilities:
+      description: Token nach der Änderung
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              abilities: { type: array, items: { type: string, enum: [read, write, export] } }
+    NewToken:
+      description: Neuer Token – der Klartext wird nur hier einmal ausgegeben
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: { type: string }
+              id: { type: integer }
+              name: { type: string }
+              user_id: { type: integer }
+              abilities: { type: array, items: { type: string }, description: 'Immer leer – Berechtigungen danach setzen' }
     Unauthenticated:
       description: Kein oder ungültiges Token
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
-      description: Kein Zugriff (andere Benutzergruppe)
+      description: Kein Zugriff (andere Benutzergruppe) oder dem Token fehlt eine Berechtigung (Feld required_ability)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

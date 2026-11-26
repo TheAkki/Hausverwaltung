@@ -84,7 +84,7 @@ class InvoiceIssuerCopyTest extends TestCase
 
     public function test_the_api_answers_201_for_a_copy_and_200_for_an_existing_one(): void
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
 
         $created = $this->postJson(route('api.invoice-issuers.copy', $this->issuer), ['user_group_id' => $this->shared->id])
             ->assertCreated()->assertJsonPath('user_group_id', $this->shared->id)->assertJsonPath('accounts.0.customer_number', 'W-1');

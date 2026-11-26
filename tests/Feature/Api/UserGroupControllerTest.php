@@ -19,7 +19,7 @@ class UserGroupControllerTest extends TestCase
     private function apiAdministrator(): User
     {
         $admin = User::factory()->create(['email' => config('app.admin_email')]);
-        Sanctum::actingAs($admin);
+        Sanctum::actingAs($admin, ['*']);
 
         return $admin;
     }

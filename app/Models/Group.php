@@ -33,4 +33,22 @@ class Group extends Model
             ->withPivot('role')
             ->withTimestamps();
     }
+
+    /**
+     * Ob das die persönliche Gruppe ihres Besitzers ist ("Gruppe von <Name>", siehe
+     * User::personalGroup()) – sie verschwindet nur zusammen mit dem Benutzer.
+     */
+    public function isPersonal(): bool
+    {
+        return $this->owner_id !== null
+            && self::where('owner_id', $this->owner_id)->orderBy('id')->value('id') === $this->getKey();
+    }
+
+    /**
+     * Ob außer dem Besitzer noch jemand Mitglied ist.
+     */
+    public function hasOtherMembers(): bool
+    {
+        return $this->users()->whereKeyNot($this->owner_id)->exists();
+    }
 }

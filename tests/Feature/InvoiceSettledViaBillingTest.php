@@ -209,7 +209,7 @@ class InvoiceSettledViaBillingTest extends TestCase
     // KI-generiert
     public function test_the_api_accepts_the_switch_and_keeps_it_when_absent_on_update(): void
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $payload = $this->webPayload("lease:{$this->lease->id}");
 
         $default = $this->postJson(route('api.invoices.store'), $payload)->assertCreated()->json();
@@ -234,7 +234,7 @@ class InvoiceSettledViaBillingTest extends TestCase
     // KI-generiert
     public function test_the_api_list_hides_settled_invoices_unless_completed_are_requested(): void
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $settled = $this->invoice($this->lease);
         $open = $this->invoice($this->managementGroup);
 

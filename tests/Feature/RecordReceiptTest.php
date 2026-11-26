@@ -130,7 +130,7 @@ class RecordReceiptTest extends TestCase
         [$from, $to] = $this->accounts();
         $transfer = AccountTransfer::create(['from_account_id' => $from->id, 'to_account_id' => $to->id, 'amount' => 5, 'transfer_date' => '2026-03-01']);
         $claim = SettlementClaim::create(['lease_id' => $this->lease->id, ...$this->claimInput()]);
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
 
         foreach (["/api/settlement-claims/{$claim->id}/file", "/api/account-transfers/{$transfer->id}/file"] as $url) {
             $this->post($url, [], ['Accept' => 'application/json'])->assertJsonValidationErrors(RecordReceipt::FIELD_FILE);
@@ -146,7 +146,7 @@ class RecordReceiptTest extends TestCase
         $this->deleteJson("/api/settlement-claims/{$claim->id}")->assertNoContent();
         FileStorage::disk()->assertMissing($path);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
         $this->getJson("/api/account-transfers/{$transfer->id}/file")->assertForbidden();
     }
 

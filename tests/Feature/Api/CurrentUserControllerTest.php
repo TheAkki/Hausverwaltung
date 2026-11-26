@@ -22,7 +22,7 @@ class CurrentUserControllerTest extends TestCase
     public function test_the_personal_group_is_part_of_the_current_user(): void
     {
         $user = User::factory()->create(['name' => 'Anna']);
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         $this->getJson(route('api.user'))
             ->assertOk()
@@ -39,7 +39,7 @@ class CurrentUserControllerTest extends TestCase
     {
         $user = User::factory()->create(['name' => 'Anna']);
         $user->personalGroup()->update(['name' => 'Annas Häuser']);
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         $this->getJson(route('api.user'))->assertJsonPath('personal_group.name', 'Annas Häuser');
     }
@@ -50,7 +50,7 @@ class CurrentUserControllerTest extends TestCase
         $user = User::factory()->create(['name' => 'Anna']);
         $owner = User::factory()->create();
         Group::create(['name' => 'Fremde GbR', 'owner_id' => $owner->id])->users()->attach($user->id, ['role' => 'admin']);
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         $this->getJson(route('api.user'))->assertJsonPath('personal_group.name', 'Gruppe von Anna');
     }
@@ -60,7 +60,7 @@ class CurrentUserControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $user->personalGroup()->delete();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         $this->getJson(route('api.user'))->assertOk()->assertJsonPath('personal_group', null);
     }

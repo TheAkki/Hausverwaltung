@@ -222,7 +222,7 @@ class BackupVisibilityTest extends TestCase
         $owner = User::factory()->create();
         $member = User::factory()->create();
         $this->sharedGroup($owner)->users()->attach($member->id, ['role' => 'user']);
-        Sanctum::actingAs($member);
+        Sanctum::actingAs($member, ['*']);
 
         $download = $this->get(route('api.backup.export'))->assertOk();
         $zip = new ZipArchive;

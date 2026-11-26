@@ -750,6 +750,10 @@
     "Zeitpunkt": "Point in time",
     "Zu Beginn des Startdatums gilt die Initialbuchung des Kontos; ändere dafür den Startsaldo.": "At the beginning of the start date the account's initial booking applies; change the opening balance instead.",
     "Das Enddatum darf nicht vor dem Startdatum liegen.": "The end date must not be before the start date.",
+    "Die persönliche Gruppe kann nicht gelöscht werden.": "The personal group cannot be deleted.",
+    "Nur der Besitzer kann die Gruppe löschen.": "Only the owner can delete the group.",
+    "Die Gruppe hat noch weitere Mitglieder. Entferne sie zuerst, dann kannst du die Gruppe löschen.": "The group still has other members. Remove them first, then you can delete the group.",
+    "Der gerade benutzte Token kann nicht gelöscht werden – melde dich dafür ab.": "The token in use cannot be deleted – log out instead.",
     "Administration": "Administration",
     "Zurück zur Gruppe": "Back to the group",
     "Leere Kundenaccounts": "Empty customer accounts",
@@ -759,5 +763,16 @@
     "Es gibt keine leeren Kundenaccounts.": "There are no empty customer accounts.",
     "Diesen Kundenaccount löschen?": "Delete this customer account?",
     "Der Kundenaccount „:account“ wird verwendet oder gehört nicht zu dieser Gruppe und wurde nicht gelöscht.": "The customer account “:account” is in use or does not belong to this group and was not deleted.",
-    "{0} Es gab keine leeren Kundenaccounts.|{1} Ein leerer Kundenaccount wurde gelöscht.|[2,*] :count leere Kundenaccounts wurden gelöscht.": "{0} There were no empty customer accounts.|{1} One empty customer account was deleted.|[2,*] :count empty customer accounts were deleted."
+    "{0} Es gab keine leeren Kundenaccounts.|{1} Ein leerer Kundenaccount wurde gelöscht.|[2,*] :count leere Kundenaccounts wurden gelöscht.": "{0} There were no empty customer accounts.|{1} One empty customer account was deleted.|[2,*] :count empty customer accounts were deleted.",
+    "Lesen": "Read",
+    "Schreiben": "Write",
+    "Export": "Export",
+    "Berechtigungen": "Permissions",
+    "Speichern": "Save",
+    "Berechtigungen gespeichert.": "Permissions saved.",
+    "Ein Token kann nur Berechtigungen vergeben, die er selbst hat; es fehlt: :abilities.": "A token can only grant permissions it has itself; missing: :abilities.",
+    "Diesem API-Token fehlt die Berechtigung „:ability“. Du kannst sie im Profil unter „API-Zugang“ vergeben.": "This API token lacks the permission “:ability”. You can grant it in your profile under “API access”.",
+    "Ein neuer Token hat keine Berechtigung. Vergib danach je Token: Lesen (Daten abrufen), Schreiben (ändern, löschen, importieren) und Export (Backup herunterladen). Ein Import-Script braucht Lesen und Schreiben.": "A new token has no permissions. Then grant per token: Read (fetch data), Write (change, delete, import) and Export (download backup). An import script needs Read and Write.",
+    "Lege für jedes Script oder Gerät einen eigenen Token an; der Name beschreibt ihn und lässt sich später ändern.": "Create a separate token for each script or device; its name describes it and can be changed later.",
+    "Gib einen neuen Namen oder die Berechtigungen des Tokens an.": "Provide a new name or the permissions of the token."
 }

@@ -78,7 +78,7 @@ class ReferenceIntegrityTest extends TestCase
         $this->actingAs($this->user)->post(route('costs.store'), $this->costInput(['costable_id' => $this->foreign->id]))
             ->assertForbidden();
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->postJson('/api/costs', $this->costInput(['costable_id' => $this->foreign->id]))->assertForbidden();
         $this->assertSame(0, Cost::count());
     }
@@ -90,7 +90,7 @@ class ReferenceIntegrityTest extends TestCase
         $this->actingAs($this->user)->post(route('costs.store'), $this->costInput(['billing_interval_id' => $foreignInterval]))
             ->assertSessionHasErrors('billing_interval_id');
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->postJson('/api/costs', $this->costInput(['billing_interval_id' => $foreignInterval]))
             ->assertUnprocessable()->assertJsonValidationErrors('billing_interval_id');
 
@@ -110,7 +110,7 @@ class ReferenceIntegrityTest extends TestCase
         $this->actingAs($this->user)->post(route('costs.store'), $this->costInput(['account_id' => $foreignAccount, 'booking_date' => '2026-01-02']))
             ->assertSessionHasErrors('account_id');
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $cost = $this->ownCost();
         $this->putJson("/api/costs/{$cost->id}", [
             'billing_interval_id' => $cost->billing_interval_id, 'cost_category_id' => $this->category, 'amount' => 10, 'account_id' => $foreignAccount,
@@ -131,7 +131,7 @@ class ReferenceIntegrityTest extends TestCase
         $this->actingAs($this->user)->put(route('rent-payments.update', $payment), ['booking_date' => '2026-01-02', 'account_id' => $foreignAccount])
             ->assertSessionHasErrors('account_id');
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->putJson("/api/rent-payments/{$payment->id}", ['booking_date' => '2026-01-02', 'account_id' => $foreignAccount])
             ->assertJsonValidationErrors('account_id');
         $ownAccount = $this->account($this->own)->id;
@@ -154,7 +154,7 @@ class ReferenceIntegrityTest extends TestCase
 
         $this->actingAs($this->user)->post(route('invoices.store'), $input)->assertSessionHasErrors('invoice_issuer_account_id');
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->postJson('/api/invoices', $input)->assertJsonValidationErrors('invoice_issuer_account_id');
         $this->assertSame(1, Invoice::count());
 
@@ -173,7 +173,7 @@ class ReferenceIntegrityTest extends TestCase
         $this->assertNull($this->invoice->fresh()->invoice_issuer_account_id);
 
         Invoice::whereKey($this->invoice->id)->update(['invoice_issuer_id' => $ownAccount->invoice_issuer_id, 'invoice_issuer_account_id' => $ownAccount->id]);
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->putJson("/api/invoices/{$this->invoice->id}", $input)->assertOk()->assertJsonPath('invoice_issuer_account_id', null);
     }
 

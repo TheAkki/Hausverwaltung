@@ -113,10 +113,13 @@ class GroupControllerTest extends TestCase
         $this->assertNotSame('Hijacked', $group->fresh()->name);
     }
 
+    // KI-generiert: angepasst an die Regel "Besitzer löscht nur Gruppen ohne weitere
+    // Mitglieder, die persönliche Gruppe nie" (Konzept.md "## API" → Gruppen).
     public function test_only_the_owner_can_delete_the_group(): void
     {
         $owner = User::factory()->create();
-        $group = $owner->groups()->first();
+        $this->actingAs($owner)->post(route('groups.store'), ['name' => 'Gemeinsam']);
+        $group = Group::where('name', 'Gemeinsam')->firstOrFail();
 
         $otherAdmin = User::factory()->create();
         $group->users()->attach($otherAdmin->id, ['role' => 'admin']);
@@ -124,6 +127,10 @@ class GroupControllerTest extends TestCase
         // An admin who isn't the owner is forbidden from deleting.
         $this->actingAs($otherAdmin)->delete(route('groups.destroy', $group))->assertForbidden();
         $this->assertNotNull($group->fresh());
+
+        // The owner neither, while another member is still in the group.
+        $this->actingAs($owner)->delete(route('groups.destroy', $group))->assertForbidden();
+        $group->users()->detach($otherAdmin->id);
 
         $this->actingAs($owner)->delete(route('groups.destroy', $group))->assertRedirect(route('groups.index'));
         $this->assertNull(Group::find($group->id));

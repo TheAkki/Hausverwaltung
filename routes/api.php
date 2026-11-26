@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\ApiTokenController;
 use App\Http\Controllers\Api\AuthTokenController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BillingIntervalController;
@@ -33,6 +34,8 @@ use App\Http\Controllers\Api\SettlementClaimController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TenantDocumentController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\VersionController;
+use App\Http\Middleware\EnsureTokenAbility;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -45,8 +48,9 @@ use Illuminate\Support\Facades\Route;
 Route::name('api.')->group(function () {
     Route::post('/login', [AuthTokenController::class, 'store'])->name('login');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', EnsureTokenAbility::class])->group(function () {
         Route::post('/logout', [AuthTokenController::class, 'destroy'])->name('logout');
+        Route::get('/version', VersionController::class)->name('version');
         Route::get('/user', CurrentUserController::class)->name('user');
 
         Route::apiResource('tenants', TenantController::class);
@@ -72,6 +76,12 @@ Route::name('api.')->group(function () {
         Route::post('/backup', [BackupController::class, 'import'])->name('backup.import');
 
         Route::apiResource('users', UserController::class)->except(['destroy']);
+        Route::post('/users/{user}/tokens', [ApiTokenController::class, 'storeForUser'])->name('users.tokens.store');
+        Route::put('/users/{user}/tokens/{tokenId}', [ApiTokenController::class, 'updateForUser'])->whereNumber('tokenId')->name('users.tokens.update');
+        Route::get('/tokens', [ApiTokenController::class, 'index'])->name('tokens.index');
+        Route::post('/tokens', [ApiTokenController::class, 'store'])->name('tokens.store');
+        Route::put('/tokens/{tokenId}', [ApiTokenController::class, 'update'])->whereNumber('tokenId')->name('tokens.update');
+        Route::delete('/tokens/{tokenId}', [ApiTokenController::class, 'destroy'])->whereNumber('tokenId')->name('tokens.destroy');
         Route::apiResource('groups', GroupController::class);
         Route::post('/groups/{group}/members', [GroupMembershipController::class, 'store'])->name('groups.members.store');
         Route::patch('/groups/{group}/members/{user}', [GroupMembershipController::class, 'update'])->name('groups.members.update');
@@ -154,6 +164,14 @@ Route::name('api.')->group(function () {
 
         Route::get('/management-groups/{managementGroup}/report', [ReportController::class, 'financialOverview'])
             ->name('reports.financial-overview');
+        Route::get('/management-groups/{managementGroup}/tax-overview', [ReportController::class, 'taxOverview'])
+            ->name('reports.tax-overview');
+        Route::get('/management-groups/{managementGroup}/account-overview', [ReportController::class, 'accountOverview'])
+            ->name('reports.account-overview');
+        Route::get('/accounts/{account}/statement', [ReportController::class, 'accountStatement'])
+            ->name('reports.account-statement');
+        Route::get('/unassigned-bookings', [ReportController::class, 'unassignedBookings'])
+            ->name('reports.unassigned-bookings');
         Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement.pdf', [ReportController::class, 'statementPdf'])
             ->name('reports.statement-pdf');
         Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement.zip', [ReportController::class, 'statementZip'])

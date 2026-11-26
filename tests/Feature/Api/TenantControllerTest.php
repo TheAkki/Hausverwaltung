@@ -116,7 +116,7 @@ class TenantControllerTest extends TestCase
     public function test_a_foreign_tenant_cannot_be_deleted(): void
     {
         $tenant = $this->makeTenant(User::factory()->create());
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
 
         $this->deleteJson(route('api.tenants.destroy', $tenant))->assertForbidden();
         $this->assertNotNull(Tenant::find($tenant->id));

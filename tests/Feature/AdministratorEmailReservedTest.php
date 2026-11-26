@@ -108,7 +108,7 @@ class AdministratorEmailReservedTest extends TestCase
         $this->actingAs($user)->put(route('users.update', $user), ['name' => $user->name, 'email' => self::ADMIN_EMAIL])
             ->assertSessionHasErrors('email');
 
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $this->putJson(route('api.users.update', $user), ['name' => $user->name, 'email' => self::ADMIN_EMAIL])
             ->assertUnprocessable()
             ->assertJsonPath('errors.email.0', self::RESERVED_MESSAGE);
@@ -120,7 +120,7 @@ class AdministratorEmailReservedTest extends TestCase
     public function test_the_api_rejects_the_admin_email_for_new_accounts_but_lets_the_admin_keep_it(): void
     {
         $admin = $this->administrator();
-        Sanctum::actingAs($admin);
+        Sanctum::actingAs($admin, ['*']);
 
         $this->postJson(route('api.users.store'), [
             'name' => 'Zweiter', 'email' => self::ADMIN_EMAIL,

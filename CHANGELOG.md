@@ -50,6 +50,23 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   erneuter Lauf legt keine Kopien an. Dieselbe Logik nutzen Weboberfläche und API; die
   API liefert Mietvertragsdokumente unter `GET /api/lease-documents/{id}` aus, der
   Python-Client lädt sie mit `lease(…, documents=[…])` bzw. `lease_document()` hoch.
+- **API vervollständigt (Konzept.md „## API“):**
+  - **API-Tokens:** eigene Tokens auflisten, erstellen und löschen (nicht den gerade
+    benutzten); der Administrator erstellt Tokens für jeden Benutzer
+    (`POST /api/users/{user}/tokens`, im Python-Client `admin.token()`).
+  - **Berechtigungen je Token:** Lesen, Schreiben (ändern, löschen, importieren) und
+    Export (Backup herunterladen), im Profil per Checkbox oder mit `PUT /api/tokens/{id}`;
+    dort lässt sich auch der Name ändern. Jeder Benutzer kann beliebig viele Tokens mit
+    eigenem Namen und eigenen Berechtigungen haben. **Ein neuer Token hat keine
+    Berechtigung** – vorhandene Tokens behalten alle, der Token einer Anmeldung mit
+    Passwort hat alle. Fehlt eine, antwortet die API mit 403 und nennt sie.
+  - **Softwareversion:** `GET /api/version` liest die Datei `VERSION`.
+  - **Berichte:** Steuerübersicht, Kontoübersicht, Feinübersicht eines Kontos und nicht
+    zugeordnete Buchungen als JSON – mit derselben Berechnung wie die Webseiten.
+  - **Gruppen löschen**, in Web und API gleich: der Besitzer nur, wenn außer ihm niemand
+    mehr Mitglied ist; der Administrator jede Gruppe; die persönliche Gruppe niemand.
+    Bisher konnte der Besitzer auch Gruppen mit Mitgliedern löschen und der
+    Administrator gar keine. Die Gruppenseite nennt den Grund, wenn es nicht geht.
 - **Gruppen-Administration:** Admins einer Gruppe (und der Administrator) finden auf der
   Gruppenseite den Link „Administration“. Dort stehen die **leeren Kundenaccounts** –
   Accounts der Rechnungssteller dieser Gruppe, die keine Rechnung verwendet. Sie lassen

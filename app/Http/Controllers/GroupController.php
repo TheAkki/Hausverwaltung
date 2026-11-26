@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Group;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
@@ -63,9 +64,10 @@ class GroupController extends Controller
         $group->load('users', 'owner');
 
         $canManage = $request->user()->isAdminOf($group);
-        $isOwner = $group->owner_id === $request->user()->id;
+        $showDeletion = $group->owner_id === $request->user()->id || $request->user()->isAdministrator();
+        $deletion = Gate::inspect('delete', $group);
 
-        return view('groups.show', compact('group', 'canManage', 'isOwner'));
+        return view('groups.show', compact('group', 'canManage', 'showDeletion', 'deletion'));
     }
 
     /**

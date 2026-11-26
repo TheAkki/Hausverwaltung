@@ -68,6 +68,8 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme.update');
     Route::post('/profile/api-tokens', [ApiTokenController::class, 'store'])->name('profile.api-tokens.store');
+    Route::put('/profile/api-tokens/{tokenId}', [ApiTokenController::class, 'update'])
+        ->whereNumber('tokenId')->name('profile.api-tokens.update');
     Route::delete('/profile/api-tokens/{tokenId}', [ApiTokenController::class, 'destroy'])
         ->whereNumber('tokenId')->name('profile.api-tokens.destroy');
     Route::get('/help', [HelpController::class, 'show'])->name('help');

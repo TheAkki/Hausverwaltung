@@ -69,11 +69,11 @@ class MasterDataDetailVisibilityTest extends TestCase
         $this->actingAs($this->member)->get(route('tenants.show', $tenant))
             ->assertOk()->assertSee(route('leases.show', $visible))->assertDontSee(route('leases.show', $hidden));
 
-        Sanctum::actingAs($this->member);
+        Sanctum::actingAs($this->member, ['*']);
         $this->getJson(route('api.tenants.show', $tenant))->assertOk()
             ->assertJsonCount(1, 'leases')->assertJsonPath('leases.0.id', $visible->id);
 
-        Sanctum::actingAs($this->owner);
+        Sanctum::actingAs($this->owner, ['*']);
         $this->getJson(route('api.tenants.show', $tenant))->assertOk()->assertJsonCount(2, 'leases');
     }
 

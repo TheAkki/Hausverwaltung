@@ -127,7 +127,7 @@ class GroupOwnershipGuardTest extends TestCase
 
     public function test_the_api_rejects_a_tenant_of_another_group(): void
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
 
         $this->postJson(route('api.leases.store'), $this->leasePayload([$this->personalTenant()->id]))
             ->assertUnprocessable()->assertJsonValidationErrors(GroupOwnership::FIELD_TENANTS);
@@ -148,7 +148,7 @@ class GroupOwnershipGuardTest extends TestCase
         $this->actingAs($this->user)->put(route('leases.update', $lease), $payload([$legacy->id, $other->id]))
             ->assertSessionHasErrors(GroupOwnership::FIELD_TENANTS);
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->putJson(route('api.leases.update', $lease), $payload([$legacy->id, $other->id]))
             ->assertUnprocessable()->assertJsonValidationErrors(GroupOwnership::FIELD_TENANTS);
         $this->assertSame([$legacy->id], $lease->tenants()->pluck('tenants.id')->all());
@@ -190,7 +190,7 @@ class GroupOwnershipGuardTest extends TestCase
             'invoice_issuer_id' => $this->makeIssuer($this->user)->id, 'amount' => 100, 'invoice_date' => '2026-01-01',
         ])->assertSessionHasErrors(GroupOwnership::FIELD_ISSUER);
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->putJson(route('api.invoices.update', $invoice), [
             'invoice_issuer_id' => $this->makeIssuer($this->user)->id, 'amount' => 100, 'invoice_date' => '2026-01-01',
         ])->assertUnprocessable()->assertJsonValidationErrors(GroupOwnership::FIELD_ISSUER);
@@ -198,7 +198,7 @@ class GroupOwnershipGuardTest extends TestCase
 
     public function test_the_api_rejects_a_foreign_issuer_or_category_for_a_simple_invoice(): void
     {
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
 
         $this->postJson(route('api.invoices.store'), $this->invoicePayload($this->makeIssuer($this->user)))
             ->assertUnprocessable()->assertJsonValidationErrors(GroupOwnership::FIELD_ISSUER);
@@ -255,7 +255,7 @@ class GroupOwnershipGuardTest extends TestCase
             ->patch(route('management-groups.cost-categories.update', [$this->managementGroup, $category]), ['allocation_key' => 'area'])
             ->assertSessionHasErrors(GroupOwnership::FIELD_CATEGORY);
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->putJson(route('api.management-groups.cost-categories.update', [$this->managementGroup, $category]), ['allocation_key' => 'area'])
             ->assertUnprocessable()->assertJsonValidationErrors(GroupOwnership::FIELD_CATEGORY);
         $this->assertSame(0, $this->managementGroup->costCategories()->count());

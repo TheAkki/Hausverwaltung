@@ -78,14 +78,18 @@
                 @endif
             </div>
 
-            @if ($isOwner)
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            @if ($showDeletion)
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" data-group-deletion>
                     <h3 class="font-semibold mb-2 text-red-700">{{ __('Gefahrenzone') }}</h3>
-                    <form method="POST" action="{{ route('groups.destroy', $group) }}" onsubmit="return confirm('{{ __('Diese Gruppe wirklich löschen?') }}')">
-                        @csrf
-                        @method('DELETE')
-                        <x-danger-button>{{ __('Gruppe löschen') }}</x-danger-button>
-                    </form>
+                    @if ($deletion->allowed())
+                        <form method="POST" action="{{ route('groups.destroy', $group) }}" data-group-delete-form onsubmit="return confirm('{{ __('Diese Gruppe wirklich löschen?') }}')">
+                            @csrf
+                            @method('DELETE')
+                            <x-danger-button>{{ __('Gruppe löschen') }}</x-danger-button>
+                        </form>
+                    @else
+                        <p class="text-sm text-gray-600" data-group-deletion-denied>{{ $deletion->message() }}</p>
+                    @endif
                 </div>
             @endif
         </div>

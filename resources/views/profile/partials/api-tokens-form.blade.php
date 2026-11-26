@@ -17,7 +17,16 @@
         </div>
     @elseif (session('status') === \App\Http\Controllers\ApiTokenController::STATUS_REVOKED)
         <p class="mt-4 text-sm text-gray-600">{{ __('Token widerrufen.') }}</p>
+    @elseif (session('status') === \App\Http\Controllers\ApiTokenController::STATUS_UPDATED)
+        <p class="mt-4 text-sm text-gray-600" data-api-token-updated>{{ __('Berechtigungen gespeichert.') }}</p>
     @endif
+    <x-input-error class="mt-2" :messages="$errors->apiToken->get(\App\Services\ApiTokens::ABILITIES_FIELD)" />
+    <x-input-error class="mt-2" :messages="$errors->apiToken->get(\App\Services\ApiTokens::NAME_FIELD)" />
+
+    <p class="mt-4 text-sm text-gray-600">
+        {{ __('Ein neuer Token hat keine Berechtigung. Vergib danach je Token: Lesen (Daten abrufen), Schreiben (ändern, löschen, importieren) und Export (Backup herunterladen). Ein Import-Script braucht Lesen und Schreiben.') }}
+        {{ __('Lege für jedes Script oder Gerät einen eigenen Token an; der Name beschreibt ihn und lässt sich später ändern.') }}
+    </p>
 
     <form method="post" action="{{ route('profile.api-tokens.store') }}" class="mt-6 flex items-end gap-4">
         @csrf
@@ -36,15 +45,34 @@
                     <th class="py-1">{{ __('Name') }}</th>
                     <th class="py-1">{{ __('Erstellt') }}</th>
                     <th class="py-1">{{ __('Zuletzt benutzt') }}</th>
+                    <th class="py-1">{{ __('Berechtigungen') }}</th>
                     <th></th>
                 </tr>
             </thead>
             <tbody class="divide-y">
                 @foreach ($user->tokens->sortByDesc('created_at') as $token)
                     <tr>
-                        <td class="py-2">{{ $token->name }}</td>
+                        <td class="py-2">
+                            <label for="token-name-{{ $token->id }}" class="sr-only">{{ __('Name des Tokens') }}</label>
+                            <input id="token-name-{{ $token->id }}" form="token-form-{{ $token->id }}" type="text" name="{{ \App\Services\ApiTokens::NAME_FIELD }}"
+                                   value="{{ $token->name }}" maxlength="{{ \App\Services\ApiTokens::NAME_MAX_LENGTH }}" required
+                                   class="w-full rounded-md border-gray-300 text-sm shadow-sm">
+                        </td>
                         <td class="py-2">{{ $token->created_at?->format('d.m.Y H:i') }}</td>
                         <td class="py-2">{{ $token->last_used_at?->format('d.m.Y H:i') ?? __('nie') }}</td>
+                        <td class="py-2">
+                            <form method="post" action="{{ route('profile.api-tokens.update', $token->id) }}" id="token-form-{{ $token->id }}" class="flex flex-wrap items-center gap-3" data-api-token-abilities="{{ $token->id }}">
+                                @csrf
+                                @method('put')
+                                @foreach (\App\Services\ApiTokens::ABILITIES as $ability)
+                                    <label class="inline-flex items-center gap-1">
+                                        <input type="checkbox" name="{{ \App\Services\ApiTokens::ABILITIES_FIELD }}[]" value="{{ $ability }}" class="rounded border-gray-300" @checked($token->can($ability))>
+                                        {{ \App\Services\ApiTokens::label($ability) }}
+                                    </label>
+                                @endforeach
+                                <button type="submit" class="text-gray-600 hover:underline">{{ __('Speichern') }}</button>
+                            </form>
+                        </td>
                         <td class="py-2 text-right">
                             <form method="post" action="{{ route('profile.api-tokens.destroy', $token->id) }}">
                                 @csrf

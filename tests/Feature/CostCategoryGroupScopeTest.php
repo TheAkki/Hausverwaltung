@@ -52,7 +52,7 @@ class CostCategoryGroupScopeTest extends TestCase
         $this->actingAs($this->user)->post(route('cost-categories.store'), $this->input($this->shared, 'Lohnkosten'))
             ->assertSessionHasErrors(['name' => 'Eine Kostenkategorie mit diesem Namen existiert bereits.']);
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->postJson('/api/cost-categories', $this->input($this->personal, 'Lohnkosten'))->assertJsonValidationErrors('name');
         $this->postJson('/api/cost-categories', $this->input($this->personal, 'Heizkosten'))->assertJsonValidationErrors('name');
 
@@ -66,7 +66,7 @@ class CostCategoryGroupScopeTest extends TestCase
 
         $this->actingAs($this->user)->post(route('cost-categories.store'), $this->input($this->personal, 'Geheim'))->assertSessionHasNoErrors();
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->postJson('/api/cost-categories', $this->input($this->shared, 'Geheim'))->assertCreated();
     }
 
@@ -78,7 +78,7 @@ class CostCategoryGroupScopeTest extends TestCase
         $this->actingAs($this->user)->post(route('cost-categories.store'), $this->input($this->shared, 'Minijob', $parent->id))
             ->assertSessionHasErrors(['parent_id' => 'Die Überkategorie gehört zu einer anderen Gruppe.']);
 
-        Sanctum::actingAs($this->user);
+        Sanctum::actingAs($this->user, ['*']);
         $this->postJson('/api/cost-categories', $this->input($this->shared, 'Minijob', $parent->id))->assertJsonValidationErrors('parent_id');
         $this->postJson('/api/cost-categories', $this->input($this->shared, 'Winterdienst', $system->id))
             ->assertCreated()->assertJsonPath('name', 'Hauswart::Winterdienst');

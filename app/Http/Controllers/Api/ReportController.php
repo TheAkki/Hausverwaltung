@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\BillingStatementController;
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use App\Models\BillingInterval;
+use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
+use App\Services\Accounts\AccountStatement;
 use App\Services\FinancialOverviewService;
+use App\Services\Reports\TaxOverview;
+use App\Services\UnassignedBookingFinder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,9 +25,22 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * FinancialOverviewService) oder als fertige PDF-Abrechnung. Die PDF-Generierung
  * selbst delegiert an BillingStatementController, um dessen bestehende Berechnung
  * (BillingCostAllocationService, BillingTemplateRenderer) nicht zu duplizieren.
+ * Dazu kommen Steuerübersicht, Kontoübersicht (Grob- und Feinübersicht) und die nicht
+ * zugeordneten Buchungen – jeweils mit derselben Logik wie die Webseiten.
  */
 class ReportController extends Controller
 {
+    /** Erlaubtes Berichtsjahr (Anfrage-Parameter "year", Standard: laufendes Jahr). */
+    private const YEAR_MIN = 1900;
+
+    private const YEAR_MAX = 2200;
+
+    /** Felder eines Kontos in den Kontoberichten. */
+    private const ACCOUNT_FIELDS = ['id', 'name', 'description', 'is_default', 'start_date', 'initial_balance'];
+
+    /** Felder einer Rechnung in der Liste der nicht zugeordneten Buchungen. */
+    private const INVOICE_FIELDS = ['id', 'invoice_number', 'invoice_date', 'description', 'amount', 'periodicity'];
+
     /**
      * Rohdaten-Bericht: Einnahmen je Mieteinheitstyp und Ausgaben je Kategorie einer
      * Verwaltungsgruppe für ein gegebenes Jahr (Default: laufendes Jahr).
@@ -87,5 +105,96 @@ class ReportController extends Controller
             'managementUnit' => $managementUnit,
             'billingInterval' => $billingInterval,
         ]);
+    }
+
+    /**
+     * Steuerübersicht: Mieteinnahmen je Etage und Werbungskosten eines Jahres.
+     */
+    public function taxOverview(Request $request, ManagementGroup $managementGroup, TaxOverview $taxOverview): JsonResponse
+    {
+        $this->authorize('view', $managementGroup);
+        $year = $this->year($request);
+
+        return response()->json(['year' => $year, ...$taxOverview->for($managementGroup, $year)]);
+    }
+
+    /**
+     * Kontoübersicht (Grobübersicht): Stand je Konto zu Jahresbeginn, Veränderung je
+     * Monat und Stand am Jahresende.
+     */
+    public function accountOverview(Request $request, ManagementGroup $managementGroup, FinancialOverviewService $overview): JsonResponse
+    {
+        $this->authorizeKontosystem($managementGroup);
+        $year = $this->year($request);
+
+        $managementGroup->load('accounts');
+        $balances = $overview->accountBalances($managementGroup, $year);
+        $balances['rows'] = array_map(
+            fn (array $row) => [...$row, 'account' => $row['account']->only(self::ACCOUNT_FIELDS)],
+            array_values($balances['rows']),
+        );
+
+        return response()->json(['year' => $year, ...$balances]);
+    }
+
+    /**
+     * Feinübersicht eines Kontos: jede Buchung des Zeitraums mit dem Stand danach.
+     */
+    public function accountStatement(Request $request, Account $account, AccountStatement $statement): JsonResponse
+    {
+        $this->authorizeKontosystem($account->managementGroup);
+
+        [$from, $to] = AccountStatement::range($request->validate(AccountStatement::RANGE_RULES));
+        $result = $statement->for($account, $from, $to);
+        $labels = $result['labels'];
+        unset($result['labels']);
+
+        $result['entries'] = array_map(fn (array $entry) => [
+            ...$entry,
+            'label' => $labels[$entry['type'].':'.$entry['id']]['label'] ?? null,
+            'detail' => $labels[$entry['type'].':'.$entry['id']]['detail'] ?? null,
+        ], $result['entries']);
+
+        return response()->json(['account' => $account->only(self::ACCOUNT_FIELDS), ...$result]);
+    }
+
+    /**
+     * Nicht zugeordnete Buchungen: Rechnungen, deren gebuchte Kostenzeilen zu einem
+     * Termin nicht zum Rechnungsbetrag passen.
+     */
+    public function unassignedBookings(Request $request, UnassignedBookingFinder $finder): JsonResponse
+    {
+        return response()->json($finder->find($request->user())->map(fn (array $row) => [
+            ...$row,
+            'invoice' => $this->invoiceSummary($row['invoice']),
+        ])->all());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function invoiceSummary(Invoice $invoice): array
+    {
+        return [
+            ...$invoice->only(self::INVOICE_FIELDS),
+            'invoice_issuer' => $invoice->invoiceIssuer?->fullName(),
+            'costable' => $invoice->costable_type !== null ? $invoice->costable_type.':'.$invoice->costable_id : null,
+        ];
+    }
+
+    private function year(Request $request): int
+    {
+        $validated = $request->validate(['year' => ['nullable', 'integer', 'min:'.self::YEAR_MIN, 'max:'.self::YEAR_MAX]]);
+
+        return (int) ($validated['year'] ?? now()->year);
+    }
+
+    private function authorizeKontosystem(ManagementGroup $managementGroup): void
+    {
+        $this->authorize('view', $managementGroup);
+        abort_unless($managementGroup->kontosystemEnabled(), 404, __(
+            'In der Verwaltungsgruppe „:management_group“ ist das Kontensystem nicht aktiviert.',
+            ['management_group' => $managementGroup->description],
+        ));
     }
 }
