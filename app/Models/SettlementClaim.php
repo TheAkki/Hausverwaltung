@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A Betriebskostennachzahlung (positive amount) or -rückzahlung (negative amount),
@@ -61,6 +62,17 @@ class SettlementClaim extends Model
     public function billingInterval(): BelongsTo
     {
         return $this->belongsTo(BillingInterval::class);
+    }
+
+    /**
+     * Tags der Forderung (Konzept.md "#### Tags"), alle aus der Benutzergruppe ihrer
+     * Verwaltungsgruppe (RecordTags).
+     *
+     * @return BelongsToMany<Tag, $this>
+     */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class)->orderBy('name');
     }
 
     /**

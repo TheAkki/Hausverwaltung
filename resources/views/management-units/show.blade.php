@@ -45,7 +45,7 @@
                                         <a href="{{ route('rental-units.show', $rentalUnit) }}" class="text-gray-900 hover:underline">{{ $rentalUnit->type }}</a>
                                     </td>
                                     <td class="px-4 py-3 text-gray-600">{{ $rentalUnit->description }}</td>
-                                    <td class="px-4 py-3 text-gray-600">{{ $rentalUnit->size ? number_format($rentalUnit->size, 2, ',', '.').' m²' : '' }}</td>
+                                    <td class="px-4 py-3 text-gray-600">{{ $rentalUnit->size ? area($rentalUnit->size).' m²' : '' }}</td>
                                     <td class="px-4 py-3 text-gray-600">{{ $rentalUnit->is_relevant_for_billing ? __('Ja') : __('Nein') }}</td>
                                 </tr>
                             @empty
@@ -56,7 +56,7 @@
                             <tfoot class="font-semibold border-t border-gray-200 bg-gray-50">
                                 <tr>
                                     <td class="px-4 py-3" colspan="2">{{ __('Gesamtgröße') }}</td>
-                                    <td class="px-4 py-3">{{ number_format($managementUnit->rentalUnits->sum('size'), 2, ',', '.') }} m²</td>
+                                    <td class="px-4 py-3">{{ area($managementUnit->rentalUnits->sum('size')) }} m²</td>
                                     <td class="px-4 py-3"></td>
                                 </tr>
                             </tfoot>

@@ -107,6 +107,11 @@ h) Rechnungsnummer
 
 Alle Suchkriterien können "ODER" bzw. "UND" verknüpft werden.
 
+#### Tags
+Rechnungen können mit beliebig vielen Tags versehen werden. Diese Tags können auch gelöscht werden.
+Wir an eine Rechnung mit einen Tag versehen, welches nicht existiert, dann wird das Tag neu erstellt.
+Die Sichtbarkeit des Tag ist pro Gruppe.
+
 
 
 ### Rechnungssteller
@@ -508,6 +513,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **Gruppen löschen:** Eine Regel für Web und API (`GroupPolicy::delete`): die persönliche Gruppe nie (`Group::isPersonal()`, erste Gruppe ihres Besitzers), der Administrator jede andere, der Besitzer nur ohne weitere Mitglieder. Die Ablehnung trägt den Grund (`Response::deny`), die Gruppenseite und die 403-Antwort zeigen ihn.
 - **API-Tokens:** `GET/POST /api/tokens`, `PUT /api/tokens/{id}` (Name und/oder Berechtigungen), `DELETE /api/tokens/{id}` (nicht der gerade benutzte → 422), `POST`/`PUT /api/users/{user}/tokens[/{id}]` nur für den Administrator. Gemeinsame Logik mit dem Profil: `App\Services\ApiTokens`; Python-Client `admin.token()`.
 - **Token-Berechtigungen ("### Berechtigungen"):** gespeichert in Sanctums Spalte `personal_access_tokens.abilities` je Token (`read`, `write`, `export`) – keine eigene Tabelle. Die Middleware `EnsureTokenAbility` verlangt `export` für `GET /backup[/full]`, `read` für andere GET-Anfragen, `write` für alles andere; `/logout` und `/version` sind frei. Neue Tokens: `[]`; Login-Token: alle drei; Tokens von vorher: `*`. Über die API kann ein Token nur Berechtigungen vergeben, die er selbst hat. Geprüft wird nur ein gespeicherter Token, keine Sitzung.
+- **Tags ("#### Tags"):** Tabelle `tags` je Benutzergruppe (`group_id`, `name`, `name_key` = kleingeschriebener Name, eindeutig je Gruppe) und die Verknüpfungen `invoice_tag`/`settlement_claim_tag` mit Fremdschlüsseln (verschwinden mit Tag oder Datensatz). Ein Tag liegt in der Benutzergruppe der Verwaltungsgruppe seines Datensatzes; ein unbekannter Name legt es an, Groß-/Kleinschreibung zählt nicht, die erste Schreibweise bleibt. Namen: getrimmt, max. 50 Zeichen, kein Komma (Trenner im Formular), höchstens 30 Tags je Datensatz. Ungenutzte Tags bleiben bis zum Löschen; löschen (gruppenweit) nur Admins der Gruppe und der Administrator (`TagPolicy`), auf der Administrationsseite der Gruppe. Eine Logik für Web, API, Seeder und Backup: `App\Services\Tags\RecordTags`; beim Verschieben einer Verwaltungsgruppe zieht `TagTransfer` die Tags mit (gleichnamige verwenden, geteilte kopieren, sonst verschieben). Web: Textfeld „Tags“ mit Vorschlägen, Suchkriterium „Tag“ in „Rechnungen finden“ (zeigt zusätzlich die Forderungen mit dem Tag). API: `GET /api/tags[?group_id&name]`, `GET`/`DELETE /api/tags/{id}`, `GET /api/tags/{id}/invoices` und `…/settlement-claims`, `PUT /api/invoices/{id}/tags`, `PUT /api/settlement-claims/{id}/tags`, Feld `tags` beim Anlegen/Bearbeiten, Filter `tag` bei `GET /api/invoices`. Seeder: `Tag` unter Rechnung-* und Forderung-* (setzt genau diese Tags). Python-Client: `tags=` bei `invoice()`/`settlement_claim()`, `tag()`, `tags()`, `delete_tag()`.
 - **Softwareversion:** Datei `VERSION` im Projektverzeichnis (SemVer, von Hand je Release), `App\Support\AppVersion`, `GET /api/version`.
 - **Weitere Berichte über die API:** Steuerübersicht (`/api/management-groups/{id}/tax-overview`), Kontoübersicht (`…/account-overview`), Feinübersicht (`/api/accounts/{id}/statement`) und nicht zugeordnete Buchungen (`/api/unassigned-bookings`). Die Berechnung teilen Web und API (`App\Services\Reports\TaxOverview`, `App\Services\Accounts\AccountStatement`, `FinancialOverviewService::accountBalances`, `UnassignedBookingFinder`).
 - **Benutzer:** CRUD unter /users (nur eingeloggt). Beim Anlegen eines Benutzers (Registrierung oder Benutzerverwaltung) erstellt ein User-Observer automatisch eine Benutzergruppe und ordnet den Benutzer als Besitzer (admin) zu.
@@ -702,6 +708,9 @@ lang: "de"
                   Kategorie-1: ""
                   Betrag-n: 0,00
                   Kategorie-n: ""
+              [Tag]:
+                - "Tag-1"
+                - "Tag-n"
 
 
 
@@ -898,6 +907,7 @@ Buchungen:
             [Forderung]: LOCAL_PATH
             [Buchungsdatum]: null | Datum
             [Notiz]: ""
+            [Tag]:  # Wie bei Buchungen
 
     [Rechnung-*]:
       # Zuordnung zu einer Rechnung (einer Verwaltungsgruppe) gemäß dem standard Seeder
@@ -1002,6 +1012,11 @@ Erstelle eine REST-API für die oben genannten Anforderungen, mindestens aber
   - Besitzer kann Gruppenmitglieder verwalten und Gruppen ohne Member löschen
   - Administrator kann Gruppen löschen
 - Software Version auslesen.
+- Tags
+  - Löschen
+  - An Buchungen anbringen
+  - Buchungen/Forderungen mit Tags auflisten
+  - Tags auflisten
 
 Erstelle für die API außerdem eine Swagger Dokumentation.
 

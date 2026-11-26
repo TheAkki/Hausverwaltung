@@ -27,3 +27,16 @@ if (! function_exists('money_input')) {
         return number_format((float) $amount, MONEY_DECIMALS, '.', '');
     }
 }
+
+/** Nachkommastellen von Flächen (m²) in der Anzeige. */
+if (! defined('AREA_DECIMALS')) {
+    define('AREA_DECIMALS', 2);
+}
+
+if (! function_exists('area')) {
+    /** Fläche für die Anzeige, deutsch formatiert ("1.234,50"). */
+    function area(float|int|string|null $size): string
+    {
+        return number_format((float) $size, AREA_DECIMALS, ',', '.');
+    }
+}

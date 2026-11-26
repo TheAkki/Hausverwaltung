@@ -45,6 +45,8 @@
                         <x-input-error :messages="$errors->get('notes')" class="mt-2" />
                     </div>
 
+                    <x-tag-input :tags="$settlementClaim->tags" :suggestions="$tagSuggestions" />
+
                     <x-receipt-input :record="$settlementClaim" route="files.settlement-claim" />
 
                     <div class="flex items-center gap-4">

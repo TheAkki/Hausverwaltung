@@ -7,6 +7,7 @@ import os
 from .base import Base, management_group_of
 from .report import EXISTING, UPDATED
 from .session import Record, date_only, same
+from .tags import tag_names
 
 LANDLORD_SCOPE_OVERRIDE = "override"
 KONTOSYSTEM_FIELD = "kontosystem_enabled"
@@ -232,15 +233,19 @@ class Structure(Base):
         return outcome
 
     def settlement_claim(self, lease: Record, billing_interval: Record, date: str, amount: float,
-                         file: str | None = None, **fields) -> Record:
+                         file: str | None = None, tags=None, **fields) -> Record:
         """Forderung aus der Betriebskostenabrechnung (positiv = Nachzahlung); ``file`` ist
-        ein Beleg, relativ zur Datendatei."""
+        ein Beleg, relativ zur Datendatei. ``tags`` sind ihre Tags (Liste oder "BKA, 2025");
+        eine Angabe gilt auch für eine schon vorhandene Forderung."""
         record = self.session.ensure(
             "Forderung", f"{lease.label}: {date}", [lease, billing_interval],
             find=lambda: self._find_claim(lease, billing_interval, date),
             create=lambda: self._created_in(self._lease_path(lease), "/settlement-claims", {
-                **fields, "lease_id": lease.id, "billing_interval_id": billing_interval.id, "date": date, "amount": amount}),
+                **fields, **({} if tags is None else {"tags": tag_names(tags)}),
+                "lease_id": lease.id, "billing_interval_id": billing_interval.id, "date": date, "amount": amount}),
         )
+        if record.existed and tags is not None:
+            self.tag(record, tags)
         if file is not None:
             self.attach_file(record, file)
         return record

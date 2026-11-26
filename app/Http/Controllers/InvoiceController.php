@@ -10,6 +10,8 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
+use App\Models\SettlementClaim;
+use App\Models\Tag;
 use App\Rules\DateAfterField;
 use App\Rules\SameSignAs;
 use App\Services\GroupOwnership\GroupOwnership;
@@ -17,12 +19,14 @@ use App\Services\InvoiceReceipt;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
+use App\Services\Tags\RecordTags;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -32,6 +36,9 @@ use Illuminate\View\View;
  */
 class InvoiceController extends Controller
 {
+    /** Höchstzahl der Forderungen, die die Suche nach einem Tag zusätzlich zeigt. */
+    private const TAGGED_CLAIMS_LIMIT = 200;
+
     public function __construct()
     {
         $this->authorizeResource(Invoice::class, 'invoice');
@@ -45,7 +52,7 @@ class InvoiceController extends Controller
         $showCompleted = $request->boolean('show_completed');
 
         $query = Invoice::visibleTo($request->user())
-            ->with('invoiceIssuer', 'costable', 'costs')
+            ->with('invoiceIssuer', 'costable', 'costs', 'tags')
             ->latest('invoice_date');
 
         // "Erledigt" (Invoice::isSettled(): komplett gebucht oder über die
@@ -71,7 +78,40 @@ class InvoiceController extends Controller
             'costCategories' => CostCategory::visibleTo($user)->orderBy('name')->orderBy('id')->get()->unique('name')->values(),
             'accountsByIssuer' => InvoiceIssuerAccount::whereIn('invoice_issuer_id', InvoiceIssuer::visibleTo($user)->pluck('id'))
                 ->orderBy('customer_number')->get()->groupBy('invoice_issuer_id'),
+            'tagNames' => app(RecordTags::class)->suggestions($user),
+            'searchedTag' => $this->searchedTag($request),
+            'taggedClaims' => $this->taggedClaims($request),
         ]);
+    }
+
+    /** Das gesuchte Tag ("tag") oder null. */
+    private function searchedTag(Request $request): ?string
+    {
+        $tag = $request->input('tag');
+
+        return is_string($tag) && trim($tag) !== '' ? trim($tag) : null;
+    }
+
+    /**
+     * Bei der Suche nach einem Tag auch die Forderungen mit diesem Tag (Konzept.md
+     * "#### Tags") – nur aus den eigenen Gruppen: das Tag liegt immer in der Gruppe der
+     * Forderung (RecordTags).
+     *
+     * @return Collection<int, SettlementClaim>
+     */
+    private function taggedClaims(Request $request)
+    {
+        $tag = $this->searchedTag($request);
+
+        if ($tag === null) {
+            return collect();
+        }
+
+        return SettlementClaim::whereHas('tags', fn ($q) => $q->visibleTo($request->user())->named([$tag]))
+            ->with('tags', 'lease.tenants', 'lease.rentalUnit', 'rentalUnit', 'billingInterval')
+            ->orderByDesc('date')->orderByDesc('id')
+            ->limit(self::TAGGED_CLAIMS_LIMIT)
+            ->get();
     }
 
     /**
@@ -166,6 +206,12 @@ class InvoiceController extends Controller
             $filters[] = fn ($q) => $q->where('invoice_number', 'like', '%'.$invoiceNumber.'%');
         }
 
+        // Tag (Konzept.md "#### Tags"): gleichnamige Tags aller sichtbaren Gruppen zählen.
+        if (is_string($request->input('tag')) && $request->filled('tag')) {
+            $tag = $request->string('tag')->toString();
+            $filters[] = fn ($q) => $q->whereHas('tags', fn ($tq) => $tq->named([$tag]));
+        }
+
         if ($filters === []) {
             return;
         }
@@ -207,6 +253,7 @@ class InvoiceController extends Controller
     public function store(Request $request, InvoiceSeriesService $series): RedirectResponse
     {
         $validated = $this->validateInvoice($request);
+        $tags = app(RecordTags::class)->fromRequest($request);
 
         abort_unless(
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
@@ -242,6 +289,7 @@ class InvoiceController extends Controller
         }
 
         $series->write($invoice, $costable, $costCategory);
+        app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
         return $costable instanceof Lease
             ? redirect()->route('leases.show', $costable)->withFragment('rechnungen')
@@ -253,7 +301,7 @@ class InvoiceController extends Controller
      */
     public function show(Request $request, Invoice $invoice): View
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
         return view('invoices.show', [...$this->formData($request), 'invoice' => $invoice]);
     }
@@ -263,7 +311,7 @@ class InvoiceController extends Controller
      */
     public function edit(Request $request, Invoice $invoice): View
     {
-        $invoice->load('occurrences', 'costable', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('occurrences', 'costable', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
         return view('invoices.edit', [...$this->formData($request), 'invoice' => $invoice]);
     }
@@ -286,6 +334,8 @@ class InvoiceController extends Controller
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
         ]);
 
+        $tags = app(RecordTags::class)->fromRequest($request);
+
         abort_unless(
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
             403
@@ -301,6 +351,7 @@ class InvoiceController extends Controller
 
         $invoice->update(collect($validated)->except('file')->all());
         $this->attachUpload($request, $invoice);
+        app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
         return $invoice->costable instanceof Lease
             ? redirect()->route('leases.show', $invoice->costable)->withFragment('rechnungen')
@@ -464,6 +515,7 @@ class InvoiceController extends Controller
             'accountsByIssuer' => $accountsByIssuer,
             'kontenByCostable' => $kontenByCostable,
             'costCategoriesByCostable' => $costCategoriesByCostable,
+            'tagSuggestions' => app(RecordTags::class)->suggestions($user),
         ];
     }
 

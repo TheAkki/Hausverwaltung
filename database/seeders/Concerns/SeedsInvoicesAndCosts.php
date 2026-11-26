@@ -316,6 +316,7 @@ trait SeedsInvoicesAndCosts
         }
 
         $this->attachReceipt($invoice, $data['Rechnung'] ?? null, $context);
+        $this->seedTags($invoice, $data, "Rechnung {$context}");
 
         $isOnce = $invoice->periodicity === Invoice::PERIODICITY_ONCE;
 

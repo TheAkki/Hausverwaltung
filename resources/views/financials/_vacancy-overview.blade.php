@@ -48,7 +48,7 @@
                                     </td>
                                     <td class="py-1 whitespace-nowrap {{ $claim->amount < 0 ? 'text-red-600' : '' }}">{{ euro($claim->amount) }} €</td>
                                     <td class="py-1">{{ $claim->isOpen() ? __('Offen') : __('Gebucht') }}</td>
-                                    <td class="py-1 text-gray-500">{{ $claim->notes }}</td>
+                                    <td class="py-1 text-gray-500">{{ $claim->notes }} <x-tag-list :tags="$claim->tags" /></td>
                                     <td class="py-1"><x-receipt-link :record="$claim" route="files.settlement-claim" /></td>
                                     <td class="py-1">
                                         <form method="POST" action="{{ route('settlement-claims.destroy', $claim) }}" onsubmit="return confirm('{{ __('Forderung wirklich löschen?') }}')">

@@ -7,6 +7,7 @@ use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
 use App\Services\RecordReceipt;
+use App\Services\Tags\RecordTags;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,8 +33,9 @@ class SettlementClaimController extends Controller
         [$lease, $rentalUnit, $managementGroup] = $this->resolveOwner($request->query('lease_id'), $request->query('rental_unit_id'));
 
         $billingIntervals = $managementGroup->billingIntervals()->orderByDesc('start_date')->get();
+        $tagSuggestions = app(RecordTags::class)->suggestions($request->user());
 
-        return view('settlement-claims.create', compact('lease', 'rentalUnit', 'billingIntervals'));
+        return view('settlement-claims.create', compact('lease', 'rentalUnit', 'billingIntervals', 'tagSuggestions'));
     }
 
     /**
@@ -51,6 +53,7 @@ class SettlementClaimController extends Controller
             'notes' => ['nullable', 'string'],
             ...RecordReceipt::rules(),
         ]);
+        $tags = app(RecordTags::class)->fromRequest($request);
 
         $claim = SettlementClaim::create([
             ...collect($validated)->except(array_keys(RecordReceipt::rules()))->all(),
@@ -58,6 +61,7 @@ class SettlementClaimController extends Controller
             'rental_unit_id' => $rentalUnit?->id,
         ]);
         $receipt->applyUpload($claim, $request->file(RecordReceipt::FIELD_FILE), false);
+        app(RecordTags::class)->syncIfGiven($claim, $tags);
 
         return $this->redirectTo($claim);
     }
@@ -65,7 +69,7 @@ class SettlementClaimController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(SettlementClaim $settlementClaim): View
+    public function edit(Request $request, SettlementClaim $settlementClaim): View
     {
         $this->authorizeClaim($settlementClaim);
 
@@ -73,8 +77,10 @@ class SettlementClaimController extends Controller
         $billingIntervals = $managementGroup->billingIntervals()->orderByDesc('start_date')->get();
         $lease = $settlementClaim->lease;
         $rentalUnit = $settlementClaim->rentalUnit;
+        $settlementClaim->load('tags');
+        $tagSuggestions = app(RecordTags::class)->suggestions($request->user());
 
-        return view('settlement-claims.edit', compact('settlementClaim', 'lease', 'rentalUnit', 'billingIntervals'));
+        return view('settlement-claims.edit', compact('settlementClaim', 'lease', 'rentalUnit', 'billingIntervals', 'tagSuggestions'));
     }
 
     /**
@@ -94,9 +100,11 @@ class SettlementClaimController extends Controller
             'notes' => ['nullable', 'string'],
             ...RecordReceipt::rules(),
         ]);
+        $tags = app(RecordTags::class)->fromRequest($request);
 
         $settlementClaim->update(collect($validated)->except(array_keys(RecordReceipt::rules()))->all());
         $receipt->applyUpload($settlementClaim, $request->file(RecordReceipt::FIELD_FILE), $request->boolean(RecordReceipt::FIELD_REMOVE));
+        app(RecordTags::class)->syncIfGiven($settlementClaim, $tags);
 
         return $this->redirectTo($settlementClaim);
     }

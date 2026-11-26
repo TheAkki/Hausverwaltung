@@ -31,6 +31,14 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   gewählter Account füllt den Rechnungssteller aus. Gleichnamige Kategorien verschiedener
   Gruppen erscheinen einmal; die Suche findet Rechnungen mit jeder sichtbaren Kategorie
   dieses Namens.
+- **Tags** an Rechnungen und Forderungen, je Gruppe sichtbar: Textfeld mit Vorschlägen,
+  Anzeige in den Listen, Suchkriterium „Tag“ in „Rechnungen finden“ (zeigt auch die
+  Forderungen mit dem Tag), Löschen auf der Administrationsseite der Gruppe (nur Admins).
+  Ein unbekannter Name legt das Tag an, Groß-/Kleinschreibung zählt nicht. In API
+  (`/api/tags`, `PUT …/tags`, Feld `tags`, Filter `tag`), Seeder (`Tag`), Python-Client
+  (`tags=`, `tag()`, `tags()`, `delete_tag()`) und Backup; beim Verschieben einer
+  Verwaltungsgruppe ziehen die Tags mit.
+- **Fläche mit zwei Nachkommastellen** auf der Seite einer Mieteinheit (z. B. „72,50 m²“).
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.
 - **Aktueller Saldo:** Die Kontenliste einer Verwaltungsgruppe zeigt je Konto den Stand

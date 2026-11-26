@@ -11,6 +11,7 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
+use App\Models\Tag;
 use App\Rules\DateAfterField;
 use App\Rules\SameSignAs;
 use App\Services\Accounts\AccountInput;
@@ -25,6 +26,7 @@ use App\Services\InvoiceSeries\InvoiceBookingRecorder;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
 use App\Services\InvoiceSeries\SeriesInputResolver;
+use App\Services\Tags\RecordTags;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -80,10 +82,11 @@ class InvoiceController extends Controller
             'invoice_date' => ['nullable', 'date'],
             'invoice_issuer_id' => ['nullable', 'integer'],
             'costable' => ['nullable', 'string', 'regex:/^[a-z_]+:\d+$/'],
+            'tag' => ['nullable', 'string', 'max:'.Tag::NAME_MAX_LENGTH],
         ]);
 
         $query = Invoice::visibleTo($request->user())
-            ->with('invoiceIssuer', 'costable', 'costs')
+            ->with('invoiceIssuer', 'costable', 'costs', 'tags')
             ->latest('invoice_date');
 
         if (! $request->boolean('show_completed')) {
@@ -131,6 +134,11 @@ class InvoiceController extends Controller
         }
 
         $this->applyExactFilters($query, $filters);
+
+        // Tag (Konzept.md "## API" → Tags): gleichnamige Tags aller sichtbaren Gruppen.
+        if (! empty($filters['tag'])) {
+            $query->whereHas('tags', fn ($tags) => $tags->named([$filters['tag']]));
+        }
     }
 
     /**
@@ -163,6 +171,7 @@ class InvoiceController extends Controller
         }
 
         $validated = $this->validateInvoice($request);
+        $tags = app(RecordTags::class)->fromRequest($request);
 
         abort_unless(
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
@@ -207,8 +216,9 @@ class InvoiceController extends Controller
         }
 
         app(CostAccounts::class)->assignBooked($invoice, $account);
+        app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice, 201);
+        return response()->json($invoice->load('tags'), 201);
     }
 
     /**
@@ -218,6 +228,7 @@ class InvoiceController extends Controller
     private function storeSeries(Request $request, InvoiceForecastWriter $writer, ForecastRefresher $refresher): JsonResponse
     {
         $validated = $request->validate($this->seriesRules($request));
+        $tags = app(RecordTags::class)->fromRequest($request);
 
         abort_unless(
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
@@ -244,8 +255,9 @@ class InvoiceController extends Controller
 
         $this->writeSeries($invoice, $costable, $validated, $resolver, $segments, $writer, $refresher);
         app(CostAccounts::class)->assignBooked($invoice, $account);
+        app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice->fresh()->load('costs'), 201);
+        return response()->json($invoice->fresh()->load('costs', 'tags'), 201);
     }
 
     /**
@@ -361,7 +373,7 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice): JsonResponse
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
         return response()->json($invoice);
     }
@@ -382,6 +394,7 @@ class InvoiceController extends Controller
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
         ]);
+        $tags = app(RecordTags::class)->fromRequest($request);
 
         abort_unless(
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
@@ -397,8 +410,9 @@ class InvoiceController extends Controller
 
         $invoice->update(collect($validated)->except('file')->all());
         $this->attachUpload($request, $invoice);
+        app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice);
+        return response()->json($invoice->load('tags'));
     }
 
     public function destroy(Invoice $invoice): JsonResponse

@@ -11,7 +11,7 @@
     <div class="py-12">
         <div class="max-w-[1536px] mx-auto sm:px-6 lg:px-8">
             @php
-                $searchFields = ['issuer_id', 'issuer_account_id', 'date_from', 'date_to', 'amount_min', 'amount_max', 'cost_category_id', 'description', 'booking_date_from', 'booking_date_to', 'has_file', 'invoice_number'];
+                $searchFields = ['issuer_id', 'issuer_account_id', 'date_from', 'date_to', 'amount_min', 'amount_max', 'cost_category_id', 'description', 'booking_date_from', 'booking_date_to', 'has_file', 'invoice_number', 'tag'];
             @endphp
             <details class="mb-4 bg-white shadow-sm sm:rounded-lg p-4" {{ request()->hasAny($searchFields) ? 'open' : '' }}>
                 <summary class="cursor-pointer font-semibold">{{ __('Rechnungen finden') }}</summary>
@@ -112,6 +112,15 @@
                         </div>
                     </div>
                     <div>
+                        <x-input-label for="tag" :value="__('Tag')" />
+                        <select id="tag" name="tag" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
+                            <option value="">{{ __('Bitte wählen') }}</option>
+                            @foreach ($tagNames as $tagName)
+                                <option value="{{ $tagName }}" @selected(is_string(request('tag')) && mb_strtolower(request('tag')) === mb_strtolower($tagName))>{{ $tagName }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
                         <x-input-label for="has_file" :value="__('Beleg (Datei) vorhanden')" />
                         <select id="has_file" name="has_file" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
                             <option value="">{{ __('Bitte wählen') }}</option>
@@ -166,6 +175,7 @@
                                     @if ($invoice->settled_via_billing)
                                         <span class="text-xs text-gray-400 whitespace-nowrap">({{ __('verrechnet') }})</span>
                                     @endif
+                                    <x-tag-list :tags="$invoice->tags" class="ml-1" />
                                 </td>
                                 <td class="px-6 py-3 whitespace-nowrap">{{ euro($invoice->amount) }} €</td>
                                 <td class="px-6 py-3">{{ $invoice->periodicityLabel() }}</td>
@@ -177,6 +187,44 @@
                 </div>
             </div>
             <div class="mt-4">{{ $invoices->links() }}</div>
+
+            @if ($searchedTag !== null)
+                <div class="mt-6 bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" data-tagged-claims>
+                    <h3 class="font-semibold mb-3">{{ __('Forderungen mit dem Tag „:tag“', ['tag' => $searchedTag]) }}</h3>
+                    @if ($taggedClaims->isEmpty())
+                        <p class="text-sm text-gray-500">{{ __('Keine Forderungen mit diesem Tag.') }}</p>
+                    @else
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-gray-600">
+                                    <tr>
+                                        <th class="py-2">{{ __('Datum') }}</th>
+                                        <th class="py-2">{{ __('Zugeordnet zu') }}</th>
+                                        <th class="py-2">{{ __('Betrag') }}</th>
+                                        <th class="py-2">{{ __('Status') }}</th>
+                                        <th class="py-2">{{ __('Notiz') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y">
+                                    @foreach ($taggedClaims as $claim)
+                                        <tr>
+                                            <td class="py-2">
+                                                <a href="{{ route('settlement-claims.edit', $claim) }}" class="hover:underline">{{ $claim->date->format('d.m.Y') }}</a>
+                                            </td>
+                                            <td class="py-2 text-gray-600">
+                                                {{ $claim->lease ? $claim->lease->tenantNames().' ('.$claim->lease->rentalUnit->label().')' : __('Leerstand').': '.$claim->rentalUnit->label() }}
+                                            </td>
+                                            <td class="py-2 whitespace-nowrap {{ $claim->amount < 0 ? 'text-red-600' : '' }}">{{ euro($claim->amount) }} €</td>
+                                            <td class="py-2">{{ $claim->isOpen() ? __('Offen') : __('Gebucht') }}</td>
+                                            <td class="py-2 text-gray-500">{{ $claim->notes }} <x-tag-list :tags="$claim->tags" /></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

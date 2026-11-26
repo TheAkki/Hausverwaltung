@@ -93,6 +93,8 @@ Route::middleware('auth')->group(function () {
         ->name('groups.unused-issuer-accounts.destroy-all');
     Route::delete('/groups/{group}/unused-issuer-accounts/{invoiceIssuerAccount}', [GroupAdministrationController::class, 'destroyAccount'])
         ->name('groups.unused-issuer-accounts.destroy');
+    Route::delete('/groups/{group}/tags/{tag}', [GroupAdministrationController::class, 'destroyTag'])
+        ->scopeBindings()->name('groups.tags.destroy');
 
     Route::resource('management-groups', ManagementGroupController::class)
         ->parameters(['management-groups' => 'managementGroup']);

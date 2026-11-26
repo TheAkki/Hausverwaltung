@@ -74,6 +74,7 @@ tags:
   - name: Wartungsverträge
   - name: Mietintervalle
   - name: Forderungen
+  - name: Tags
   - name: Vorlagen
   - name: Berichte
 
@@ -487,6 +488,7 @@ paths:
         - { name: invoice_issuer_id, in: query, schema: { type: integer }, description: Genau dieser Rechnungssteller }
         - { name: costable, in: query, schema: { type: string, example: 'management_group:5' }, description: 'Genau diese Zuordnung "<typ>:<id>"' }
         - { name: show_completed, in: query, schema: { type: boolean }, description: Auch erledigte Rechnungen liefern (vollständig gebucht oder settled_via_billing) }
+        - { name: tag, in: query, schema: { type: string, maxLength: 50 }, description: 'Nur Rechnungen mit diesem Tag (Groß-/Kleinschreibung egal, gleichnamige Tags aller eigenen Gruppen)' }
         - { name: page, in: query, schema: { type: integer } }
       responses:
         '200':
@@ -613,6 +615,30 @@ paths:
                 type: object
                 properties:
                   costs: { type: array, items: { $ref: '#/components/schemas/Cost' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /invoices/{invoice}/tags:
+    parameters:
+      - { name: invoice, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Rechnungen, Tags]
+      summary: Tags der Rechnung setzen (Schreiben)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tags]
+              properties:
+                tags: { $ref: '#/components/schemas/TagNames' }
+      responses:
+        '200':
+          description: Die Tags der Rechnung
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Tag' } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -1713,6 +1739,104 @@ paths:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /settlement-claims/{settlementClaim}/tags:
+    parameters:
+      - { name: settlementClaim, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Forderungen, Tags]
+      summary: Tags der Forderung setzen (Schreiben)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tags]
+              properties:
+                tags: { $ref: '#/components/schemas/TagNames' }
+      responses:
+        '200':
+          description: Die Tags der Forderung
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Tag' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /tags:
+    get:
+      tags: [Tags]
+      summary: Tags der eigenen Gruppen auflisten (mit Anzahl Rechnungen und Forderungen)
+      parameters:
+        - { name: group_id, in: query, schema: { type: integer }, description: Nur die Tags dieser Gruppe }
+        - { name: name, in: query, schema: { type: string, maxLength: 50 }, description: 'Nur Tags mit diesem Namen (Groß-/Kleinschreibung egal); danach /tags/{tag}/invoices und /tags/{tag}/settlement-claims' }
+      responses:
+        '200':
+          description: Tags, nach Name sortiert
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TagWithCounts' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tags/{tag}:
+    parameters:
+      - { name: tag, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Tags]
+      summary: Tag anzeigen
+      responses:
+        '200':
+          description: Tag
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagWithCounts' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Tags]
+      summary: Tag löschen – entfernt es von allen Rechnungen und Forderungen (nur Admins der Gruppe und der Administrator)
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tags/{tag}/invoices:
+    parameters:
+      - { name: tag, in: path, required: true, schema: { type: integer } }
+      - { name: page, in: query, schema: { type: integer } }
+    get:
+      tags: [Tags, Rechnungen]
+      summary: Rechnungen mit diesem Tag (neueste zuerst, 20 je Seite)
+      responses:
+        '200':
+          description: Seite der Rechnungen
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tags/{tag}/settlement-claims:
+    parameters:
+      - { name: tag, in: path, required: true, schema: { type: integer } }
+      - { name: page, in: query, schema: { type: integer } }
+    get:
+      tags: [Tags, Forderungen]
+      summary: Forderungen mit diesem Tag (neueste zuerst, 20 je Seite)
+      responses:
+        '200':
+          description: Seite der Forderungen
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { type: object } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /settlement-claims/{settlementClaim}/file:
     parameters:
       - { name: settlementClaim, in: path, required: true, schema: { type: integer } }
@@ -2417,6 +2541,7 @@ components:
       type: object
       required: [invoice_issuer_id, amount, invoice_date]
       properties:
+        tags: { $ref: '#/components/schemas/TagNames' }
         invoice_issuer_id: { type: integer }
         amount: { type: number, description: 'Positiv = Ausgabe, negativ = Einnahme (Rückzahlung)' }
         effective_amount: { type: number, nullable: true, description: Gleiches Vorzeichen wie amount }
@@ -2438,6 +2563,7 @@ components:
       type: object
       required: [invoice_issuer_id, invoice_date, periodicity, costable]
       properties:
+        tags: { $ref: '#/components/schemas/TagNames' }
         invoice_issuer_id: { type: integer }
         invoice_issuer_account_id: { type: integer, nullable: true }
         invoice_number: { type: string, maxLength: 255, nullable: true }
@@ -2485,6 +2611,7 @@ components:
         einer Aufteilung mindestens ein Betrag angegeben, muss die Summe dem wirksamen Betrag
         (bzw. dem Betrag des Intervalls) entsprechen – außer disable_amount_cap ist true.
       properties:
+        tags: { $ref: '#/components/schemas/TagNames' }
         invoice_issuer_id: { type: integer }
         invoice_issuer_account_id: { type: integer, nullable: true }
         invoice_number: { type: string, maxLength: 255, nullable: true }
@@ -2549,6 +2676,7 @@ components:
                   end_date: { type: string, format: date, nullable: true }
                   amount: { type: number }
             costs: { type: array, items: { $ref: '#/components/schemas/Cost' } }
+            tags: { type: array, readOnly: true, items: { $ref: '#/components/schemas/Tag' } }
 
     CostInput:
       type: object
@@ -2638,10 +2766,37 @@ components:
         occupant_count: { type: integer, minimum: 0 }
         utility_advance_payment: { type: number, minimum: 0 }
         notes: { type: string, nullable: true }
+    TagNames:
+      type: array
+      maxItems: 30
+      description: >-
+        Tags (Konzept.md "#### Tags") als Liste von Namen (max. 50 Zeichen, ohne Komma) oder als
+        kommagetrennter Text. Setzt die Tags auf genau diese Namen; ein unbekannter Name legt das
+        Tag in der Benutzergruppe der Verwaltungsgruppe an, Groß-/Kleinschreibung zählt nicht.
+        Eine leere Liste entfernt alle Tags; ohne das Feld bleiben sie unverändert.
+      items: { type: string, maxLength: 50 }
+      example: [Heizung, Wartung 2026]
+    Tag:
+      type: object
+      properties:
+        id: { type: integer }
+        group_id: { type: integer }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TagWithCounts:
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - type: object
+          properties:
+            invoices_count: { type: integer }
+            settlement_claims_count: { type: integer }
+            group: { type: object, properties: { id: { type: integer }, name: { type: string } } }
     SettlementClaimInput:
       type: object
       required: [billing_interval_id, date, amount]
       properties:
+        tags: { $ref: '#/components/schemas/TagNames' }
         billing_interval_id: { type: integer, description: Intervall derselben Verwaltungsgruppe }
         date: { type: string, format: date }
         amount: { type: number, description: 'positiv = Nachzahlung, negativ = Guthaben' }

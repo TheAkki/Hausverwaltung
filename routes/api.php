@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\RentPaymentBookingController;
 use App\Http\Controllers\Api\RentPaymentController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SettlementClaimController;
+use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TenantDocumentController;
 use App\Http\Controllers\Api\UserController;
@@ -64,6 +65,13 @@ Route::name('api.')->group(function () {
         Route::delete('/invoices/{invoice}/file', [InvoiceController::class, 'destroyFile'])->name('invoices.file.destroy');
         Route::post('/invoices/{invoice}/bookings', [InvoiceBookingController::class, 'store'])->name('invoices.bookings.store');
         Route::post('/invoices/{invoice}/series', [InvoiceController::class, 'extendSeries'])->name('invoices.series.store');
+        Route::put('/invoices/{invoice}/tags', [TagController::class, 'updateInvoice'])->name('invoices.tags.update');
+
+        Route::get('/tags', [TagController::class, 'index'])->name('tags.index');
+        Route::get('/tags/{tag}', [TagController::class, 'show'])->name('tags.show');
+        Route::delete('/tags/{tag}', [TagController::class, 'destroy'])->name('tags.destroy');
+        Route::get('/tags/{tag}/invoices', [TagController::class, 'invoices'])->name('tags.invoices');
+        Route::get('/tags/{tag}/settlement-claims', [TagController::class, 'settlementClaims'])->name('tags.settlement-claims');
 
         Route::get('/open-bookings', [OpenBookingController::class, 'index'])->name('open-bookings.index');
 
@@ -146,6 +154,7 @@ Route::name('api.')->group(function () {
         Route::post('/settlement-claims', [SettlementClaimController::class, 'store'])->name('settlement-claims.store');
         Route::put('/settlement-claims/{settlementClaim}', [SettlementClaimController::class, 'update'])->name('settlement-claims.update');
         Route::delete('/settlement-claims/{settlementClaim}', [SettlementClaimController::class, 'destroy'])->name('settlement-claims.destroy');
+        Route::put('/settlement-claims/{settlementClaim}/tags', [TagController::class, 'updateSettlementClaim'])->name('settlement-claims.tags.update');
         Route::post('/settlement-claims/{settlementClaim}/file', [RecordReceiptController::class, 'storeClaim'])->name('settlement-claims.file.store');
         Route::get('/settlement-claims/{settlementClaim}/file', [RecordReceiptController::class, 'showClaim'])->name('settlement-claims.file.show');
         Route::delete('/settlement-claims/{settlementClaim}/file', [RecordReceiptController::class, 'destroyClaim'])->name('settlement-claims.file.destroy');

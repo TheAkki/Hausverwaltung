@@ -118,11 +118,14 @@ def importieren(hv):
 | `rental_unit(haus, typ, beschreibung, …)` | Wohnung, Garage, Stellplatz | Typ und Beschreibung |
 | `lease(einheit, beginn, tenants=[…] oder coupled_to=…, intervals=[…], documents=[…])` | Mietvertrag mit Mietintervallen und Dokumenten (Pfade relativ zur Datendatei) | Mieteinheit und Beginn |
 | `lease_document(vertrag, pfad)` | weiteres Dokument eines Mietvertrags, z. B. ein Übergabeprotokoll; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
-| `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg | Abrechnungsjahr und Datum |
+| `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…, tags=[…])` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg und Tags | Abrechnungsjahr und Datum |
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
 | `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |
 | `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung |
 | `bookings(rechnung, [(datum, betrag oder [(kategorie, betrag)])])` | tatsächliche Abbuchungen | – (erneut senden ändert nichts) |
+| `tag(rechnung oder forderung, ["Heizung", …])` | Tags genau auf diese Namen setzen (leere Liste entfernt alle); unveränderte Tags senden nichts | – |
+| `tags(gruppe=None, name=None)` | Tags der eigenen Gruppen mit der Zahl ihrer Rechnungen und Forderungen; liest auch im Trockenlauf | – |
+| `delete_tag(gruppe, name)` | Tag gruppenweit löschen (nur Admins der Gruppe); ein fehlendes Tag wird „übersprungen“ | Name (Groß/klein egal) |
 | `rent_payments(vertrag, [datum, …])` | eingegangene Mieten | – (erneut senden ändert nichts) |
 | `move_management_group(vg, gruppe, default_billing_template=…)` | Verwaltungsgruppe in eine gemeinsame Gruppe verschieben und ihre Standardvorlage setzen; liegt sie schon dort, wird nur die Vorlage gesetzt | – |
 
@@ -140,6 +143,11 @@ def importieren(hv):
   an; an anderer Stelle lehnt der Server ihn ab. Eine Angabe gilt auch für eine schon
   vorhandene Rechnung, z. B. `settled_via_billing=False` für eine Handwerkerrechnung, die
   du selbst bezahlst.
+- **Tags** (`tags`): Liste von Namen oder Text mit Kommas, z. B. `tags=["Heizung",
+  "Wartung 2026"]`. Ein neuer Name legt das Tag in der Gruppe der Verwaltungsgruppe an;
+  Groß- und Kleinschreibung zählt nicht. Eine Angabe gilt auch für eine schon vorhandene
+  Rechnung (genau diese Tags), ohne Angabe bleiben ihre Tags unverändert. Forderungen
+  nehmen `tags` ebenso an. Ein Name hat höchstens 50 Zeichen und kein Komma.
 - **Konto** (`account`, nur mit Kontensystem): Die gebuchten Kostenzeilen der Rechnung
   gehen auf dieses Konto, ohne Angabe auf das Defaultkonto. Es gilt auch für spätere
   `bookings`; dort kannst du mit `account=` für einzelne Abbuchungen ein anderes Konto

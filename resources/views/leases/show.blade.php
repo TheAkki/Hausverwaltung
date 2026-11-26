@@ -269,7 +269,7 @@
                                     @endif
                                     </form>
                                 </td>
-                                <td class="py-2 text-gray-500">{{ $claim->notes }}</td>
+                                <td class="py-2 text-gray-500">{{ $claim->notes }} <x-tag-list :tags="$claim->tags" /></td>
                                 <td class="py-2"><x-receipt-link :record="$claim" route="files.settlement-claim" /></td>
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('settlement-claims.destroy', $claim) }}" onsubmit="return confirm('{{ __('Forderung wirklich löschen?') }}')">

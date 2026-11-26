@@ -774,5 +774,20 @@
     "Diesem API-Token fehlt die Berechtigung „:ability“. Du kannst sie im Profil unter „API-Zugang“ vergeben.": "This API token lacks the permission “:ability”. You can grant it in your profile under “API access”.",
     "Ein neuer Token hat keine Berechtigung. Vergib danach je Token: Lesen (Daten abrufen), Schreiben (ändern, löschen, importieren) und Export (Backup herunterladen). Ein Import-Script braucht Lesen und Schreiben.": "A new token has no permissions. Then grant per token: Read (fetch data), Write (change, delete, import) and Export (download backup). An import script needs Read and Write.",
     "Lege für jedes Script oder Gerät einen eigenen Token an; der Name beschreibt ihn und lässt sich später ändern.": "Create a separate token for each script or device; its name describes it and can be changed later.",
-    "Gib einen neuen Namen oder die Berechtigungen des Tokens an.": "Provide a new name or the permissions of the token."
+    "Gib einen neuen Namen oder die Berechtigungen des Tokens an.": "Provide a new name or the permissions of the token.",
+    "Das Tag „:name“ wurde gelöscht.": "The tag “:name” was deleted.",
+    "Die Gruppe hat noch keine Tags.": "The group has no tags yet.",
+    "Dieses Tag von allen Rechnungen und Forderungen entfernen und löschen?": "Remove this tag from all invoices and claims and delete it?",
+    "Mehrere Tags mit Komma trennen. Ein neuer Name legt das Tag in der Gruppe an.": "Separate several tags with commas. A new name creates the tag in the group.",
+    "Ohne Zuordnung zu einer Verwaltungsgruppe kann der Datensatz keine Tags haben.": "Without an assignment to a management group the record cannot have tags.",
+    "Tag": "Tag",
+    "Tag „:name“": "Tag “:name”",
+    "Tags": "Tags",
+    "Tags (optional)": "Tags (optional)",
+    "Tags der Rechnungen und Forderungen dieser Gruppe. Ein gelöschtes Tag verschwindet von allen Rechnungen und Forderungen.": "Tags of this group's invoices and claims. A deleted tag disappears from all invoices and claims.",
+    "Ein Tag darf kein Komma und keine Steuerzeichen enthalten.": "A tag must not contain commas or control characters.",
+    "Ein Tag darf höchstens :max Zeichen lang sein.": "A tag may be at most :max characters long.",
+    "Ein Datensatz kann höchstens :max Tags haben.": "A record can have at most :max tags.",
+    "Forderungen mit dem Tag „:tag“": "Claims with the tag “:tag”",
+    "Keine Forderungen mit diesem Tag.": "No claims with this tag."
 }

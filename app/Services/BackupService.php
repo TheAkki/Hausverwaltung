@@ -30,6 +30,7 @@ use App\Models\Theme;
 use App\Models\User;
 use App\Services\Accounts\AccountBookingRules;
 use App\Services\GroupOwnership\GroupOwnership;
+use App\Services\Tags\RecordTags;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -383,6 +384,8 @@ class BackupService
                 ->all(),
             'billing_templates' => BillingTemplate::where('user_group_id', $group->id)->orderBy('id')->get()
                 ->map(fn (BillingTemplate $template) => $this->exportTemplate($template))->all(),
+            // Alle Tags der Gruppe, auch die gerade an keinem Datensatz hängenden.
+            'tags' => $group->tags()->orderBy('id')->pluck('name')->all(),
             'management_groups' => $managementGroups
                 ->map(fn (ManagementGroup $managementGroup) => $this->exportManagementGroup($managementGroup))->all(),
         ];
@@ -409,7 +412,31 @@ class BackupService
             'booking_date' => $claim->booking_date?->toDateString(),
             'notes' => $claim->notes,
             'file' => $this->fileEntry($claim->file_path, $claim->file_original_name),
+            'tags' => $this->tagNames($claim),
         ])->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function tagNames(Invoice|SettlementClaim $record): array
+    {
+        return $record->tags()->orderBy('tags.id')->pluck('name')->all();
+    }
+
+    /**
+     * Tags einer Rechnung bzw. Forderung wiederherstellen; fehlt der Eintrag (ältere
+     * Backups), bleibt der Datensatz ohne Tags.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function restoreTags(Invoice|SettlementClaim $record, array $data): void
+    {
+        $names = RecordTags::valid($data['tags'] ?? []);
+
+        if ($names !== []) {
+            app(RecordTags::class)->sync($record, $names);
+        }
     }
 
     /**
@@ -574,6 +601,7 @@ class BackupService
                 'amount_segments', Invoice::FIELD_SETTLED_VIA_BILLING,
             ]),
             'file' => $this->fileEntry($invoice->file_path, $invoice->file_original_name),
+            'tags' => $this->tagNames($invoice),
             'occurrences' => $invoice->occurrences()->orderBy('id')->get()
                 ->map(fn ($occurrence) => [
                     'occurrence_date' => $occurrence->occurrence_date?->toDateString(),
@@ -689,6 +717,14 @@ class BackupService
                 'user_group_id' => $group->id,
                 ...collect($templateData)->only(self::TEMPLATE_FIELDS)->all(),
             ]);
+        }
+
+        // Nur die Tags dieser Gruppe – keine Obergrenze je Datensatz.
+        $groupTags = is_array($groupData['tags'] ?? null) ? $groupData['tags'] : [];
+        foreach (array_chunk($groupTags, RecordTags::MAX_PER_RECORD) as $chunk) {
+            foreach (RecordTags::valid($chunk) as $tagName) {
+                app(RecordTags::class)->findOrCreate($group->id, $tagName);
+            }
         }
 
         foreach ($groupData['management_groups'] ?? [] as $managementGroupData) {
@@ -807,12 +843,13 @@ class BackupService
                 continue;
             }
 
-            SettlementClaim::create([
+            $claim = SettlementClaim::create([
                 ...$owner,
                 'billing_interval_id' => $billingIntervalId,
                 ...collect($claimData)->only(['amount', 'date', 'booking_date', 'notes'])->all(),
                 ...$this->restoreReceipt($claimData, FileStorage::SETTLEMENT_CLAIMS),
             ]);
+            $this->restoreTags($claim, $claimData);
         }
     }
 
@@ -1085,6 +1122,7 @@ class BackupService
             ])->all(),
         ]);
         $this->invoiceMap[$data['ref']] = $invoice->id;
+        $this->restoreTags($invoice, $data);
 
         foreach ($data['occurrences'] ?? [] as $occurrenceData) {
             $invoice->occurrences()->create([

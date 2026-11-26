@@ -65,6 +65,8 @@
     <textarea id="description" name="description" rows="2" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">{{ old('description', $invoice?->description) }}</textarea>
 </div>
 
+<x-tag-input :tags="$invoice?->tags ?? []" :suggestions="$tagSuggestions" />
+
 <div>
     <x-input-label for="file" :value="__('Datei (optional)')" />
     @if ($invoice?->file_path)

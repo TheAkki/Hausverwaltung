@@ -42,6 +42,7 @@
                 @if ($invoice->description)
                     <p class="text-sm text-gray-700 mt-4">{{ $invoice->description }}</p>
                 @endif
+                <x-tag-list :tags="$invoice->tags" class="mt-4" />
                 @include('invoices._receipt')
             </div>
 

@@ -8,6 +8,7 @@ use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
 use App\Services\RecordReceipt;
+use App\Services\Tags\RecordTags;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,22 +25,30 @@ class SettlementClaimController extends Controller
     {
         [$lease, $rentalUnit, $managementGroup] = $this->resolveOwner($request->input('lease_id'), $request->input('rental_unit_id'));
 
+        $validated = $request->validate($this->rules($managementGroup));
+        $tags = app(RecordTags::class)->fromRequest($request);
+
         $claim = SettlementClaim::create([
-            ...$request->validate($this->rules($managementGroup)),
+            ...$validated,
             'lease_id' => $lease?->id,
             'rental_unit_id' => $rentalUnit?->id,
         ]);
+        app(RecordTags::class)->syncIfGiven($claim, $tags);
 
-        return response()->json($claim, 201);
+        return response()->json($claim->load('tags'), 201);
     }
 
     public function update(Request $request, SettlementClaim $settlementClaim): JsonResponse
     {
         $this->authorizeClaim($settlementClaim);
 
-        $settlementClaim->update($request->validate($this->rules($settlementClaim->managementGroup())));
+        $validated = $request->validate($this->rules($settlementClaim->managementGroup()));
+        $tags = app(RecordTags::class)->fromRequest($request);
 
-        return response()->json($settlementClaim);
+        $settlementClaim->update($validated);
+        app(RecordTags::class)->syncIfGiven($settlementClaim, $tags);
+
+        return response()->json($settlementClaim->load('tags'));
     }
 
     public function destroy(SettlementClaim $settlementClaim, RecordReceipt $receipt): JsonResponse

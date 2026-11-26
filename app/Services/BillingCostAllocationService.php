@@ -347,6 +347,7 @@ class BillingCostAllocationService
                 // vereinfacht jeder ihrer Lücken-Zeilen gleichermaßen zugeordnet, statt
                 // zu versuchen, eine Forderung einer bestimmten Lücke zuzurechnen.
                 $claims = $rentalUnit->settlementClaims()
+                    ->with('tags')
                     ->where('billing_interval_id', $billingInterval->id)
                     ->orderByDesc('date')
                     ->get();

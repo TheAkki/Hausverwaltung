@@ -75,6 +75,26 @@ class RentalUnitControllerTest extends TestCase
         $response->assertOk();
     }
 
+    // KI-generiert
+    public function test_the_show_page_shows_the_size_with_two_decimals(): void
+    {
+        $user = User::factory()->create();
+        $managementUnit = $this->makeManagementUnit($user);
+        $rentalUnit = $managementUnit->rentalUnits()->create(['type' => 'Wohnung', 'size' => 1234.5, 'is_relevant_for_billing' => true]);
+        $withoutSize = $managementUnit->rentalUnits()->create(['type' => 'Keller', 'is_relevant_for_billing' => false]);
+
+        $this->actingAs($user)->get(route('rental-units.show', $rentalUnit))->assertOk()->assertSee('1.234,50 m²');
+        $this->actingAs($user)->get(route('rental-units.show', $withoutSize))->assertOk()->assertDontSee('m²');
+    }
+
+    // KI-generiert
+    public function test_the_area_helper_formats_two_decimals(): void
+    {
+        $this->assertSame('72,00', area(72));
+        $this->assertSame('0,00', area(null));
+        $this->assertSame('1.234,57', area('1234.567'));
+    }
+
     public function test_the_edit_form_can_be_rendered(): void
     {
         $user = User::factory()->create();

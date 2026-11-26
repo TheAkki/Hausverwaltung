@@ -67,6 +67,49 @@
                     </div>
                 @endif
             </div>
+
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="tags" data-group-tags>
+                <h3 class="font-semibold mb-2">{{ __('Tags') }}</h3>
+                <p class="text-sm text-gray-600 mb-4">
+                    {{ __('Tags der Rechnungen und Forderungen dieser Gruppe. Ein gelöschtes Tag verschwindet von allen Rechnungen und Forderungen.') }}
+                </p>
+
+                @if ($tags->isEmpty())
+                    <p class="text-sm text-gray-500">{{ __('Die Gruppe hat noch keine Tags.') }}</p>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="text-gray-600">
+                                <tr>
+                                    <th class="py-2">{{ __('Tag') }}</th>
+                                    <th class="py-2">{{ __('Rechnungen') }}</th>
+                                    <th class="py-2">{{ __('Forderungen') }}</th>
+                                    <th class="py-2"></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y">
+                                @foreach ($tags as $tag)
+                                    <tr>
+                                        <td class="py-2">
+                                            <a href="{{ route('invoices.index', ['tag' => $tag->name, 'show_completed' => 1]) }}" class="hover:underline">{{ $tag->name }}</a>
+                                        </td>
+                                        <td class="py-2">{{ $tag->invoices_count }}</td>
+                                        <td class="py-2">{{ $tag->settlement_claims_count }}</td>
+                                        <td class="py-2 text-right">
+                                            <form method="POST" action="{{ route('groups.tags.destroy', [$group, $tag]) }}" class="inline"
+                                                  onsubmit="return confirm('{{ __('Dieses Tag von allen Rechnungen und Forderungen entfernen und löschen?') }}')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="text-red-600 hover:underline">{{ __('Löschen') }}</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
         </div>
     </div>
 </x-app-layout>

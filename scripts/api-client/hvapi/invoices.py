@@ -4,6 +4,7 @@ from .base import Base, costable_ref, management_group_of, without_none
 from .client import ApiError
 from .report import CREATED, EXISTING, UPDATED
 from .session import DataError, Record, date_only, describe
+from .tags import tag_names
 
 PERIODICITY_ONCE = "once"
 INVOICES = "/invoices"
@@ -20,7 +21,7 @@ class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,
                 issuer_account: Record | None = None, file: str | None = None, account: Record | None = None,
-                **fields) -> Record:
+                tags=None, **fields) -> Record:
         """Rechnung mit Aufteilung auf Kategorien, z. B. ``allocations=[("Zinsen", 300),
         ("Tilgung", 200)]`` (Betrag None: bei einem Anteil der ganze Betrag, sonst 0).
 
@@ -34,6 +35,8 @@ class Invoices(Base):
         für eine schon vorhandene Rechnung (wie beim Seeder).
         ``account`` ist das Konto (Kontensystem) der gebuchten Kostenzeilen, auch für
         spätere ``bookings()``; ohne Angabe bucht die Anwendung auf das Defaultkonto.
+        ``tags`` sind ihre Tags (Liste oder "Heizung, Wartung"); eine Angabe gilt auch für
+        eine schon vorhandene Rechnung, ohne Angabe bleiben ihre Tags unverändert.
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
         Beschreibung.
         """
@@ -44,7 +47,7 @@ class Invoices(Base):
             find=lambda: self._find_invoice(issuer, costable, invoice_date, amount, segments, fields.get("description")),
             create=lambda: self._appended(INVOICES, self._invoice_body(
                 issuer, costable, invoice_date, periodicity, amount, allocations, segments,
-                billing_interval, issuer_account, account, fields)),
+                billing_interval, issuer_account, account, {**fields, **self._tags_field(tags)})),
             context={"management_group": management_group, "billing_interval": billing_interval, "account": account},
         )
         if record.existed and (allocations or segments):
@@ -52,9 +55,16 @@ class Invoices(Base):
         settled = fields.get(SETTLED_VIA_BILLING)
         if record.existed and settled is not None and record.data.get(SETTLED_VIA_BILLING) != settled:
             self.session.apply("Rechnung verrechnet", label, [record], lambda: self._update_settled(record, settled))
+        if record.existed and tags is not None:
+            self.tag(record, tags)
         if file is not None:
             self.attach_file(record, file)
         return record
+
+    @staticmethod
+    def _tags_field(tags) -> dict:
+        """Tags für das Anlegen; ohne Angabe keine."""
+        return {} if tags is None else {"tags": tag_names(tags)}
 
     def _update_settled(self, invoice: Record, settled: bool) -> str:
         body = {field: invoice.data.get(field) for field in INVOICE_UPDATE_FIELDS}

@@ -4,21 +4,27 @@ namespace App\Http\Controllers;
 
 use App\Models\Group;
 use App\Models\InvoiceIssuerAccount;
+use App\Models\Tag;
 use App\Services\GroupAdministration\UnusedIssuerAccounts;
+use App\Services\Tags\RecordTags;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 /**
  * Administrationsseite einer Benutzergruppe (Konzept.md "Benutzergruppen →
- * Administration"): Aufräumen, z. B. leere Kundenaccounts löschen. Nur für Admins der
- * Gruppe und den Administrator (GroupPolicy::update).
+ * Administration"): Aufräumen, z. B. leere Kundenaccounts löschen, und die Tags der
+ * Gruppe (Konzept.md "#### Tags") auflisten und löschen. Nur für Admins der Gruppe und
+ * den Administrator (GroupPolicy::update bzw. TagPolicy::delete).
  */
 class GroupAdministrationController extends Controller
 {
     /** Sitzungsschlüssel der Erfolgsmeldung nach dem Löschen. */
     public const STATUS = 'group-administration-status';
 
-    public function __construct(private readonly UnusedIssuerAccounts $unusedAccounts) {}
+    public function __construct(
+        private readonly UnusedIssuerAccounts $unusedAccounts,
+        private readonly RecordTags $tags,
+    ) {}
 
     public function show(Group $group): View
     {
@@ -27,7 +33,19 @@ class GroupAdministrationController extends Controller
         return view('groups.administration', [
             'group' => $group,
             'unusedAccounts' => $this->unusedAccounts->list($group),
+            'tags' => $this->tags->ofGroup($group),
         ]);
+    }
+
+    /** Löscht ein Tag der Gruppe; es verschwindet von allen Rechnungen und Forderungen. */
+    public function destroyTag(Group $group, Tag $tag): RedirectResponse
+    {
+        $this->authorize('delete', $tag);
+
+        $this->tags->delete($tag);
+
+        return redirect()->route('groups.administration', $group)->withFragment('tags')
+            ->with(self::STATUS, __('Das Tag „:name“ wurde gelöscht.', ['name' => $tag->name]));
     }
 
     public function destroyAccount(Group $group, InvoiceIssuerAccount $invoiceIssuerAccount): RedirectResponse

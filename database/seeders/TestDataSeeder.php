@@ -24,6 +24,7 @@ use Database\Seeders\Concerns\SeedsContacts;
 use Database\Seeders\Concerns\SeedsDocuments;
 use Database\Seeders\Concerns\SeedsInvoicesAndCosts;
 use Database\Seeders\Concerns\SeedsLeases;
+use Database\Seeders\Concerns\SeedsTags;
 use Database\Seeders\Concerns\TracksSeedContext;
 use Illuminate\Database\Seeder;
 use Symfony\Component\Yaml\Yaml;
@@ -51,6 +52,7 @@ class TestDataSeeder extends Seeder
     use SeedsDocuments;
     use SeedsInvoicesAndCosts;
     use SeedsLeases;
+    use SeedsTags;
     use TracksSeedContext;
 
     private const RENTAL_UNIT_TYPES = ['Wohnung', 'Garage', 'Stellplatz'];

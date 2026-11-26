@@ -79,6 +79,7 @@ class FakeApi:
                 (r"/management-groups/(\d+)/billing-intervals", self.list_intervals),
                 (r"/management-units", self.plain("management-units")), (r"/rental-units", self.plain("rental-units")),
                 (r"/leases", self.plain("leases")), (r"/leases/(\d+)", self.show_lease), (r"/invoices", self.list_invoices),
+                (r"/tags", self.list_tags),
             ],
             "POST": [
                 (r"/login", self.login), (r"/logout", self.ok), (r"/users", self.create_user), (r"/groups", self.create_group),
@@ -94,7 +95,7 @@ class FakeApi:
                 (r"/accounts/(\d+)/balance-bookings", self.create_balance),
                 (r"/management-units", self.creator("management-units")), (r"/rental-units", self.creator("rental-units")),
                 (r"/leases", self.create_lease), (r"/lease-intervals", self.creator("lease-intervals")),
-                (r"/settlement-claims", self.creator("settlement-claims")), (r"/invoices", self.create_invoice),
+                (r"/settlement-claims", self.create_claim), (r"/invoices", self.create_invoice),
                 (r"/invoices/(\d+)/file", self.attach_file), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
@@ -108,11 +109,14 @@ class FakeApi:
                 (r"/management-groups/(\d+)", self.update_management_group), (r"/lease-intervals/(\d+)", self.update_interval),
                 (r"/billing-templates/(\d+)", self.update_template),
                 (r"/invoices/(\d+)", self.update_invoice),
+                (r"/invoices/(\d+)/tags", self.tag_setter("invoices")),
+                (r"/settlement-claims/(\d+)/tags", self.tag_setter("settlement-claims")),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
-            "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account)],
+            "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account),
+                       (r"/tags/(\d+)", self.delete_tag)],
         }.get(method, [])
 
     # --- Allgemein ----------------------------------------------------------
@@ -326,10 +330,48 @@ class FakeApi:
         if body.get("settled_via_billing") and costable_type != "lease":
             raise ApiError("POST", "/invoices", 422, {"message": "nur am Mietvertrag",
                                                       "errors": {"settled_via_billing": ["nur am Mietvertrag"]}})
+        body = {**body, "tags": self._tag_objects(body.get("tags") or [])}
         return self._add("invoices", {**body, "amount": body.get("amount") or body["segments"][0]["amount"],
                                       "costable_type": costable_type, "costable_id": int(costable_id),
                                       "settled_via_billing": body.get("settled_via_billing", costable_type == "lease"),
                                       "file_path": None, "costs": [{"id": 0}]})
+
+    # KI-generiert
+    def _tag_objects(self, names, group_id=None):
+        """Wie die echte API: Tags als Objekte, gleichnamige (Groß/klein egal) nur einmal."""
+        tags = []
+        for name in names:
+            tag = next((t for t in self.data["tags"] if t["name"].lower() == name.lower()), None)
+            tags.append(tag or self._add("tags", {"name": name, "group_id": group_id}))
+        return [{"id": tag["id"], "name": tag["name"]} for tag in tags]
+
+    # KI-generiert
+    def create_claim(self, body, query, files):
+        return self._add("settlement-claims", {**body, "tags": self._tag_objects(body.get("tags") or [])})
+
+    # KI-generiert
+    def tag_setter(self, kind):
+        def set_tags(record_id, body, query, files):
+            record = self._get(kind, record_id)
+            record["tags"] = self._tag_objects(body["tags"])
+            return record["tags"]
+        return set_tags
+
+    # KI-generiert
+    def list_tags(self, body, query, files):
+        name = query.get("name", [None])[0]
+        group_id = query.get("group_id", [None])[0]
+        return [t for t in self.data["tags"]
+                if (name is None or t["name"].lower() == name.lower())
+                and (group_id is None or str(t["group_id"]) == group_id)]
+
+    # KI-generiert
+    def delete_tag(self, tag_id, body, query, files):
+        self.data["tags"] = [t for t in self.data["tags"] if t["id"] != int(tag_id)]
+        for kind in ("invoices", "settlement-claims"):
+            for record in self.data[kind]:
+                record["tags"] = [t for t in record.get("tags") or [] if t["id"] != int(tag_id)]
+        return None
 
     # KI-generiert
     def update_invoice(self, invoice_id, body, query, files):

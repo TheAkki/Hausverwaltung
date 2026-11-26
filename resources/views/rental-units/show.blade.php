@@ -14,7 +14,7 @@
                 <dl class="grid grid-cols-4 gap-4 text-sm">
                     <div>
                         <dt class="text-gray-500">{{ __('Größe') }}</dt>
-                        <dd class="text-gray-900">{{ $rentalUnit->size ? number_format($rentalUnit->size, 0).' m²' : '–' }}</dd>
+                        <dd class="text-gray-900">{{ $rentalUnit->size ? area($rentalUnit->size).' m²' : '–' }}</dd>
                     </div>
                     <div>
                         <dt class="text-gray-500">{{ __('Beschreibung') }}</dt>

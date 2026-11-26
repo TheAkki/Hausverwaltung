@@ -10,13 +10,15 @@ use App\Models\InvoiceIssuer;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\Tenant;
+use App\Services\Tags\TagTransfer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Verschiebt eine Verwaltungsgruppe in eine andere Benutzergruppe und nimmt ihre
  * Stammdaten mit (Mieter, Rechnungssteller samt Kundenkonten, eigene Kategorien) und
- * ihre Standardvorlage (ReferenceIntegrity):
+ * ihre Standardvorlage (ReferenceIntegrity) sowie die Tags ihrer Rechnungen und
+ * Forderungen (TagTransfer):
  *
  * - gibt es in der neuen Gruppe schon einen gleichen Eintrag, wird dieser verwendet;
  * - verwendet nur diese Verwaltungsgruppe den Eintrag, zieht er mit um;
@@ -34,7 +36,7 @@ final class ManagementGroupTransfer
 
     private const CATEGORY_PIVOT_TABLE = 'management_group_cost_category';
 
-    public function __construct(private readonly MasterDataCopier $copier) {}
+    public function __construct(private readonly MasterDataCopier $copier, private readonly TagTransfer $tags) {}
 
     public function move(ManagementGroup $managementGroup, int $targetGroupId): TransferReport
     {
@@ -51,6 +53,7 @@ final class ManagementGroupTransfer
             $this->moveIssuers($idsByType, $targetGroupId, $report);
             $this->moveCategories($managementGroup, $idsByType, $targetGroupId, $report);
             $this->moveTemplate($managementGroup, $targetGroupId, $report);
+            $this->tags->move($idsByType, $targetGroupId, $report);
 
             ManagementGroup::whereKey($managementGroup->id)->update(['user_group_id' => $targetGroupId]);
             $managementGroup->user_group_id = $targetGroupId;

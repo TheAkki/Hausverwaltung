@@ -536,7 +536,9 @@ trait SeedsBuchungen
                 $claim->update($values);
             }
 
-            $this->attachForderungFile($claim, $forderungData['Forderung'] ?? null, "Forderung-{$key} des Mietvertrags \"{$lease->rentalUnit->label()}\" (Id {$lease->id})");
+            $context = "Forderung-{$key} des Mietvertrags \"{$lease->rentalUnit->label()}\" (Id {$lease->id})";
+            $this->attachForderungFile($claim, $forderungData['Forderung'] ?? null, $context);
+            $this->seedTags($claim, $forderungData, $context);
         }
     }
 

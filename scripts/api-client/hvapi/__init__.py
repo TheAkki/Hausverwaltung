@@ -10,11 +10,12 @@ from .admin import Admin
 from .invoices import Invoices
 from .masterdata import MasterData
 from .structure import Structure
+from .tags import Tags
 
 
-class Hausverwaltung(MasterData, Structure, Invoices):
+class Hausverwaltung(MasterData, Structure, Invoices, Tags):
     """Alle Funktionen für den Import der eigenen Daten (Stammdaten, Verwaltungsstruktur,
-    Rechnungen, Buchungen)."""
+    Rechnungen, Buchungen, Tags)."""
 
 
 __all__ = ["Admin", "Hausverwaltung"]
