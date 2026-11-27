@@ -59,6 +59,8 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   springt die Seite nicht mehr an den Anfang, sondern zum Rahmen des Formulars, auch
   bei einem Eingabefehler. Bearbeiten-Seiten kehren zum passenden Rahmen der
   Übersichtsseite zurück.
+- **Abgelaufene Mietverträge** sind auf der Seite eines Mieters ausgegraut, wie in der
+  Mietvertragsliste und auf der Seite der Mieteinheit.
 - **Fläche mit zwei Nachkommastellen** auf der Seite einer Mieteinheit (z. B. „72,50 m²“).
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.

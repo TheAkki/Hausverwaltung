@@ -215,7 +215,7 @@ class TenantTest extends TestCase
         }
 
         $response = $this->actingAs($user)->get(route('tenants.show', $tenant))->assertOk()
-            ->assertSeeInOrder(['text-gray-400" data-expired-lease', 'Wohnung (EG)', '<li class="py-2 "', 'Wohnung (OG)'], false);
+            ->assertSeeInOrder(['class="py-2 text-gray-400"', 'data-expired-lease', 'Wohnung (EG)', 'class="py-2 "', 'Wohnung (OG)'], false);
 
         $this->assertSame(1, substr_count($response->getContent(), 'data-expired-lease'));
     }
