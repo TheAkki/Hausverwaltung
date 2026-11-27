@@ -41,7 +41,7 @@
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-3">
-                    <h3 class="font-semibold">{{ __('Kundenaccounts') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::ISSUER_ACCOUNTS }}" class="font-semibold">{{ __('Kundenaccounts') }}</h3>
                     <a href="{{ route('invoice-issuer-accounts.create', ['invoice_issuer_id' => $invoiceIssuer->id]) }}" class="text-sm text-gray-600 hover:underline">
                         {{ __('Neuer Kundenaccount') }}
                     </a>

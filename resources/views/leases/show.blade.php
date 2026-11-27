@@ -63,7 +63,7 @@
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="font-semibold">{{ __('Mietintervalle') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::LEASE_INTERVALS }}" class="font-semibold">{{ __('Mietintervalle') }}</h3>
                     <a href="{{ route('lease-intervals.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
                         {{ __('Neues Mietintervall') }}
                     </a>
@@ -99,6 +99,7 @@
                                     @if ($sortedIntervals->count() > 1 && $interval->is($sortedIntervals->last()))
                                         <form method="POST" action="{{ route('lease-intervals.destroy', $interval) }}" onsubmit="return confirm('{{ __('Letztes Mietintervall wirklich löschen?') }}')">
                                             @csrf
+                                            <x-return-section :name="\App\Support\PageSection::LEASE_INTERVALS" />
                                             @method('DELETE')
                                             <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                         </form>
@@ -111,7 +112,7 @@
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="mietzahlungen">
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_RENT_PAYMENTS }}">
                 <h3 class="font-semibold mb-4">{{ __('Mietzahlungen') }}</h3>
                 @php
                     $rentPayments = $lease->leaseIntervals->flatMap->rentPayments->sortByDesc('period_date');
@@ -187,6 +188,7 @@
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('rent-payments.update', $payment) }}" class="flex items-center gap-2">
                                         @csrf
+                                        <x-return-section :name="\App\Support\PageSection::LEASE_RENT_PAYMENTS" />
                                         @method('PUT')
                                         <input type="date" name="booking_date" value="{{ ($payment->booking_date ?? $payment->period_date)->toDateString() }}" class="border-gray-300 rounded-md shadow-sm text-sm {{ $payment->isOpen() ? 'text-gray-400' : '' }}" @if (! $payment->isOpen()) onchange="this.form.submit()" @endif>
                                 </td>
@@ -220,7 +222,7 @@
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="forderungen">
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_CLAIMS }}">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Forderungen') }}</h3>
                     <a href="{{ route('settlement-claims.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
@@ -255,6 +257,7 @@
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('settlement-claims.update', $claim) }}" class="flex items-center gap-2">
                                         @csrf
+                                        <x-return-section :name="\App\Support\PageSection::LEASE_CLAIMS" />
                                         @method('PUT')
                                         <input type="hidden" name="billing_interval_id" value="{{ $claim->billing_interval_id }}">
                                         <input type="hidden" name="date" value="{{ $claim->date->toDateString() }}">
@@ -274,6 +277,7 @@
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('settlement-claims.destroy', $claim) }}" onsubmit="return confirm('{{ __('Forderung wirklich löschen?') }}')">
                                         @csrf
+                                        <x-return-section :name="\App\Support\PageSection::LEASE_CLAIMS" />
                                         @method('DELETE')
                                         <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                     </form>
@@ -289,7 +293,7 @@
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="rechnungen">
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_INVOICES }}">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Rechnungen') }}</h3>
                     <a href="{{ route('invoices.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
@@ -323,6 +327,7 @@
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('invoices.destroy', $invoice) }}" onsubmit="return confirm('{{ __('Rechnung wirklich löschen?') }}')">
                                         @csrf
+                                        <x-return-section :name="\App\Support\PageSection::LEASE_INVOICES" />
                                         @method('DELETE')
                                         <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                     </form>
@@ -338,7 +343,7 @@
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="documents" data-lease-documents>
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_DOCUMENTS }}" data-lease-documents>
                 <h3 class="font-semibold mb-2">{{ __('Dokumente') }}</h3>
                 @if (session('lease-documents-status'))
                     <p class="text-sm text-green-700 mb-2" data-lease-documents-status>{{ session('lease-documents-status') }}</p>
@@ -353,6 +358,7 @@
 
                 <form id="document-checks-form" method="POST" action="{{ route('leases.document-checks.update', $lease) }}">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                     @method('PUT')
                 </form>
 
@@ -376,6 +382,7 @@
                                             <a href="{{ route('files.lease-document', $status->document) }}" class="hover:underline">{{ $status->document->original_name }}</a>
                                             <form method="POST" action="{{ route('lease-documents.destroy', $status->document) }}" class="inline" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
                                                 @csrf
+                                                <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                                                 @method('DELETE')
                                                 <button type="submit" class="text-red-600 hover:underline ml-2">{{ __('Entfernen') }}</button>
                                             </form>
@@ -410,6 +417,7 @@
                                     <td class="py-2">
                                         <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex items-center gap-2 justify-end">
                                             @csrf
+                                            <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                                             <input type="hidden" name="slot" value="{{ $status->slot->value }}">
                                             <input name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" required class="text-xs max-w-[14rem]"
                                                    aria-label="{{ __('Datei für :slot', ['slot' => $status->slot->label()]) }}">
@@ -437,6 +445,7 @@
                             </span>
                             <form method="POST" action="{{ route('lease-documents.destroy', $document) }}" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
                                 @csrf
+                                <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                                 @method('DELETE')
                                 <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                             </form>
@@ -448,6 +457,7 @@
 
                 <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                     <div class="flex-1 min-w-[12rem]">
                         <x-input-label for="file" :value="__('Datei hochladen (PDF, Word, Bild)')" />
                         <input id="file" name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" required class="mt-1 block w-full text-sm">

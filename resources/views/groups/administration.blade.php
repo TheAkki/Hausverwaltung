@@ -17,11 +17,12 @@
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" data-unused-issuer-accounts>
                 <div class="flex justify-between items-center mb-2">
-                    <h3 class="font-semibold">{{ __('Leere Kundenaccounts') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::UNUSED_ISSUER_ACCOUNTS }}" class="font-semibold">{{ __('Leere Kundenaccounts') }}</h3>
                     @if ($unusedAccounts->isNotEmpty())
                         <form method="POST" action="{{ route('groups.unused-issuer-accounts.destroy-all', $group) }}"
                               onsubmit="return confirm('{{ __('Alle leeren Kundenaccounts dieser Gruppe löschen?') }}')">
                             @csrf
+                            <x-return-section :name="\App\Support\PageSection::UNUSED_ISSUER_ACCOUNTS" />
                             @method('DELETE')
                             <x-danger-button>{{ __('Alle löschen') }} ({{ $unusedAccounts->count() }})</x-danger-button>
                         </form>
@@ -56,6 +57,7 @@
                                             <form method="POST" action="{{ route('groups.unused-issuer-accounts.destroy', [$group, $account]) }}" class="inline"
                                                   onsubmit="return confirm('{{ __('Diesen Kundenaccount löschen?') }}')">
                                                 @csrf
+                                                <x-return-section :name="\App\Support\PageSection::UNUSED_ISSUER_ACCOUNTS" />
                                                 @method('DELETE')
                                                 <button type="submit" class="text-red-600 hover:underline">{{ __('Löschen') }}</button>
                                             </form>
@@ -68,7 +70,7 @@
                 @endif
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="document-warnings" data-document-warnings>
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::GROUP_DOCUMENT_WARNINGS }}" data-document-warnings>
                 <h3 class="font-semibold mb-2">{{ __('Dokumenten-Warnung') }}</h3>
                 <p class="text-sm text-gray-600 mb-4">
                     {{ __('Welche Dokumente jedes Mietvertrags dieser Gruppe geprüft werden und ab wann ein Fehlen unter „Fehlende Dokumente“ erscheint. Im Mietvertrag lässt sich die Prüfung je Dokument zusätzlich abschalten.') }}
@@ -77,6 +79,7 @@
 
                 <form method="POST" action="{{ route('groups.document-warnings.update', $group) }}">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::GROUP_DOCUMENT_WARNINGS" />
                     @method('PUT')
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left">

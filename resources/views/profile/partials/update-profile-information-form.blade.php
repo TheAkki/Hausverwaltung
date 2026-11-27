@@ -1,4 +1,4 @@
-<section>
+<section id="{{ \App\Support\PageSection::PROFILE_INFORMATION }}">
     <header>
         <h2 class="text-lg font-medium text-gray-900">
             {{ __('Profile Information') }}
@@ -11,10 +11,12 @@
 
     <form id="send-verification" method="post" action="{{ route('verification.send') }}">
         @csrf
+        <x-return-section :name="\App\Support\PageSection::PROFILE_INFORMATION" />
     </form>
 
     <form method="post" action="{{ route('profile.update') }}" class="mt-6 space-y-6">
         @csrf
+        <x-return-section :name="\App\Support\PageSection::PROFILE_INFORMATION" />
         @method('patch')
 
         <div>

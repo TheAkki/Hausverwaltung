@@ -8,6 +8,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <form method="POST" action="{{ route('invoice-issuer-accounts.update', $invoiceIssuerAccount) }}" class="space-y-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::ISSUER_ACCOUNTS" />
                     @method('PUT')
 
                     <div>
@@ -47,6 +48,7 @@
 
                 <form method="POST" action="{{ route('invoice-issuer-accounts.destroy', $invoiceIssuerAccount) }}" class="mt-6 pt-6 border-t" onsubmit="return confirm('{{ __('Kundenaccount wirklich löschen?') }}')">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::ISSUER_ACCOUNTS" />
                     @method('DELETE')
                     <x-danger-button>{{ __('Entfernen') }}</x-danger-button>
                 </form>

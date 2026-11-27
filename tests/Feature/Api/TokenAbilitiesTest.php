@@ -175,7 +175,7 @@ class TokenAbilitiesTest extends TestCase
         $tokenId = $this->idOf($this->bearer([]));
 
         $this->actingAs($this->user)->put(route('profile.api-tokens.update', $tokenId), ['name' => 'Test', 'abilities' => [ApiTokens::ABILITY_EXPORT]])
-            ->assertRedirect(route('profile.edit'));
+            ->assertRedirect(route('profile.edit').'#api-access');
         $this->assertSame([ApiTokens::ABILITY_EXPORT], PersonalAccessToken::find($tokenId)->abilities);
 
         // Keine Checkbox angehakt: alle Berechtigungen entzogen.

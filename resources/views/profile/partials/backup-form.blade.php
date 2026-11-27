@@ -1,4 +1,4 @@
-<section>
+<section id="{{ \App\Support\PageSection::PROFILE_BACKUP }}">
     <header>
         <h2 class="text-lg font-medium text-gray-900">
             {{ __('Backup') }}
@@ -26,6 +26,7 @@
 
         <form method="post" action="{{ route('backup.import') }}" enctype="multipart/form-data" class="space-y-3">
             @csrf
+            <x-return-section :name="\App\Support\PageSection::PROFILE_BACKUP" />
 
             <div>
                 <x-input-label for="backup" :value="__('Backup importieren (ZIP-Datei)')" />

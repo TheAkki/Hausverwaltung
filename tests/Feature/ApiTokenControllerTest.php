@@ -20,7 +20,7 @@ class ApiTokenControllerTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('profile.api-tokens.store'), ['token_name' => 'Import-Script']);
 
-        $response->assertRedirect(route('profile.edit'))->assertSessionHas('status', ApiTokenController::STATUS_CREATED);
+        $response->assertRedirect(route('profile.edit').'#api-access')->assertSessionHas('status', ApiTokenController::STATUS_CREATED);
         $plain = session(ApiTokenController::SESSION_PLAIN_TOKEN);
         $this->assertSame('Import-Script', $user->tokens()->sole()->name);
 
@@ -50,9 +50,23 @@ class ApiTokenControllerTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->actingAs($user)->post(route('profile.api-tokens.store'), ['token_name' => ''])
+        $this->actingAs($user)->from(route('profile.edit'))->post(route('profile.api-tokens.store'), ['token_name' => ''])
+            ->assertRedirect(route('profile.edit').'#api-access')
             ->assertSessionHasErrorsIn('apiToken', 'token_name');
         $this->assertSame(0, $user->tokens()->count());
+    }
+
+    // KI-generiert
+    public function test_every_token_action_returns_to_the_api_access_section(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('Laptop')->accessToken;
+
+        $this->actingAs($user)->get(route('profile.edit'))->assertSee('id="api-access"', false);
+        $this->put(route('profile.api-tokens.update', $token->id), ['name' => 'Laptop', 'abilities' => ['read']])
+            ->assertRedirect(route('profile.edit').'#api-access');
+        $this->from(route('profile.edit'))->put(route('profile.api-tokens.update', $token->id), ['name' => ''])
+            ->assertRedirect(route('profile.edit').'#api-access')->assertSessionHasErrorsIn('apiToken', 'name');
     }
 
     // KI-generiert
@@ -66,7 +80,7 @@ class ApiTokenControllerTest extends TestCase
         $this->assertSame(1, $owner->tokens()->count());
 
         $this->actingAs($owner)->delete(route('profile.api-tokens.destroy', $token->id))
-            ->assertRedirect(route('profile.edit'))->assertSessionHas('status', ApiTokenController::STATUS_REVOKED);
+            ->assertRedirect(route('profile.edit').'#api-access')->assertSessionHas('status', ApiTokenController::STATUS_REVOKED);
         $this->assertSame(0, $owner->tokens()->count());
         $this->actingAs($owner)->get(route('profile.edit'))->assertSee(__('Token widerrufen.'));
     }

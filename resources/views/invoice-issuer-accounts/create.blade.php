@@ -8,6 +8,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <form method="POST" action="{{ route('invoice-issuer-accounts.store') }}" class="space-y-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::ISSUER_ACCOUNTS" />
                     <input type="hidden" name="invoice_issuer_id" value="{{ $invoiceIssuer->id }}">
 
                     <div>

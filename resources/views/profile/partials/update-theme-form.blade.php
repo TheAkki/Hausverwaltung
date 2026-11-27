@@ -1,4 +1,4 @@
-<section>
+<section id="{{ \App\Support\PageSection::PROFILE_THEME }}">
     <header>
         <h2 class="text-lg font-medium text-gray-900">
             {{ __('Theme') }}
@@ -12,6 +12,7 @@
 
     <form method="post" action="{{ route('profile.theme.update') }}" class="mt-6 space-y-6">
         @csrf
+        <x-return-section :name="\App\Support\PageSection::PROFILE_THEME" />
         @method('patch')
 
         <div>

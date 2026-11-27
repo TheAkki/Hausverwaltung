@@ -1,4 +1,4 @@
-<section>
+<section id="{{ \App\Http\Controllers\ApiTokenController::FRAGMENT }}">
     <header>
         <h2 class="text-lg font-medium text-gray-900">
             {{ __('API-Zugang') }}
@@ -30,6 +30,7 @@
 
     <form method="post" action="{{ route('profile.api-tokens.store') }}" class="mt-6 flex items-end gap-4">
         @csrf
+        <x-return-section :name="\App\Support\PageSection::PROFILE_API_ACCESS" />
         <div class="flex-1">
             <x-input-label for="token_name" :value="__('Name des Tokens')" />
             <x-text-input id="token_name" name="token_name" type="text" class="mt-1 block w-full" :placeholder="__('z. B. Import-Script Laptop')" required />
@@ -63,6 +64,7 @@
                         <td class="py-2">
                             <form method="post" action="{{ route('profile.api-tokens.update', $token->id) }}" id="token-form-{{ $token->id }}" class="flex flex-wrap items-center gap-3" data-api-token-abilities="{{ $token->id }}">
                                 @csrf
+                                <x-return-section :name="\App\Support\PageSection::PROFILE_API_ACCESS" />
                                 @method('put')
                                 @foreach (\App\Services\ApiTokens::ABILITIES as $ability)
                                     <label class="inline-flex items-center gap-1">
@@ -76,6 +78,7 @@
                         <td class="py-2 text-right">
                             <form method="post" action="{{ route('profile.api-tokens.destroy', $token->id) }}">
                                 @csrf
+                                <x-return-section :name="\App\Support\PageSection::PROFILE_API_ACCESS" />
                                 @method('delete')
                                 <button type="submit" class="text-red-600 hover:underline">{{ __('Widerrufen') }}</button>
                             </form>

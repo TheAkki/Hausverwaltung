@@ -8,6 +8,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6 space-y-6">
                 <form method="POST" action="{{ route('balance-bookings.update', $booking) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::BALANCE_BOOKINGS" />
                     @method('PUT')
                     @include('balance-bookings._fields', ['booking' => $booking])
                     <div class="sm:col-span-2 flex items-center gap-4">
@@ -18,6 +19,7 @@
 
                 <form method="POST" action="{{ route('balance-bookings.destroy', $booking) }}" onsubmit="return confirm('{{ __('Saldenbuchung wirklich löschen?') }}')" class="border-t pt-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::BALANCE_BOOKINGS" />
                     @method('DELETE')
                     <button type="submit" class="text-sm text-red-600 hover:underline">{{ __('Saldenbuchung löschen') }}</button>
                 </form>

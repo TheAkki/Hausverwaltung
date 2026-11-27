@@ -8,6 +8,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6 space-y-6">
                 <form method="POST" action="{{ route('account-transfers.update', $transfer) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::ACCOUNT_TRANSFERS" />
                     @method('PUT')
                     @foreach (['from_account_id' => __('Von Konto'), 'to_account_id' => __('Zu Konto')] as $field => $label)
                         <div>
@@ -43,6 +44,7 @@
 
                 <form method="POST" action="{{ route('account-transfers.destroy', $transfer) }}" onsubmit="return confirm('{{ __('Umbuchung wirklich löschen?') }}')" class="border-t pt-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::ACCOUNT_TRANSFERS" />
                     @method('DELETE')
                     <button type="submit" class="text-sm text-red-600 hover:underline">{{ __('Umbuchung löschen') }}</button>
                 </form>

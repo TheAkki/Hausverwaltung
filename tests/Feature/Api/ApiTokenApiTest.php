@@ -138,10 +138,10 @@ class ApiTokenApiTest extends TestCase
     public function test_the_profile_page_still_creates_and_revokes_tokens(): void
     {
         $this->actingAs($this->user)->post(route('profile.api-tokens.store'), ['token_name' => 'Web'])
-            ->assertRedirect(route('profile.edit'));
+            ->assertRedirect(route('profile.edit').'#api-access');
         $id = $this->user->tokens()->where('name', 'Web')->value('id');
 
-        $this->actingAs($this->user)->delete(route('profile.api-tokens.destroy', $id))->assertRedirect(route('profile.edit'));
+        $this->actingAs($this->user)->delete(route('profile.api-tokens.destroy', $id))->assertRedirect(route('profile.edit').'#api-access');
         $this->assertSame(0, $this->user->tokens()->where('name', 'Web')->count());
     }
 }

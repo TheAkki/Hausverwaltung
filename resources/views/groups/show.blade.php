@@ -22,7 +22,7 @@
             @endif
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                <h3 class="font-semibold mb-4">{{ __('Mitglieder') }}</h3>
+                <h3 id="{{ \App\Support\PageSection::GROUP_MEMBERS }}" class="font-semibold mb-4">{{ __('Mitglieder') }}</h3>
 
                 <table class="w-full text-sm text-left mb-4">
                     <thead class="text-gray-600">
@@ -45,6 +45,7 @@
                                     <td class="py-2 text-right space-x-2">
                                         <form method="POST" action="{{ route('groups.members.update', [$group, $member]) }}" class="inline">
                                             @csrf
+                                            <x-return-section :name="\App\Support\PageSection::GROUP_MEMBERS" />
                                             @method('PATCH')
                                             <input type="hidden" name="role" value="{{ $member->pivot->role === 'admin' ? 'user' : 'admin' }}">
                                             <button type="submit" class="text-gray-600 hover:underline">
@@ -54,6 +55,7 @@
                                         @unless ($member->id === $group->owner_id)
                                             <form method="POST" action="{{ route('groups.members.destroy', [$group, $member]) }}" class="inline">
                                                 @csrf
+                                                <x-return-section :name="\App\Support\PageSection::GROUP_MEMBERS" />
                                                 @method('DELETE')
                                                 <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                             </form>
@@ -68,6 +70,7 @@
                 @if ($canManage)
                     <form method="POST" action="{{ route('groups.members.store', $group) }}" class="flex items-end gap-4">
                         @csrf
+                        <x-return-section :name="\App\Support\PageSection::GROUP_MEMBERS" />
                         <div class="flex-1">
                             <x-input-label for="email" :value="__('Email des Benutzers')" />
                             <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" required />

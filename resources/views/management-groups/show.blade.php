@@ -26,7 +26,7 @@
             @endif
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="font-semibold">{{ __('Verwaltungseinheiten') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::MANAGEMENT_UNITS }}" class="font-semibold">{{ __('Verwaltungseinheiten') }}</h3>
                     <a href="{{ route('management-units.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
                         {{ __('Neue Verwaltungseinheit') }}
                     </a>
@@ -46,7 +46,7 @@
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="font-semibold">{{ __('Abrechnungsintervalle') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::BILLING_INTERVALS }}" class="font-semibold">{{ __('Abrechnungsintervalle') }}</h3>
                     <a href="{{ route('billing-intervals.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
                         {{ __('Neues Abrechnungsintervall') }}
                     </a>
@@ -69,7 +69,7 @@
             </div>
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                <details id="kostenkategorien">
+                <details id="{{ \App\Support\PageSection::MANAGEMENT_GROUP_COST_CATEGORIES }}">
                     <summary class="cursor-pointer text-sm font-semibold text-gray-700">{{ __('Abrechnungsschlüssel je Kostenkategorie') }}</summary>
                     <table class="w-full text-sm text-left mt-3">
                         <tbody class="divide-y">
@@ -81,6 +81,7 @@
                                         @if ($costCategory->is_relevant_for_billing)
                                             <form method="POST" action="{{ route('management-groups.cost-categories.update', [$managementGroup, $costCategory]) }}">
                                                 @csrf
+                                                <x-return-section :name="\App\Support\PageSection::MANAGEMENT_GROUP_COST_CATEGORIES" />
                                                 @method('PATCH')
                                                 <select name="allocation_key" class="border-gray-300 rounded-md shadow-sm text-sm" onchange="this.form.submit()">
                                                     <option value="person_count" @selected($assigned?->pivot?->allocation_key === 'person_count')>{{ __('Personenzahl') }}</option>
@@ -105,7 +106,7 @@
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="font-semibold">{{ __('Wartungsverträge') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::MAINTENANCE_CONTRACTS }}" class="font-semibold">{{ __('Wartungsverträge') }}</h3>
                     <a href="{{ route('maintenance-contracts.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
                         {{ __('Neuer Wartungsvertrag') }}
                     </a>
@@ -139,7 +140,7 @@
             @if ($managementGroup->kontosystemEnabled())
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                     <div class="flex justify-between items-center mb-4">
-                        <h3 class="font-semibold">{{ __('Konten') }}</h3>
+                        <h3 id="{{ \App\Support\PageSection::ACCOUNTS }}" class="font-semibold">{{ __('Konten') }}</h3>
                         <div class="space-x-3">
                             <a href="{{ route('account-overview.show', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">
                                 {{ __('Kontoübersicht') }}
@@ -180,6 +181,7 @@
                                     <td class="py-2">
                                         <form method="POST" action="{{ route('accounts.destroy', $account) }}" onsubmit="return confirm('{{ __('Konto wirklich löschen?') }}')" class="flex gap-3">
                                             @csrf
+                                            <x-return-section :name="\App\Support\PageSection::ACCOUNTS" />
                                             @method('DELETE')
                                             <a href="{{ route('accounts.edit', $account) }}" class="text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
                                             <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
@@ -193,9 +195,10 @@
                     </table>
 
                     @if ($managementGroup->accounts->count() >= 2)
-                        <h4 class="font-medium text-sm mb-2">{{ __('Geld zwischen Konten verschieben') }}</h4>
+                        <h4 id="{{ \App\Support\PageSection::NEW_ACCOUNT_TRANSFER }}" class="font-medium text-sm mb-2">{{ __('Geld zwischen Konten verschieben') }}</h4>
                         <form method="POST" action="{{ route('account-transfers.store') }}" class="grid grid-cols-2 gap-3 items-end" enctype="multipart/form-data">
                             @csrf
+                            <x-return-section :name="\App\Support\PageSection::NEW_ACCOUNT_TRANSFER" />
                             <input type="hidden" name="management_group_id" value="{{ $managementGroup->id }}">
 
                             <div>
@@ -243,7 +246,7 @@
                     @endif
 
                     @if ($transfers->isNotEmpty())
-                        <h4 class="font-medium text-sm mt-6 mb-2">{{ __('Umbuchungen') }}</h4>
+                        <h4 id="{{ \App\Support\PageSection::ACCOUNT_TRANSFERS }}" class="font-medium text-sm mt-6 mb-2">{{ __('Umbuchungen') }}</h4>
                         <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left" data-transfers>
                             <thead class="text-gray-600">
@@ -270,6 +273,7 @@
                                                     <x-receipt-link :record="$transfer" route="files.account-transfer" />
                                                     <form method="POST" action="{{ route('account-transfers.file.destroy', $transfer) }}" onsubmit="return confirm('{{ __('Beleg wirklich entfernen?') }}')">
                                                         @csrf
+                                                        <x-return-section :name="\App\Support\PageSection::ACCOUNT_TRANSFERS" />
                                                         @method('DELETE')
                                                         <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                                     </form>
@@ -277,6 +281,7 @@
                                             @else
                                                 <form method="POST" action="{{ route('account-transfers.file.store', $transfer) }}" enctype="multipart/form-data" class="flex items-center gap-2">
                                                     @csrf
+                                                    <x-return-section :name="\App\Support\PageSection::ACCOUNT_TRANSFERS" />
                                                     <input type="file" name="{{ \App\Services\RecordReceipt::FIELD_FILE }}" accept=".{{ implode(',.', \App\Support\FileStorage::ALLOWED_EXTENSIONS) }}" class="text-xs" required>
                                                     <button type="submit" class="text-gray-600 hover:underline">{{ __('Hochladen') }}</button>
                                                 </form>

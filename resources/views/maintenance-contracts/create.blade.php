@@ -8,6 +8,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <form method="POST" action="{{ route('maintenance-contracts.store') }}" class="space-y-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::MAINTENANCE_CONTRACTS" />
                     <input type="hidden" name="management_group_id" value="{{ $managementGroup->id }}">
 
                     <div>

@@ -8,6 +8,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <form method="POST" action="{{ route('maintenance-contracts.update', $maintenanceContract) }}" class="space-y-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::MAINTENANCE_CONTRACTS" />
                     @method('PUT')
 
                     <div>
@@ -46,6 +47,7 @@
                         <a href="{{ route('management-groups.show', $maintenanceContract->managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Abbrechen') }}</a>
                         <form method="POST" action="{{ route('maintenance-contracts.destroy', $maintenanceContract) }}" onsubmit="return confirm('{{ __('Wirklich löschen?') }}')">
                             @csrf
+                            <x-return-section :name="\App\Support\PageSection::MAINTENANCE_CONTRACTS" />
                             @method('DELETE')
                             <button type="submit" class="text-sm text-red-600 hover:underline">{{ __('Löschen') }}</button>
                         </form>

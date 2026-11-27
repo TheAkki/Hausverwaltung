@@ -4,6 +4,7 @@ use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Exceptions\SettlementNotAllowedException;
 use App\Http\Middleware\ForcePasswordChange;
+use App\Http\Middleware\KeepPageSection;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TransactionPerRequest;
 use Illuminate\Foundation\Application;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            KeepPageSection::class,
             SetLocale::class,
             ForcePasswordChange::class,
             TransactionPerRequest::class,

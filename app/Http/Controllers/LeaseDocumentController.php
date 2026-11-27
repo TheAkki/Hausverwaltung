@@ -6,6 +6,7 @@ use App\Models\Lease;
 use App\Models\LeaseDocument;
 use App\Services\AttachedDocuments;
 use App\Services\LeaseDocuments\LeaseDocumentSlots;
+use App\Support\PageSection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,7 @@ use Illuminate\Http\Request;
 class LeaseDocumentController extends Controller
 {
     /** Anker des Dokumentenbereichs auf der Mietvertragsseite. */
-    public const FRAGMENT = 'documents';
+    public const FRAGMENT = PageSection::LEASE_DOCUMENTS;
 
     public function __construct(
         private readonly AttachedDocuments $documents,

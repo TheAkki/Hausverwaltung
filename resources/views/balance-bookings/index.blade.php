@@ -13,7 +13,7 @@
                 <p class="text-sm text-gray-500 mb-4">{{ __('Eine Saldenbuchung legt den Kontostand zu Beginn oder am Ende eines Tages fest; die Buchungshöhe ergibt sich aus der Differenz zum berechneten Stand.') }}</p>
 
                 <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left" data-balance-bookings>
+                <table id="{{ \App\Support\PageSection::BALANCE_BOOKINGS }}" class="w-full text-sm text-left" data-balance-bookings>
                     <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
                         <tr>
                             <th class="px-4 py-3">{{ __('Datum') }}</th>
@@ -52,9 +52,10 @@
 
             @if ($managementGroup->accounts->isNotEmpty())
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                    <h3 class="font-semibold mb-4">{{ __('Neue Saldenbuchung') }}</h3>
+                    <h3 id="{{ \App\Support\PageSection::NEW_BALANCE_BOOKING }}" class="font-semibold mb-4">{{ __('Neue Saldenbuchung') }}</h3>
                     <form method="POST" action="{{ route('balance-bookings.store', $managementGroup) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         @csrf
+                        <x-return-section :name="\App\Support\PageSection::NEW_BALANCE_BOOKING" />
                         <div class="sm:col-span-2">
                             <x-input-label for="account_id" :value="__('Konto')" />
                             <select id="account_id" name="account_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" required>

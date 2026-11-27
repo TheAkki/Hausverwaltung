@@ -1,5 +1,5 @@
 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-    <h3 class="font-semibold mb-4">{{ __('Kosten') }}</h3>
+    <h3 id="{{ \App\Support\PageSection::INVOICE_COSTS }}" class="font-semibold mb-4">{{ __('Kosten') }}</h3>
     @php
         $anyCostUsesKontosystem = $invoice->costs->contains(fn ($cost) => $cost->managementGroup()?->kontosystemEnabled());
     @endphp
@@ -44,6 +44,7 @@
                     <td class="py-2">
                         <form method="POST" action="{{ route('costs.update', $cost) }}" class="flex items-center gap-2">
                             @csrf
+                            <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                             @method('PUT')
                             <input type="hidden" name="billing_interval_id" value="{{ $cost->billing_interval_id }}">
                             <input type="date" name="period_date" value="{{ optional($cost->period_date)->toDateString() }}" class="w-36 border-gray-300 rounded-md shadow-sm text-sm" onchange="this.form.submit()">
@@ -98,6 +99,7 @@
                                 <summary class="text-indigo-600 hover:underline cursor-pointer">{{ __('Teilen') }}</summary>
                                 <form method="POST" action="{{ route('costs.split', $cost) }}" class="mt-2 flex flex-col gap-2 w-48">
                                     @csrf
+                                    <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                                     <label class="text-xs text-gray-500">
                                         {{ __('Betrag (abzuspalten)') }}
                                         <input type="number" step="0.01" data-money min="{{ $cost->amount < 0 ? money_input($cost->amount) : '0.01' }}" max="{{ $cost->amount < 0 ? '-0.01' : money_input($cost->amount) }}" name="amount" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm" required>
@@ -118,6 +120,7 @@
                     <td class="py-2">
                         <form method="POST" action="{{ route('costs.destroy', $cost) }}" onsubmit="return confirm('{{ __('Kostenzeile wirklich löschen?') }}')">
                             @csrf
+                            <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                             @method('DELETE')
                             <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                         </form>
@@ -134,6 +137,7 @@
             <p class="text-xs text-gray-500 mb-2">{{ __('Erzeugt die fehlenden Kostenzeilen für alle Perioden seit Beginn dieser wiederkehrenden Rechnung bis zum gewählten Datum (bereits vorhandene Perioden werden übersprungen).') }}</p>
             <form method="POST" action="{{ route('invoices.complete-series', $invoice) }}" class="grid grid-cols-3 gap-3 items-end">
                 @csrf
+                <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                 <div>
                     <x-input-label for="complete_series_cost_category_id" :value="__('Kategorie')" />
                     <select id="complete_series_cost_category_id" name="cost_category_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" required>
@@ -156,6 +160,7 @@
     <h4 class="font-medium text-sm mb-2">{{ __('Kostenzeile hinzufügen') }}</h4>
     <form method="POST" action="{{ route('costs.store') }}" class="grid grid-cols-2 gap-3 items-end">
         @csrf
+        <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
         <input type="hidden" name="invoice_id" value="{{ $invoice->id }}">
 
         @php

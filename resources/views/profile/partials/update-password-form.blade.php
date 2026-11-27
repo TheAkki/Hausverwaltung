@@ -1,4 +1,4 @@
-<section>
+<section id="{{ \App\Support\PageSection::PROFILE_PASSWORD }}">
     <header>
         <h2 class="text-lg font-medium text-gray-900">
             {{ __('Update Password') }}
@@ -11,6 +11,7 @@
 
     <form method="post" action="{{ route('password.update') }}" class="mt-6 space-y-6">
         @csrf
+        <x-return-section :name="\App\Support\PageSection::PROFILE_PASSWORD" />
         @method('put')
 
         <div>

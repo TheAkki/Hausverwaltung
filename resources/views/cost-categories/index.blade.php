@@ -33,7 +33,7 @@
                                 // Zeile den vollen Namen statt eingerückt nur den letzten Teil.
                                 $nested = $costCategory->isSubcategory() && in_array($costCategory->parentName(), $section['names'], true);
                             @endphp
-                            <tr>
+                            <tr id="{{ \App\Support\PageSection::costCategory($costCategory->id) }}">
                                 <td class="px-6 py-3" style="padding-left: {{ 1.5 + ($nested ? $costCategory->depth() : 0) * 1.25 }}rem">
                                     @if ($nested)
                                         <span class="text-gray-400">└</span>
@@ -53,6 +53,7 @@
                                              value as a hidden field), so flipping one never resets the other. --}}
                                         <form method="POST" action="{{ route('cost-categories.update', $costCategory) }}">
                                             @csrf
+                                            <x-return-section :name="\App\Support\PageSection::costCategory($costCategory->id)" />
                                             @method('PATCH')
                                             <input type="hidden" name="is_relevant_for_billing" value="0">
                                             <input type="checkbox" name="is_relevant_for_billing" value="1" onchange="this.form.submit()" @checked($costCategory->is_relevant_for_billing)>
@@ -68,6 +69,7 @@
                                     @elseif (Auth::user()->can('update', $costCategory))
                                         <form method="POST" action="{{ route('cost-categories.update', $costCategory) }}">
                                             @csrf
+                                            <x-return-section :name="\App\Support\PageSection::costCategory($costCategory->id)" />
                                             @method('PATCH')
                                             <input type="hidden" name="is_relevant_for_billing" value="{{ $costCategory->is_relevant_for_billing ? 1 : 0 }}">
                                             <input type="hidden" name="is_tax_relevant" value="0">

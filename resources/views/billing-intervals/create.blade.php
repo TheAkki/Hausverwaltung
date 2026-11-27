@@ -27,6 +27,7 @@
 
                 <form method="POST" action="{{ route('billing-intervals.store') }}" class="space-y-4">
                     @csrf
+                    <x-return-section :name="\App\Support\PageSection::BILLING_INTERVALS" />
                     <input type="hidden" name="management_group_id" value="{{ $managementGroup->id }}">
 
                     <div>

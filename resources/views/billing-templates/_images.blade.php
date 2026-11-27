@@ -6,7 +6,7 @@
     $templateImages = $billingTemplate->images()->get();
 @endphp
 
-<div data-template-images>
+<div id="{{ \App\Support\PageSection::TEMPLATE_IMAGES }}" data-template-images>
     <h3 class="font-semibold text-gray-800">{{ __('Weitere Bilder') }}</h3>
     <p class="text-xs text-gray-500 mt-1">
         {{ __('Im Template unter ihrem Namen einbindbar, z. B.') }}
@@ -32,6 +32,7 @@
                     @if ($editable)
                         <form method="POST" action="{{ route('billing-templates.images.destroy', [$billingTemplate, $image]) }}" onsubmit="return confirm('{{ __('Bild wirklich entfernen?') }}')">
                             @csrf
+                            <x-return-section :name="\App\Support\PageSection::TEMPLATE_IMAGES" />
                             @method('DELETE')
                             <button type="submit" class="text-sm text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                         </form>
@@ -44,6 +45,7 @@
     @if ($editable)
         <form method="POST" action="{{ route('billing-templates.images.store', $billingTemplate) }}" enctype="multipart/form-data" class="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             @csrf
+            <x-return-section :name="\App\Support\PageSection::TEMPLATE_IMAGES" />
             <div>
                 <x-input-label for="template_image" :value="__('Bild')" />
                 <input id="template_image" name="image" type="file" accept="image/*" class="mt-1 block w-full text-sm" required>

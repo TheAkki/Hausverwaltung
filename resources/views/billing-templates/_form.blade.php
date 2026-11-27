@@ -89,7 +89,10 @@
     </div>
 
     <div>
+        {{-- Name/Wert am Knopf: nur „Überprüfen“ kehrt zu diesem Abschnitt zurück, nicht „Speichern“. --}}
         <button type="submit" formaction="{{ route('billing-templates.check', $billingTemplate) }}"
+                id="{{ \App\Support\PageSection::TEMPLATE_CHECK }}"
+                name="{{ \App\Support\PageSection::FIELD }}" value="{{ \App\Support\PageSection::TEMPLATE_CHECK }}"
                 class="px-4 py-2 bg-white border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">
             {{ __('Template überprüfen') }}
         </button>

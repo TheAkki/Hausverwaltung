@@ -49,6 +49,12 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   `PUT …/document-checks`, `/api/groups/{id}/document-warnings`,
   `/api/missing-documents`), Seeder (`Dokumente` unter `Mietvertrag-*`,
   `Dokumenten-Warnung` unter `Group-*`), Python-Client und Backup.
+- **Die Seite bleibt beim Rahmen:** Nach dem Absenden eines Formulars – etwa „Token
+  erzeugen“, Kostenzeilen, Mitglieder, Konten und Umbuchungen, Dokumente, Mietintervalle,
+  Saldenbuchungen, Kategorien-Schalter, Template-Bilder und -Prüfung, Profil und Backup –
+  springt die Seite nicht mehr an den Anfang, sondern zum Rahmen des Formulars, auch
+  bei einem Eingabefehler. Bearbeiten-Seiten kehren zum passenden Rahmen der
+  Übersichtsseite zurück.
 - **Fläche mit zwei Nachkommastellen** auf der Seite einer Mieteinheit (z. B. „72,50 m²“).
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.
