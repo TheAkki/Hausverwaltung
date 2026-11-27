@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Lease;
+use App\Models\ManagementGroup;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -195,5 +197,26 @@ class TenantTest extends TestCase
         $tenant = Tenant::first();
         $response->assertRedirect(route('tenants.show', $tenant));
         $this->assertSame('DE89 3704 0044 0532 0130 00', $tenant->iban);
+    }
+
+    // KI-generiert
+    public function test_the_show_page_grays_out_expired_leases(): void
+    {
+        $this->travelTo('2026-06-15');
+        $user = User::factory()->create();
+        $group = $user->groups()->first();
+        $tenant = Tenant::create(['user_group_id' => $group->id, 'last_name' => 'Mustermann', 'street' => 'A', 'postal_code' => '1', 'city' => 'B']);
+        $unit = ManagementGroup::create(['description' => 'VG', 'user_group_id' => $group->id])
+            ->managementUnits()->create(['street' => 'Altweg 1', 'postal_code' => '1', 'city' => 'C']);
+        foreach ([['EG', '2020-01-01', '2025-12-31'], ['OG', '2026-01-01', null]] as [$description, $start, $end]) {
+            $rentalUnit = $unit->rentalUnits()->create(['type' => 'Wohnung', 'description' => $description, 'is_relevant_for_billing' => true]);
+            Lease::create(['rental_unit_id' => $rentalUnit->id, 'start_date' => $start, 'end_date' => $end, 'rent_adjustment_type' => 'fixed', 'cold_rent' => 500])
+                ->tenants()->attach($tenant->id);
+        }
+
+        $response = $this->actingAs($user)->get(route('tenants.show', $tenant))->assertOk()
+            ->assertSeeInOrder(['text-gray-400" data-expired-lease', 'Wohnung (EG)', '<li class="py-2 "', 'Wohnung (OG)'], false);
+
+        $this->assertSame(1, substr_count($response->getContent(), 'data-expired-lease'));
     }
 }

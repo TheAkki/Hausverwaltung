@@ -43,7 +43,7 @@
                 <h3 class="font-semibold mb-3">{{ __('Mietverträge') }}</h3>
                 <ul class="text-sm divide-y">
                     @forelse ($tenant->leases as $lease)
-                        <li class="py-2">
+                        <li class="py-2 {{ $lease->isExpired() ? 'text-gray-400' : '' }}" @if ($lease->isExpired()) data-expired-lease @endif>
                             <a href="{{ route('leases.show', $lease) }}" class="hover:underline">
                                 {{ $lease->rentalUnit->managementUnit->street }} &mdash; {{ $lease->rentalUnit->label() }}
                             </a>
