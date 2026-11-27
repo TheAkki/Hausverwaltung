@@ -49,6 +49,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   `PUT …/document-checks`, `/api/groups/{id}/document-warnings`,
   `/api/missing-documents`), Seeder (`Dokumente` unter `Mietvertrag-*`,
   `Dokumenten-Warnung` unter `Group-*`), Python-Client und Backup.
+- **Seed-Daten: Tippfehler bei Kontakten fallen auf:** Unbekannte Einträge unter
+  `Mieter-*`, `Rechnungssteller-*`, `Kundenaccount-*` und `Vermieter-*` (z. B. `Datei`
+  statt `Dateien`) brechen den Seed mit einem Vorschlag ab, statt still übergangen zu
+  werden. Mieter haben keine Festnetznummer: `Telefon` gilt dort ebenfalls als unbekannt.
 - **Die Seite bleibt beim Rahmen:** Nach dem Absenden eines Formulars – etwa „Token
   erzeugen“, Kostenzeilen, Mitglieder, Konten und Umbuchungen, Dokumente, Mietintervalle,
   Saldenbuchungen, Kategorien-Schalter, Template-Bilder und -Prüfung, Profil und Backup –
