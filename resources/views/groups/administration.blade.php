@@ -68,6 +68,53 @@
                 @endif
             </div>
 
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="document-warnings" data-document-warnings>
+                <h3 class="font-semibold mb-2">{{ __('Dokumenten-Warnung') }}</h3>
+                <p class="text-sm text-gray-600 mb-4">
+                    {{ __('Welche Dokumente jedes Mietvertrags dieser Gruppe geprüft werden und ab wann ein Fehlen unter „Fehlende Dokumente“ erscheint. Im Mietvertrag lässt sich die Prüfung je Dokument zusätzlich abschalten.') }}
+                </p>
+                <x-input-error :messages="collect($errors->getMessages())->filter(fn ($messages, $key) => str_starts_with($key, \App\Services\LeaseDocuments\DocumentWarningSettings::FIELD))->flatten()->all()" class="mb-2" />
+
+                <form method="POST" action="{{ route('groups.document-warnings.update', $group) }}">
+                    @csrf
+                    @method('PUT')
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="text-gray-600">
+                                <tr>
+                                    <th class="py-2">{{ __('Platzhalter') }}</th>
+                                    <th class="py-2">{{ __('Prüfen') }}</th>
+                                    <th class="py-2">{{ __('Warnung ab') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y">
+                                @foreach ($documentWarnings as $rule)
+                                    <tr data-document-warning="{{ $rule->slot->value }}">
+                                        <td class="py-2">{{ $rule->slot->label() }}</td>
+                                        <td class="py-2">
+                                            <input type="hidden" name="warnings[{{ $rule->slot->value }}][active]" value="0">
+                                            <input type="checkbox" name="warnings[{{ $rule->slot->value }}][active]" value="1" @checked($rule->active)
+                                                   aria-label="{{ __('Prüfen') }}: {{ $rule->slot->label() }}">
+                                        </td>
+                                        <td class="py-2">
+                                            <select name="warnings[{{ $rule->slot->value }}][warning_start]" class="border-gray-300 rounded-md shadow-sm text-sm"
+                                                    aria-label="{{ __('Warnung ab') }}: {{ $rule->slot->label() }}">
+                                                @foreach ($warningStarts as $start)
+                                                    <option value="{{ $start->value }}" @selected($rule->start === $start)>{{ $start->label() }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="flex justify-end mt-4">
+                        <x-primary-button>{{ __('Speichern') }}</x-primary-button>
+                    </div>
+                </form>
+            </div>
+
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="tags" data-group-tags>
                 <h3 class="font-semibold mb-2">{{ __('Tags') }}</h3>
                 <p class="text-sm text-gray-600 mb-4">

@@ -11,6 +11,7 @@ PAGE_SIZE = 2
 # Angemeldeter Benutzer, solange sich kein Test anders anmeldet (Konto aus beispiel/).
 DEFAULT_USER_EMAIL = "anna.beispiel@example.com"
 GLOBAL_CATEGORIES = ("Wasserversorgung", "Entwässerung", "Zinsen", "Tilgung")
+DOCUMENT_SLOTS = ("privacy", "contract", "handover_move_in", "handover_move_out", "deposit_receipt", "deposit_payout")
 
 
 class FakeApi:
@@ -25,6 +26,9 @@ class FakeApi:
         self.current_email = DEFAULT_USER_EMAIL
         # False bildet einen Server nach, der GET /user noch ohne persönliche Gruppe liefert.
         self.personal_group_supported = True
+        # Checkbox je (Mietvertrag, Platzhalter) und Dokumenten-Warnung je (Gruppe, Platzhalter).
+        self.document_checks = {}
+        self.warning_settings = {}
 
     # --- Hilfen -----------------------------------------------------------
 
@@ -80,6 +84,9 @@ class FakeApi:
                 (r"/management-units", self.plain("management-units")), (r"/rental-units", self.plain("rental-units")),
                 (r"/leases", self.plain("leases")), (r"/leases/(\d+)", self.show_lease), (r"/invoices", self.list_invoices),
                 (r"/tags", self.list_tags),
+                (r"/leases/(\d+)/document-status", self.document_status),
+                (r"/groups/(\d+)/document-warnings", self.document_warnings),
+                (r"/missing-documents", lambda body, query, files: self.data["missing-documents"]),
             ],
             "POST": [
                 (r"/login", self.login), (r"/logout", self.ok), (r"/users", self.create_user), (r"/groups", self.create_group),
@@ -113,6 +120,8 @@ class FakeApi:
                 (r"/settlement-claims/(\d+)/tags", self.tag_setter("settlement-claims")),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
+                (r"/leases/(\d+)/document-checks", self.set_document_checks),
+                (r"/groups/(\d+)/document-warnings", self.set_document_warnings),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
             "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account),
@@ -300,8 +309,37 @@ class FakeApi:
     def add_lease_document(self, lease_id, body, query, files):
         self._get("leases", lease_id)
         name = files["file"][0]
+        slot = body.get("slot")
+        if slot:
+            self.data["lease-documents"] = [d for d in self.data["lease-documents"]
+                                            if not (d["lease_id"] == int(lease_id) and d.get("slot") == slot)]
         return self._add("lease-documents", {"lease_id": int(lease_id), "file_path": f"lease-documents/{name}",
-                                             "original_name": name})
+                                             "original_name": name, "slot": slot,
+                                             "description": None if slot else body.get("description")})
+
+    # --- Dokumentenplatzhalter (KI-generiert) ----------------------------------
+
+    def document_status(self, lease_id, body, query, files):
+        self._get("leases", lease_id)
+        documents = {d.get("slot"): d for d in self.data["lease-documents"] if d["lease_id"] == int(lease_id)}
+        return [{"slot": slot, "document": documents.get(slot),
+                 "checked_by_lease": self.document_checks.get((int(lease_id), slot), True),
+                 "state": "present" if slot in documents else "missing"} for slot in DOCUMENT_SLOTS]
+
+    def set_document_checks(self, lease_id, body, query, files):
+        for slot, active in body["checks"].items():
+            self.document_checks[(int(lease_id), slot)] = active
+        return self.document_status(lease_id, body, query, files)
+
+    def document_warnings(self, group_id, body, query, files):
+        return [{"slot": slot, "active": True, "warning_start": "lease_start",
+                 **self.warning_settings.get((int(group_id), slot), {})}
+                for slot in DOCUMENT_SLOTS]
+
+    def set_document_warnings(self, group_id, body, query, files):
+        for slot, values in body["warnings"].items():
+            self.warning_settings.setdefault((int(group_id), slot), {}).update(values)
+        return self.document_warnings(group_id, body, query, files)
 
     def show_tenant(self, tenant_id, body, query, files):
         return {**self._get("tenants", tenant_id),

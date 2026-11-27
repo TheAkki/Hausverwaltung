@@ -13,6 +13,7 @@ use App\Http\Controllers\BillingTemplateController;
 use App\Http\Controllers\BillingTemplateImageController;
 use App\Http\Controllers\CostCategoryController;
 use App\Http\Controllers\CostController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FileDownloadController;
 use App\Http\Controllers\GroupAdministrationController;
 use App\Http\Controllers\GroupController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\MaintenanceContractController;
 use App\Http\Controllers\ManagementGroupController;
 use App\Http\Controllers\ManagementGroupCostCategoryController;
 use App\Http\Controllers\ManagementUnitController;
+use App\Http\Controllers\MissingDocumentController;
 use App\Http\Controllers\OpenPaymentController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RentalUnitController;
@@ -59,9 +61,7 @@ Route::get('/locale/{locale}', function (string $locale) {
 Route::get('/api-docs', [ApiDocumentationController::class, 'show'])->name('api-docs');
 Route::get('/api-docs/openapi.yaml', [ApiDocumentationController::class, 'spec'])->name('api-docs.spec');
 
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'show'])->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -81,6 +81,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/backup/import', [BackupController::class, 'import'])->name('backup.import');
     Route::get('/open-payments', [OpenPaymentController::class, 'index'])->name('open-payments.index');
     Route::get('/unassigned-bookings', [UnassignedBookingController::class, 'index'])->name('unassigned-bookings.index');
+    Route::get('/missing-documents', [MissingDocumentController::class, 'index'])->name('missing-documents.index');
 
     Route::resource('users', UserController::class)->except(['destroy']);
 
@@ -95,6 +96,8 @@ Route::middleware('auth')->group(function () {
         ->name('groups.unused-issuer-accounts.destroy');
     Route::delete('/groups/{group}/tags/{tag}', [GroupAdministrationController::class, 'destroyTag'])
         ->scopeBindings()->name('groups.tags.destroy');
+    Route::put('/groups/{group}/document-warnings', [GroupAdministrationController::class, 'updateDocumentWarnings'])
+        ->name('groups.document-warnings.update');
 
     Route::resource('management-groups', ManagementGroupController::class)
         ->parameters(['management-groups' => 'managementGroup']);
@@ -105,6 +108,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('tenants', TenantController::class);
     Route::resource('leases', LeaseController::class);
     Route::post('/leases/{lease}/documents', [LeaseDocumentController::class, 'store'])->name('leases.documents.store');
+    Route::put('/leases/{lease}/document-checks', [LeaseDocumentController::class, 'updateChecks'])->name('leases.document-checks.update');
     Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
     Route::post('/tenants/{tenant}/documents', [TenantDocumentController::class, 'store'])->name('tenants.documents.store');
     Route::delete('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'destroy'])->name('tenant-documents.destroy');

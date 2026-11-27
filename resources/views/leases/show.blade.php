@@ -338,12 +338,103 @@
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                <h3 class="font-semibold mb-4">{{ __('Dokumente') }}</h3>
-                <ul class="text-sm divide-y mb-4">
-                    @forelse ($lease->documents as $document)
-                        <li class="py-2 flex justify-between items-center">
-                            <a href="{{ route('files.lease-document', $document) }}" class="hover:underline">{{ $document->original_name }}</a>
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="documents" data-lease-documents>
+                <h3 class="font-semibold mb-2">{{ __('Dokumente') }}</h3>
+                @if (session('lease-documents-status'))
+                    <p class="text-sm text-green-700 mb-2" data-lease-documents-status>{{ session('lease-documents-status') }}</p>
+                @endif
+                <p class="text-sm text-gray-600 mb-4">
+                    {{ __('Je Platzhalter eine Datei; ein neuer Upload ersetzt die alte. Fehlt eine geprüfte Datei ab ihrem Zeitpunkt, erscheint der Mietvertrag unter „Fehlende Dokumente“.') }}
+                </p>
+                @if ($lease->coupled_to_lease_id)
+                    <p class="text-sm text-gray-600 mb-4" data-coupled-lease-documents>{{ __('Gekoppelter Mietvertrag: Seine Dokumente werden nicht auf Vollständigkeit geprüft.') }}</p>
+                @endif
+                <x-input-error :messages="[...$errors->get('file'), ...$errors->get('slot'), ...$errors->get('description'), ...$errors->get('checks'), ...$errors->get('checks.*')]" class="mb-2" />
+
+                <form id="document-checks-form" method="POST" action="{{ route('leases.document-checks.update', $lease) }}">
+                    @csrf
+                    @method('PUT')
+                </form>
+
+                <div class="overflow-x-auto mb-4">
+                    <table class="w-full text-sm text-left" data-document-slots>
+                        <thead class="text-gray-600">
+                            <tr>
+                                <th class="py-2">{{ __('Platzhalter') }}</th>
+                                <th class="py-2">{{ __('Datei') }}</th>
+                                <th class="py-2">{{ __('Prüfen') }}</th>
+                                <th class="py-2">{{ __('Status') }}</th>
+                                <th class="py-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            @foreach ($documentStatuses as $status)
+                                <tr data-document-slot="{{ $status->slot->value }}">
+                                    <td class="py-2">{{ $status->slot->label() }}</td>
+                                    <td class="py-2">
+                                        @if ($status->document)
+                                            <a href="{{ route('files.lease-document', $status->document) }}" class="hover:underline">{{ $status->document->original_name }}</a>
+                                            <form method="POST" action="{{ route('lease-documents.destroy', $status->document) }}" class="inline" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="text-red-600 hover:underline ml-2">{{ __('Entfernen') }}</button>
+                                            </form>
+                                        @else
+                                            <span class="text-gray-500">&mdash;</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-2">
+                                        <input type="hidden" name="checks[{{ $status->slot->value }}]" value="0" form="document-checks-form">
+                                        <input type="checkbox" name="checks[{{ $status->slot->value }}]" value="1" form="document-checks-form"
+                                               aria-label="{{ __('Prüfen') }}: {{ $status->slot->label() }}" @checked($status->checkedByLease)>
+                                    </td>
+                                    <td class="py-2">
+                                        @switch ($status->state())
+                                            @case (\App\Services\LeaseDocuments\SlotStatus::PRESENT)
+                                                <span class="text-green-700">{{ __('vorhanden') }}</span>
+                                                @break
+                                            @case (\App\Services\LeaseDocuments\SlotStatus::MISSING)
+                                                <span class="text-red-600 font-semibold" data-document-missing>{{ __('fehlt seit :date', ['date' => $status->dueFrom->format('d.m.Y')]) }}</span>
+                                                @break
+                                            @case (\App\Services\LeaseDocuments\SlotStatus::PENDING)
+                                                <span class="text-gray-600">{{ __('Warnung ab: :start', ['start' => $status->start->label()]) }}</span>
+                                                @break
+                                            @default
+                                                <span class="text-gray-500">{{ match (true) {
+                                                    $status->coupled => __('gekoppelt, nicht geprüft'),
+                                                    ! $status->checkedByGroup => __('von der Gruppe nicht geprüft'),
+                                                    default => __('nicht geprüft'),
+                                                } }}</span>
+                                        @endswitch
+                                    </td>
+                                    <td class="py-2">
+                                        <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex items-center gap-2 justify-end">
+                                            @csrf
+                                            <input type="hidden" name="slot" value="{{ $status->slot->value }}">
+                                            <input name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" required class="text-xs max-w-[14rem]"
+                                                   aria-label="{{ __('Datei für :slot', ['slot' => $status->slot->label()]) }}">
+                                            <button type="submit" class="text-sm text-indigo-700 hover:underline">{{ $status->document ? __('Ersetzen') : __('Hochladen') }}</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex justify-end mb-6">
+                    <x-secondary-button type="submit" form="document-checks-form">{{ __('Prüfung speichern') }}</x-secondary-button>
+                </div>
+
+                <h4 class="font-semibold mb-2">{{ __('Weitere Dokumente') }}</h4>
+                <ul class="text-sm divide-y mb-4" data-other-documents>
+                    @forelse ($otherDocuments as $document)
+                        <li class="py-2 flex justify-between items-center gap-4">
+                            <span>
+                                <a href="{{ route('files.lease-document', $document) }}" class="hover:underline">{{ $document->original_name }}</a>
+                                @if ($document->description)
+                                    <span class="text-gray-600">&mdash; {{ $document->description }}</span>
+                                @endif
+                            </span>
                             <form method="POST" action="{{ route('lease-documents.destroy', $document) }}" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
                                 @csrf
                                 @method('DELETE')
@@ -351,16 +442,19 @@
                             </form>
                         </li>
                     @empty
-                        <li class="py-2 text-gray-500">{{ __('Keine Dokumente vorhanden.') }}</li>
+                        <li class="py-2 text-gray-500">{{ __('Keine weiteren Dokumente vorhanden.') }}</li>
                     @endforelse
                 </ul>
 
-                <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex items-end gap-3">
+                <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
                     @csrf
-                    <div class="flex-1">
+                    <div class="flex-1 min-w-[12rem]">
                         <x-input-label for="file" :value="__('Datei hochladen (PDF, Word, Bild)')" />
                         <input id="file" name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" required class="mt-1 block w-full text-sm">
-                        <x-input-error :messages="$errors->get('file')" class="mt-2" />
+                    </div>
+                    <div class="flex-1 min-w-[12rem]">
+                        <x-input-label for="description" :value="__('Beschreibung')" />
+                        <x-text-input id="description" name="description" type="text" class="mt-1 block w-full" maxlength="{{ \App\Models\LeaseDocument::DESCRIPTION_MAX_LENGTH }}" />
                     </div>
                     <x-primary-button>{{ __('Hochladen') }}</x-primary-button>
                 </form>

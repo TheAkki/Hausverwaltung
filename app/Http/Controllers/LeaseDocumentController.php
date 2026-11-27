@@ -5,16 +5,25 @@ namespace App\Http\Controllers;
 use App\Models\Lease;
 use App\Models\LeaseDocument;
 use App\Services\AttachedDocuments;
+use App\Services\LeaseDocuments\LeaseDocumentSlots;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
  * Handles uploading and removing LeaseDocuments (e.g. the signed contract PDF)
- * attached to a Lease – same logic as REST-API and Seeder (AttachedDocuments).
+ * attached to a Lease – into a Dokumentenplatzhalter or as a weiteres Dokument with a
+ * description – and the per-lease checkboxes of the Dokumenten-Warnung. Same logic as
+ * REST-API and Seeder (LeaseDocumentSlots, AttachedDocuments).
  */
 class LeaseDocumentController extends Controller
 {
-    public function __construct(private readonly AttachedDocuments $documents) {}
+    /** Anker des Dokumentenbereichs auf der Mietvertragsseite. */
+    public const FRAGMENT = 'documents';
+
+    public function __construct(
+        private readonly AttachedDocuments $documents,
+        private readonly LeaseDocumentSlots $slots,
+    ) {}
 
     /**
      * Store a newly uploaded document for the given lease.
@@ -23,10 +32,21 @@ class LeaseDocumentController extends Controller
     {
         $this->authorize('update', $lease);
 
-        $file = $request->validate(AttachedDocuments::rules())[AttachedDocuments::FIELD_FILE];
-        $this->documents->attach($lease, $file, $file->getClientOriginalName());
+        $this->slots->storeFromRequest($request, $lease);
 
-        return redirect()->route('leases.show', $lease);
+        return $this->backTo($lease);
+    }
+
+    /**
+     * Save which Dokumentenplatzhalter are checked for this lease.
+     */
+    public function updateChecks(Request $request, Lease $lease): RedirectResponse
+    {
+        $this->authorize('update', $lease);
+
+        $this->slots->updateChecks($lease, $request->validate(LeaseDocumentSlots::checkRules())[LeaseDocumentSlots::FIELD_CHECKS]);
+
+        return $this->backTo($lease)->with('lease-documents-status', __('Die Prüfung der Dokumente wurde gespeichert.'));
     }
 
     /**
@@ -39,6 +59,11 @@ class LeaseDocumentController extends Controller
 
         $this->documents->remove($leaseDocument);
 
-        return redirect()->route('leases.show', $lease);
+        return $this->backTo($lease);
+    }
+
+    private function backTo(Lease $lease): RedirectResponse
+    {
+        return redirect()->route('leases.show', $lease)->withFragment(self::FRAGMENT);
     }
 }

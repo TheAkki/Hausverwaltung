@@ -42,10 +42,13 @@ final class AttachedDocuments
 
     /**
      * Speichert die Datei als weiteres Dokument.
+     *
+     * @param  array<string, mixed>  $attributes  weitere Felder, z. B. Platzhalter und Beschreibung eines Mietvertragsdokuments
      */
-    public function attach(Lease|Tenant $owner, UploadedFile|File $file, string $originalName): LeaseDocument|TenantDocument
+    public function attach(Lease|Tenant $owner, UploadedFile|File $file, string $originalName, array $attributes = []): LeaseDocument|TenantDocument
     {
         return $owner->documents()->create([
+            ...$attributes,
             'file_path' => FileStorage::store($file, self::KINDS[$owner::class]),
             'original_name' => $originalName,
         ]);

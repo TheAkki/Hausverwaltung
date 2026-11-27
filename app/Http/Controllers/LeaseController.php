@@ -13,6 +13,7 @@ use App\Rules\NotOverlappingLease;
 use App\Rules\PreContractRequiresFollowingLease;
 use App\Rules\ValidLeaseCoupling;
 use App\Services\GroupOwnership\GroupOwnership;
+use App\Services\LeaseDocuments\MissingDocuments;
 use App\Services\RentPaymentGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -249,10 +250,10 @@ class LeaseController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Lease $lease, RentPaymentGenerator $rentPaymentGenerator): View
+    public function show(Lease $lease, RentPaymentGenerator $rentPaymentGenerator, MissingDocuments $missingDocuments): View
     {
         $lease->load(
-            'tenants', 'rentalUnit.managementUnit.managementGroup', 'leaseIntervals', 'documents',
+            'tenants', 'rentalUnit.managementUnit.managementGroup', 'leaseIntervals', 'documents', 'documentChecks',
             'settlementClaims.billingInterval', 'settlementClaims.tags', 'coupledToLease.rentalUnit', 'coupledToLease.tenants',
             'rentPaymentContributions.leaseInterval.lease'
         );
@@ -271,7 +272,10 @@ class LeaseController extends Controller
             ->latest('invoice_date')
             ->get();
 
-        return view('leases.show', compact('lease', 'managementGroup', 'invoices'));
+        $documentStatuses = $missingDocuments->forLease($lease);
+        $otherDocuments = $lease->documents->whereNull('slot')->values();
+
+        return view('leases.show', compact('lease', 'managementGroup', 'invoices', 'documentStatuses', 'otherDocuments'));
     }
 
     /**

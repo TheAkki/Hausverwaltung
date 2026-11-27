@@ -22,6 +22,7 @@ use Database\Seeders\Concerns\SeedsBillingTemplates;
 use Database\Seeders\Concerns\SeedsBuchungen;
 use Database\Seeders\Concerns\SeedsContacts;
 use Database\Seeders\Concerns\SeedsDocuments;
+use Database\Seeders\Concerns\SeedsDocumentSlots;
 use Database\Seeders\Concerns\SeedsInvoicesAndCosts;
 use Database\Seeders\Concerns\SeedsLeases;
 use Database\Seeders\Concerns\SeedsTags;
@@ -50,6 +51,7 @@ class TestDataSeeder extends Seeder
     use SeedsBuchungen;
     use SeedsContacts;
     use SeedsDocuments;
+    use SeedsDocumentSlots;
     use SeedsInvoicesAndCosts;
     use SeedsLeases;
     use SeedsTags;
@@ -70,7 +72,7 @@ class TestDataSeeder extends Seeder
     /** Einträge unter "Kategorien". */
     private const CATEGORY_PREFIX = 'Kategorie';
 
-    private const SHAREGROUP_KEYS = ['Name', 'Admins', 'Users', 'Groups', 'Templates', 'Kategorien'];
+    private const SHAREGROUP_KEYS = ['Name', 'Admins', 'Users', 'Groups', 'Templates', 'Kategorien', self::DOCUMENT_WARNINGS_KEY];
 
     /** Schlüssel, die unter Group-* als Block ("Mieter:") oder einzeln ("Mieter-3:") stehen dürfen. */
     private const SHAREGROUP_KEY_PREFIXES = ['Mieter', 'Rechnungssteller'];
@@ -632,6 +634,7 @@ class TestDataSeeder extends Seeder
             }
 
             $this->seedGroupTemplates((array) ($sharegroupData['Templates'] ?? []), $sharegroup);
+            $this->seedDocumentWarnings($sharegroup, $sharegroupData[self::DOCUMENT_WARNINGS_KEY] ?? null, "Group \"{$name}\"");
         }
     }
 

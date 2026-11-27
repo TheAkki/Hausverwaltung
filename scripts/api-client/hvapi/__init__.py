@@ -7,15 +7,16 @@ Ordner ``beispiel/``.
 """
 
 from .admin import Admin
+from .documents import Documents
 from .invoices import Invoices
 from .masterdata import MasterData
 from .structure import Structure
 from .tags import Tags
 
 
-class Hausverwaltung(MasterData, Structure, Invoices, Tags):
+class Hausverwaltung(MasterData, Structure, Invoices, Tags, Documents):
     """Alle Funktionen für den Import der eigenen Daten (Stammdaten, Verwaltungsstruktur,
-    Rechnungen, Buchungen, Tags)."""
+    Rechnungen, Buchungen, Tags, Dokumente)."""
 
 
 __all__ = ["Admin", "Hausverwaltung"]

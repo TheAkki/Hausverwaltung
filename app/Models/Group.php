@@ -46,6 +46,17 @@ class Group extends Model
     }
 
     /**
+     * Abweichende Einstellungen der Dokumenten-Warnung (Konzept.md "##### Überprüfung
+     * auf fehlende Dokumente"); fehlt ein Platzhalter, gilt sein Standard.
+     *
+     * @return HasMany<GroupDocumentWarning, $this>
+     */
+    public function documentWarnings(): HasMany
+    {
+        return $this->hasMany(GroupDocumentWarning::class);
+    }
+
+    /**
      * Ob das die persönliche Gruppe ihres Besitzers ist ("Gruppe von <Name>", siehe
      * User::personalGroup()) – sie verschwindet nur zusammen mit dem Benutzer.
      */

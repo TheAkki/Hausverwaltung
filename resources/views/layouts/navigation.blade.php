@@ -33,6 +33,9 @@
                     <x-nav-link :href="route('unassigned-bookings.index')" :active="request()->routeIs('unassigned-bookings.*')">
                         {{ __('Nicht zugeordnet') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('missing-documents.index')" :active="request()->routeIs('missing-documents.*')">
+                        {{ __('Fehlende Dokumente') }}
+                    </x-nav-link>
                 </div>
             </div>
 
@@ -131,6 +134,9 @@
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('unassigned-bookings.index')" :active="request()->routeIs('unassigned-bookings.*')">
                 {{ __('Nicht zugeordnet') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('missing-documents.index')" :active="request()->routeIs('missing-documents.*')">
+                {{ __('Fehlende Dokumente') }}
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('invoice-issuers.index')" :active="request()->routeIs('invoice-issuers.*')">
                 {{ __('Rechnungssteller') }}

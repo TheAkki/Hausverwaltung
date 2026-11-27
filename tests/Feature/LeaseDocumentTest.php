@@ -41,7 +41,7 @@ class LeaseDocumentTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('leases.documents.store', $lease), ['file' => $file]);
 
-        $response->assertRedirect(route('leases.show', $lease));
+        $response->assertRedirect(route('leases.show', $lease).'#documents');
         $this->assertCount(1, $lease->fresh()->documents);
 
         $document = $lease->fresh()->documents->first();
@@ -50,7 +50,7 @@ class LeaseDocumentTest extends TestCase
 
         $deleteResponse = $this->actingAs($user)->delete(route('lease-documents.destroy', $document));
 
-        $deleteResponse->assertRedirect(route('leases.show', $lease));
+        $deleteResponse->assertRedirect(route('leases.show', $lease).'#documents');
         $this->assertCount(0, $lease->fresh()->documents);
         FileStorage::disk()->assertMissing($document->file_path);
     }

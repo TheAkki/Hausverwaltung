@@ -117,7 +117,12 @@ def importieren(hv):
 | `management_unit(vg, straße, plz, ort)` | Haus | Anschrift |
 | `rental_unit(haus, typ, beschreibung, …)` | Wohnung, Garage, Stellplatz | Typ und Beschreibung |
 | `lease(einheit, beginn, tenants=[…] oder coupled_to=…, intervals=[…], documents=[…])` | Mietvertrag mit Mietintervallen und Dokumenten (Pfade relativ zur Datendatei) | Mieteinheit und Beginn |
-| `lease_document(vertrag, pfad)` | weiteres Dokument eines Mietvertrags, z. B. ein Übergabeprotokoll; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
+| `lease_document(vertrag, pfad, description=None)` | weiteres Dokument eines Mietvertrags mit optionaler Beschreibung; ein weiteres Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
+| `slot_document(vertrag, platzhalter, pfad)` | Datei in einen Platzhalter legen: `"DSGVO"`, `"Mietvertrag"`, `"Protokoll-Einzug"`, `"Protokoll-Auszug"`, `"Kaution-Einzug"`, `"Kaution-Auszug"` (oder der API-Wert, z. B. `"privacy"`); eine andere Datei ersetzt die bisherige | Dateiname im Platzhalter |
+| `document_checks(vertrag, {"DSGVO": False, …})` | Checkbox „Prüfen“ je Platzhalter setzen; unveränderte senden nichts | – |
+| `document_status(vertrag)` | Zustand aller Platzhalter (`present`, `missing`, `pending`, `unchecked`; ein gekoppelter Mietvertrag hat `coupled: true` und wird nie geprüft); liest auch im Trockenlauf | – |
+| `document_warnings(gruppe, {"DSGVO": {"active": True, "warning_start": "Beginn Mietvertrag"}, …})` | Dokumenten-Warnung der Gruppe (nur Admins); Zeitpunkte: Erstellen, Mietvertrag hinterlegt, Beginn Mietvertrag, Ende Mietvertrag | – |
+| `missing_documents()` | fehlende Dokumente aller sichtbaren Mietverträge, die ältesten zuerst | – |
 | `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…, tags=[…])` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg und Tags | Abrechnungsjahr und Datum |
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
 | `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |

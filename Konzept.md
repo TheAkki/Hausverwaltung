@@ -22,10 +22,21 @@ Wenn ein Benutzer eingeloggt ist, kann er Gruppen anlegen und (als Besitzer) lö
 Die Zuordnung Benutzer–Gruppe erfolgt über die Pivot-Tabelle group_user mit Rolle (admin/user).
 
 #### Administration
-Jeder Administrator einer Gruppe bekommt eine Adminstrationsseite, in der er die Gruppe aufräumen kann.
+Jeder Administrator einer Gruppe bekommt eine Adminstrationsseite, in der er die Gruppe aufräumen kann oder Einstellungen machen kann.
 ##### Leere Accounts
 Es wird eine Liste angezeigt, mit dem Accounts eines Rechnungsstellers aufgelistet werden können, die nicht in Buchungen verwendet werden.
 Es können dann alle leeren Accounts auf einmal gelöscht werden oder jeder Account einzeln.
+
+
+##### Überprüfung auf fehlende Dokumente
+Für jeden Mietvertrag kann man unterschiedliche Dokumente hinterlegen, die zwingend erforderlich sind. Zum Beispiel: Mietvertrag, DSGVP Erklärung, Übergabeprotokolle (Siehe Mietvertrag)
+Diese Überprufung kann für die einzelnen Kategorien systemweit ein- und Ausgeschalten werden. Außerdem kann für jede Kategorie konfiguriert werden, ab wann die Warnung erfolgt.
+
+Folgende Auswahl für den Beginn der Warnung gibt es:
+- Erstellen
+- Mietvertrag hinterlegt
+- Begin Mietvertrag
+- Ende Mietvertrag
 
 ## Verwaltungsstruktur
 
@@ -62,6 +73,23 @@ In dem Mietvertrag wird hinterlegt wie hoch die Kation ist und wie sie hinterleg
 Die Mindestlaufzeit ist auch hinterlegt und beträgt normalerweise 0 Monate.
 Zu jedem Mietvertrag können Notizen eingegeben werden.
 Ein Mietvertrag kann die Option "Vorvertrag" haben. In diesen Fall wird dieser für die Abrechnung nicht seperat mit harangezogen. Der Nachfolgende Vertrag wird somit um den Gültigkeitzeitraum verlängert und die Betriebskostenvorauszahlung angerechnet. 
+
+#### Dokumente
+Es sollen Dokumentenplatzhalter für unterschiedliche Dokumente reserviert werden. Wenn diese ab einen bestimmten Zeitpunkt nicht verfügbar sind, sprich keine Datei hinterlegt sind, dann erscheint dieser Mietvertrag mit dem Namen diesen Dokumentenplatzhalters in einer Liste. Innerhalb der Liste kann dann zu dem Mietvertrag gesprungen werden.
+
+Die Einstellung, ob ein Dokumentenplatzhalter überprüft werden soll wird in jeder Gruppe definiert. Zusatzlich kann für jeden Platzhalter in jeden Mietvertrag die Überprüfung durch eine Checkbox geaktiviert werden.
+
+| Platzhalter               | Warnung ab              | Standardmäßig in der Gruppe aktiviert |
+| ------------------------- | ----------------------- | ------------------------------------- |
+| DSGVO                     | Erstellen               | Nein                                  |
+| Mietvertrag               | Begin Mietvertrag       | Ja                                    |
+| Übergabeprotokoll Einzug  | Begin Mietvertrag       | Ja                                    |
+| Übergabeprotokoll Auszug  | Ende Mietvertrag        | Ja                                    |
+| Kautionbestätigung        | Mietvertrag hinterlegt  | Ja                                    |
+| Kautionauszahlung         | Ende Mietvertrag        | Nein                                  |
+
+
+Gekoppelte Mietverträge werden nicht berücksichtigt.
 
 ### Mietintervall
 Zu jedem Mietvertrag gehören Mietintervalle mit Start- und Enddatum. Bei Beginn eines Abrechnungsintervalls bei Staffel- oder Indexmietverträgen kann ein neues Mietintervall begonnen werden.
@@ -513,6 +541,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **Gruppen löschen:** Eine Regel für Web und API (`GroupPolicy::delete`): die persönliche Gruppe nie (`Group::isPersonal()`, erste Gruppe ihres Besitzers), der Administrator jede andere, der Besitzer nur ohne weitere Mitglieder. Die Ablehnung trägt den Grund (`Response::deny`), die Gruppenseite und die 403-Antwort zeigen ihn.
 - **API-Tokens:** `GET/POST /api/tokens`, `PUT /api/tokens/{id}` (Name und/oder Berechtigungen), `DELETE /api/tokens/{id}` (nicht der gerade benutzte → 422), `POST`/`PUT /api/users/{user}/tokens[/{id}]` nur für den Administrator. Gemeinsame Logik mit dem Profil: `App\Services\ApiTokens`; Python-Client `admin.token()`.
 - **Token-Berechtigungen ("### Berechtigungen"):** gespeichert in Sanctums Spalte `personal_access_tokens.abilities` je Token (`read`, `write`, `export`) – keine eigene Tabelle. Die Middleware `EnsureTokenAbility` verlangt `export` für `GET /backup[/full]`, `read` für andere GET-Anfragen, `write` für alles andere; `/logout` und `/version` sind frei. Neue Tokens: `[]`; Login-Token: alle drei; Tokens von vorher: `*`. Über die API kann ein Token nur Berechtigungen vergeben, die er selbst hat. Geprüft wird nur ein gespeicherter Token, keine Sitzung.
+- **Dokumentenplatzhalter ("#### Dokumente", "##### Überprüfung auf fehlende Dokumente"):** `lease_documents.slot` (Enum `App\Enums\LeaseDocumentSlot`, höchstens ein Dokument je Mietvertrag und Platzhalter, ein neuer Upload ersetzt die Datei) und `description` für weitere Dokumente (ohne Platzhalter, max. 255 Zeichen); Tabelle `lease_document_checks` (Checkbox „Prüfen“ je Mietvertrag, ohne Eintrag geprüft) und `group_document_warnings` (je Benutzergruppe `active` und `warning_start`, Enum `DocumentWarningStart`; ohne Eintrag gilt die Konzept-Tabelle). „Systemweit“ ist die Einstellung der Benutzergruppe (Administrationsseite, nur Admins der Gruppe und der Administrator). „Mietvertrag hinterlegt“ beginnt mit dem Hochladen der Datei im Platzhalter „Mietvertrag“; die Kautions-Platzhalter werden auch ohne Kautionsbetrag geprüft (abschalten per Checkbox). Ein Platzhalter fehlt, wenn die Gruppe ihn prüft, die Checkbox gesetzt ist, keine Datei da ist und der Zeitpunkt erreicht ist (ohne Vertragsende keine Warnung „Ende Mietvertrag“). Gekoppelte Mietverträge (`coupled_to_lease_id`) werden nie geprüft: alle Platzhalter „nicht geprüft“, nie in „Fehlende Dokumente“; die API meldet `coupled: true`. Eine Logik für Web, API, Seeder und Backup: `App\Services\LeaseDocuments\{LeaseDocumentSlots, DocumentWarningSettings, MissingDocuments}`. Web: Platzhaltertabelle auf der Mietvertragsseite, Seite „Fehlende Dokumente“, Hinweis auf dem Dashboard. API: Felder `slot`/`description` bei `POST /api/leases/{id}/documents`, `GET /api/leases/{id}/document-status`, `PUT /api/leases/{id}/document-checks`, `GET`/`PUT /api/groups/{id}/document-warnings`, `GET /api/missing-documents`. Seeder: `Dokumente` unter `Mietvertrag-*` (Platzhalter mit `Datei`/`Aktiv`, `Other` mit `Datei-*`), `Dokumenten-Warnung` unter `Group-*` (`Aktiv`, `WarnungAb`; auch „Begin Mietvertrag“ und „Mietvertrag exisitier“ werden verstanden). Python-Client: `slot_document()`, `lease_document(…, description=)`, `document_status()`, `document_checks()`, `document_warnings()`, `missing_documents()`.
 - **Tags ("#### Tags"):** Tabelle `tags` je Benutzergruppe (`group_id`, `name`, `name_key` = kleingeschriebener Name, eindeutig je Gruppe) und die Verknüpfungen `invoice_tag`/`settlement_claim_tag` mit Fremdschlüsseln (verschwinden mit Tag oder Datensatz). Ein Tag liegt in der Benutzergruppe der Verwaltungsgruppe seines Datensatzes; ein unbekannter Name legt es an, Groß-/Kleinschreibung zählt nicht, die erste Schreibweise bleibt. Namen: getrimmt, max. 50 Zeichen, kein Komma (Trenner im Formular), höchstens 30 Tags je Datensatz. Ungenutzte Tags bleiben bis zum Löschen; löschen (gruppenweit) nur Admins der Gruppe und der Administrator (`TagPolicy`), auf der Administrationsseite der Gruppe. Eine Logik für Web, API, Seeder und Backup: `App\Services\Tags\RecordTags`; beim Verschieben einer Verwaltungsgruppe zieht `TagTransfer` die Tags mit (gleichnamige verwenden, geteilte kopieren, sonst verschieben). Web: Textfeld „Tags“ mit Vorschlägen, Suchkriterium „Tag“ in „Rechnungen finden“ (zeigt zusätzlich die Forderungen mit dem Tag). API: `GET /api/tags[?group_id&name]`, `GET`/`DELETE /api/tags/{id}`, `GET /api/tags/{id}/invoices` und `…/settlement-claims`, `PUT /api/invoices/{id}/tags`, `PUT /api/settlement-claims/{id}/tags`, Feld `tags` beim Anlegen/Bearbeiten, Filter `tag` bei `GET /api/invoices`. Seeder: `Tag` unter Rechnung-* und Forderung-* (setzt genau diese Tags). Python-Client: `tags=` bei `invoice()`/`settlement_claim()`, `tag()`, `tags()`, `delete_tag()`.
 - **Softwareversion:** Datei `VERSION` im Projektverzeichnis (SemVer, von Hand je Release), `App\Support\AppVersion`, `GET /api/version`.
 - **Weitere Berichte über die API:** Steuerübersicht (`/api/management-groups/{id}/tax-overview`), Kontoübersicht (`…/account-overview`), Feinübersicht (`/api/accounts/{id}/statement`) und nicht zugeordnete Buchungen (`/api/unassigned-bookings`). Die Berechnung teilen Web und API (`App\Services\Reports\TaxOverview`, `App\Services\Accounts\AccountStatement`, `FinancialOverviewService::accountBalances`, `UnassignedBookingFinder`).
@@ -634,6 +663,33 @@ lang: "de"
             Personen: 0
             [Notiz]: ""
 
+          [Dokumente]: 
+            [DSGVO]:  # DSGVO
+              [Datei]:  # Lokaler Pfand
+              [Aktiv]: true | false
+            [Mietvertrag]:  # Mietvertrag
+              [Datei]:  # Lokaler Pfand
+              [Aktiv]: true | false
+            [Protokoll-Einzug]:  # Übergabeprotokoll Einzug
+              [Datei]:  # Lokaler Pfand
+              [Aktiv]: true | false
+            [Protokoll-Auszug]:   # Übergabeprotokoll Auszug
+              [Datei]:  # Lokaler Pfand
+              [Aktiv]: true | false
+            [Kaution-Einzug]:  # Kautionsbestätigung
+              [Datei]:  # Lokaler Pfand
+              [Aktiv]: true | false
+            [Kaution-Auszug]:  # Kautionsauszahlung
+              [Datei]:  # Lokaler Pfand
+              [Aktiv]: true | false
+            [Other]
+              [Datei-1]:
+                Datei: # Lokaler Pfad
+                Beschreibung: ""
+              [Datei-n]:
+                Datei: # Lokaler Pfad
+                Beschreibung: ""
+
   [Mieter]:
     [Mieter-*]:
       [Firma]: ""
@@ -711,9 +767,6 @@ lang: "de"
               [Tag]:
                 - "Tag-1"
                 - "Tag-n"
-
-
-
               [Buchungen]: # Einfache Buchungen
                 - Datum 1 
                 - Datum 2
@@ -774,6 +827,27 @@ lang: "de"
         [Name]: ""
         From-File: ""
         [Standard]: false | true
+
+    [Dokumenten-Warnung]:
+      [DSGVO]:  # Überwachung fehlende DSGVO
+        [Aktiv]:  false | true
+        [WarnungAb]:  "Erstellen" | "Mietvertrag exisitier" | "Beginn Mietvertrag" | "Ende Mietvertrag"  # Element der Liste mit dem möglichen Zeitpunkten
+      [Mietvertrag]:  # Überwachung fehlender Mietvertrag
+        [Aktiv]:  false | true
+        [WarnungAb]:  # Element der Liste mit dem möglichen Zeitpunkten
+      [Protokoll-Einzug]:  # Überwachung fehlendes Übergabeprotokoll Einzug
+        [Aktiv]:  false | true
+        [WarnungAb]:  # Element der Liste mit dem möglichen Zeitpunkten
+      [Protokoll-Auszug]:  # Überwachung fehlendes Übergabeprotokoll Auszug
+        [Aktiv]:  false | true
+        [WarnungAb]:  # Element der Liste mit dem möglichen Zeitpunkten
+      [Kaution-Einzug]:  # Überwachung fehlende Kautionsbestätigung
+        [Aktiv]:  false | true
+        [WarnungAb]:  # Element der Liste mit dem möglichen Zeitpunkten
+      [Kaution-Auszug]:  # Überwachung fehlende Kautionsauszahlung
+        [Aktiv]:  false | true
+        [WarnungAb]:  # Element der Liste mit dem möglichen Zeitpunkten
+
 
 [Account-*]:
   From-File: ""

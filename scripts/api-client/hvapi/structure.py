@@ -195,12 +195,14 @@ class Structure(Base):
             self.lease_document(lease, path)
         return lease
 
-    def lease_document(self, lease: Record, path: str) -> bool:
-        """Dokument eines Mietvertrags hochladen, relativ zur Datendatei. Hat der
-        Mietvertrag schon ein Dokument mit diesem Dateinamen, bleibt es (wie beim Seeder);
-        weitere Dateien kommen hinzu."""
+    def lease_document(self, lease: Record, path: str, description: str | None = None) -> bool:
+        """Weiteres Dokument eines Mietvertrags hochladen, relativ zur Datendatei, optional
+        mit Beschreibung. Hat der Mietvertrag schon ein Dokument mit diesem Dateinamen,
+        bleibt es (wie beim Seeder); weitere Dateien kommen hinzu. Dateien für einen
+        Platzhalter (DSGVO, Mietvertrag, …) lädt slot_document() hoch."""
+        fields = {"description": description} if description else None
         return self.session.apply("Mietvertragsdokument", f"{lease.label}: {os.path.basename(path)}", [lease],
-                                  lambda: self._upload_document(self._lease_path(lease), path))
+                                  lambda: self._upload_document(self._lease_path(lease), path, fields))
 
     def _find_lease(self, rental_unit: Record, start_date: str) -> dict | None:
         return next((lease for lease in self.session.cached("/leases", {"show_expired": True})

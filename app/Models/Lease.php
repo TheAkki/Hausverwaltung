@@ -101,6 +101,17 @@ class Lease extends Model
         return $this->hasMany(LeaseDocument::class);
     }
 
+    /**
+     * Je Dokumentenplatzhalter, ob er bei diesem Mietvertrag geprüft wird (Checkbox);
+     * fehlt ein Platzhalter, wird er geprüft.
+     *
+     * @return HasMany<LeaseDocumentCheck, $this>
+     */
+    public function documentChecks(): HasMany
+    {
+        return $this->hasMany(LeaseDocumentCheck::class);
+    }
+
     public function currentLeaseInterval(): ?LeaseInterval
     {
         return $this->leaseIntervals()->latest('start_date')->first();

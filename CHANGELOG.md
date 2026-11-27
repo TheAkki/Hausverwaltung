@@ -38,6 +38,17 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   (`/api/tags`, `PUT …/tags`, Feld `tags`, Filter `tag`), Seeder (`Tag`), Python-Client
   (`tags=`, `tag()`, `tags()`, `delete_tag()`) und Backup; beim Verschieben einer
   Verwaltungsgruppe ziehen die Tags mit.
+- **Dokumentenplatzhalter und fehlende Dokumente:** Ein Mietvertrag hat Platzhalter für
+  DSGVO-Erklärung, Mietvertrag, Übergabeprotokoll Einzug/Auszug, Kautionsbestätigung und
+  Kautionsauszahlung (je eine Datei, ein neuer Upload ersetzt die alte) sowie weitere
+  Dokumente mit Beschreibung. Admins legen auf der Administrationsseite der Gruppe fest,
+  welche Platzhalter geprüft werden und ab wann („Erstellen“, „Mietvertrag hinterlegt“,
+  „Beginn“ bzw. „Ende Mietvertrag“); im Mietvertrag lässt sich die Prüfung je Platzhalter
+  abschalten; gekoppelte Mietverträge werden nicht geprüft. Fehlende Dateien listet die neue Seite „Fehlende Dokumente“, das Dashboard
+  weist darauf hin. In API (`slot`/`description` beim Upload, `GET …/document-status`,
+  `PUT …/document-checks`, `/api/groups/{id}/document-warnings`,
+  `/api/missing-documents`), Seeder (`Dokumente` unter `Mietvertrag-*`,
+  `Dokumenten-Warnung` unter `Group-*`), Python-Client und Backup.
 - **Fläche mit zwei Nachkommastellen** auf der Seite einer Mieteinheit (z. B. „72,50 m²“).
 - **Belege** auch für Forderungen (Nachzahlung/Rückzahlung) und Umbuchungen – in
   Weboberfläche, API, Python-Client und Backup.

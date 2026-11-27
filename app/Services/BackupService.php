@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\DocumentWarningStart;
+use App\Enums\LeaseDocumentSlot;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
@@ -11,12 +13,14 @@ use App\Models\BillingTemplateImage;
 use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Group;
+use App\Models\GroupDocumentWarning;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
 use App\Models\Landlord;
 use App\Models\Lease;
 use App\Models\LeaseDocument;
+use App\Models\LeaseDocumentCheck;
 use App\Models\LeaseInterval;
 use App\Models\MaintenanceContract;
 use App\Models\ManagementGroup;
@@ -30,6 +34,8 @@ use App\Models\Theme;
 use App\Models\User;
 use App\Services\Accounts\AccountBookingRules;
 use App\Services\GroupOwnership\GroupOwnership;
+use App\Services\LeaseDocuments\DocumentWarningSettings;
+use App\Services\LeaseDocuments\LeaseDocumentSlots;
 use App\Services\Tags\RecordTags;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -386,6 +392,7 @@ class BackupService
                 ->map(fn (BillingTemplate $template) => $this->exportTemplate($template))->all(),
             // Alle Tags der Gruppe, auch die gerade an keinem Datensatz hängenden.
             'tags' => $group->tags()->orderBy('id')->pluck('name')->all(),
+            'document_warnings' => $this->exportDocumentWarnings($group),
             'management_groups' => $managementGroups
                 ->map(fn (ManagementGroup $managementGroup) => $this->exportManagementGroup($managementGroup))->all(),
         ];
@@ -539,6 +546,7 @@ class BackupService
                     'tenant_refs' => $lease->tenants()->pluck('tenants.id')->all(),
                     'settlement_claims' => $this->exportSettlementClaims($lease->settlementClaims()->orderBy('id')->get()),
                     'documents' => $this->documentEntries($lease->documents()),
+                    'document_checks' => $this->exportDocumentChecks($lease),
                     'intervals' => $lease->leaseIntervals()->orderBy('id')->get()->map(fn (LeaseInterval $interval) => [
                         'ref' => $interval->id,
                         'start_date' => $interval->start_date?->toDateString(),
@@ -726,6 +734,8 @@ class BackupService
                 app(RecordTags::class)->findOrCreate($group->id, $tagName);
             }
         }
+
+        $this->restoreDocumentWarnings($group, $groupData['document_warnings'] ?? []);
 
         foreach ($groupData['management_groups'] ?? [] as $managementGroupData) {
             $this->importManagementGroup($group, $managementGroupData);
@@ -1067,6 +1077,7 @@ class BackupService
         $lease->tenants()->sync($tenantIds);
 
         $this->restoreDocuments($lease->documents(), $data['documents'] ?? [], FileStorage::LEASE_DOCUMENTS);
+        $this->restoreDocumentChecks($lease, $data['document_checks'] ?? []);
 
         foreach ($data['intervals'] ?? [] as $intervalData) {
             $interval = LeaseInterval::create([
@@ -1269,7 +1280,14 @@ class BackupService
     private function documentEntries(HasMany $documents): array
     {
         return $documents->orderBy('id')->get()
-            ->map(fn (LeaseDocument|TenantDocument $document) => $this->fileEntry($document->file_path, $document->original_name))
+            ->map(function (LeaseDocument|TenantDocument $document) {
+                $entry = $this->fileEntry($document->file_path, $document->original_name);
+
+                // Platzhalter und Beschreibung nur bei Mietvertragsdokumenten (Konzept.md "#### Dokumente").
+                return $entry !== null && $document instanceof LeaseDocument
+                    ? [...$entry, 'slot' => $document->slot?->value, 'description' => $document->description]
+                    : $entry;
+            })
             ->filter()->values()->all();
     }
 
@@ -1282,14 +1300,106 @@ class BackupService
      */
     private function restoreDocuments(HasMany $documents, mixed $entries, string $kind): void
     {
+        $usedSlots = [];
+
         foreach (is_array($entries) ? $entries : [] as $entry) {
             $path = $this->restoreFile(is_array($entry) ? $entry : null, $kind);
 
             if ($path !== null) {
                 $name = $entry['original_name'] ?? null;
-                $documents->create(['file_path' => $path, 'original_name' => is_string($name) && $name !== '' ? $name : basename($path)]);
+                $documents->create([
+                    'file_path' => $path,
+                    'original_name' => is_string($name) && $name !== '' ? $name : basename($path),
+                    ...($kind === FileStorage::LEASE_DOCUMENTS ? $this->restoredSlotFields($entry, $usedSlots) : []),
+                ]);
             }
         }
+    }
+
+    /**
+     * Platzhalter und Beschreibung eines Mietvertragsdokuments aus dem Backup; ein
+     * unbekannter oder schon belegter Platzhalter macht es zu einem weiteren Dokument.
+     *
+     * @param  array<string, mixed>  $entry
+     * @param  array<string, true>  $usedSlots  bereits belegte Platzhalter dieses Mietvertrags
+     * @return array{slot: ?LeaseDocumentSlot, description: ?string}
+     */
+    private function restoredSlotFields(array $entry, array &$usedSlots): array
+    {
+        $slot = is_string($entry['slot'] ?? null) ? LeaseDocumentSlot::tryFrom($entry['slot']) : null;
+
+        if ($slot !== null && isset($usedSlots[$slot->value])) {
+            $slot = null;
+        }
+
+        if ($slot !== null) {
+            $usedSlots[$slot->value] = true;
+        }
+
+        $description = is_string($entry['description'] ?? null) ? trim($entry['description']) : '';
+
+        return [
+            'slot' => $slot,
+            'description' => $slot === null && $description !== '' ? mb_substr($description, 0, LeaseDocument::DESCRIPTION_MAX_LENGTH) : null,
+        ];
+    }
+
+    /**
+     * Checkboxen "Prüfen" eines Mietvertrags: Platzhalter-Wert => geprüft.
+     *
+     * @return array<string, bool>
+     */
+    private function exportDocumentChecks(Lease $lease): array
+    {
+        return $lease->documentChecks()->orderBy('id')->get()
+            ->mapWithKeys(fn (LeaseDocumentCheck $check) => [$check->slot->value => $check->active])->all();
+    }
+
+    /**
+     * Nur bekannte Platzhalter mit Wahrheitswert; alles andere einer manipulierten
+     * Datei fällt weg.
+     */
+    private function restoreDocumentChecks(Lease $lease, mixed $checks): void
+    {
+        $valid = collect(is_array($checks) ? $checks : [])
+            ->filter(fn ($active, $slot) => is_bool($active) && LeaseDocumentSlot::tryFrom((string) $slot) !== null)
+            ->all();
+
+        app(LeaseDocumentSlots::class)->updateChecks($lease, $valid);
+    }
+
+    /**
+     * Dokumenten-Warnung der Gruppe: Platzhalter-Wert => {active, warning_start}.
+     *
+     * @return array<string, array{active: bool, warning_start: string}>
+     */
+    private function exportDocumentWarnings(Group $group): array
+    {
+        return $group->documentWarnings()->orderBy('id')->get()->mapWithKeys(fn (GroupDocumentWarning $warning) => [
+            $warning->slot->value => ['active' => $warning->active, 'warning_start' => $warning->warning_start->value],
+        ])->all();
+    }
+
+    /**
+     * Übernimmt nur gültige Einträge (bekannter Platzhalter, Wahrheitswert, bekannter Zeitpunkt).
+     */
+    private function restoreDocumentWarnings(Group $group, mixed $warnings): void
+    {
+        $valid = [];
+
+        foreach (is_array($warnings) ? $warnings : [] as $slot => $values) {
+            if (LeaseDocumentSlot::tryFrom((string) $slot) === null || ! is_array($values)) {
+                continue;
+            }
+
+            $valid[(string) $slot] = array_filter([
+                DocumentWarningSettings::FIELD_ACTIVE => is_bool($values['active'] ?? null) ? $values['active'] : null,
+                DocumentWarningSettings::FIELD_START => is_string($values['warning_start'] ?? null)
+                    ? DocumentWarningStart::tryFrom($values['warning_start'])?->value : null,
+            ], fn ($value) => $value !== null);
+        }
+
+        app(DocumentWarningSettings::class)->update($group, $valid);
     }
 
     /**

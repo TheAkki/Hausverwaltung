@@ -25,15 +25,17 @@ class Base:
         with open(full, "rb") as handle:
             return os.path.basename(full), handle.read()
 
-    def _upload_document(self, owner_path: str, path: str) -> str:
+    def _upload_document(self, owner_path: str, path: str, fields: dict | None = None) -> str:
         """Lädt eine Datei als Dokument von ``owner_path`` hoch (z. B. "/leases/3" oder
-        "/tenants/7"), außer dort gibt es schon ein Dokument mit diesem Dateinamen."""
+        "/tenants/7"), außer dort gibt es schon ein Dokument mit diesem Dateinamen (Dateien
+        in einem Platzhalter zählen nicht). ``fields`` sind weitere Formularfelder, z. B.
+        die Beschreibung."""
         name, content = self.file(path)
         details = self.session.cached(owner_path)
         documents = (details[0] if details else {}).get("documents") or []
-        if any(document.get("original_name") == name for document in documents):
+        if any(document.get("original_name") == name and not document.get("slot") for document in documents):
             return EXISTING
-        self.client.upload(f"{owner_path}/documents", {}, {"file": (name, content)})
+        self.client.upload(f"{owner_path}/documents", fields or {}, {"file": (name, content)})
         self.session.forget(owner_path)
         return CREATED
 

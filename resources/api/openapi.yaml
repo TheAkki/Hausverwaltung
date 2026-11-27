@@ -75,6 +75,13 @@ tags:
   - name: Mietintervalle
   - name: Forderungen
   - name: Tags
+  - name: Dokumente
+    description: >-
+      Dokumentenplatzhalter eines Mietvertrags und die Dokumenten-Warnung (Konzept.md "#### Dokumente").
+      Platzhalter: `privacy` (DSGVO-Erklärung), `contract` (Mietvertrag), `handover_move_in`,
+      `handover_move_out` (Übergabeprotokoll Einzug/Auszug), `deposit_receipt` (Kautionsbestätigung),
+      `deposit_payout` (Kautionsauszahlung). Warnung ab: `created`, `contract_stored` (Datei im
+      Platzhalter Mietvertrag), `lease_start`, `lease_end`.
   - name: Vorlagen
   - name: Berichte
 
@@ -723,6 +730,32 @@ paths:
                   rent_payments: { type: array, items: { $ref: '#/components/schemas/RentPayment' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
+  /missing-documents:
+    get:
+      tags: [Dokumente]
+      summary: Fehlende Dokumente
+      description: >-
+        Je fehlendem Platzhalter ein Eintrag, die am längsten fehlenden zuerst: nur Mietverträge,
+        die der Benutzer sehen darf; geprüft wird, was die Gruppe einschaltet und der Mietvertrag
+        nicht per Checkbox abschaltet, sobald der Zeitpunkt "Warnung ab" erreicht ist.
+      responses:
+        '200':
+          description: Fehlende Dokumente
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/DocumentSlotStatus'
+                    - type: object
+                      properties:
+                        lease_id: { type: integer }
+                        rental_unit_id: { type: integer }
+                        rental_unit: { type: string, description: Straße und Mieteinheit }
+                        tenants: { type: string, description: Namen der Mieter }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
   /costs:
     post:
       tags: [Kosten]
@@ -1016,6 +1049,48 @@ paths:
       responses:
         '204': { description: Entfernt }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /groups/{group}/document-warnings:
+    parameters:
+      - $ref: '#/components/parameters/Group'
+    get:
+      tags: [Dokumente]
+      summary: Dokumenten-Warnung der Gruppe
+      description: Je Platzhalter, ob die Gruppe ihn prüft und ab wann. Ohne eigene Einstellung gelten die Standardwerte aus Konzept.md. Für alle Mitglieder.
+      responses:
+        '200':
+          description: Einstellungen in Reihenfolge der Platzhalter
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DocumentWarning' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Dokumente]
+      summary: Dokumenten-Warnung der Gruppe einstellen
+      description: Nur für Admins der Gruppe und den Administrator. Nicht genannte Platzhalter und Felder bleiben unverändert.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [warnings]
+              properties:
+                warnings:
+                  type: object
+                  description: 'Platzhalter => Einstellung, z. B. {"privacy": {"active": true, "warning_start": "lease_start"}}'
+                  additionalProperties:
+                    type: object
+                    properties:
+                      active: { type: boolean }
+                      warning_start: { type: string, enum: [created, contract_stored, lease_start, lease_end] }
+      responses:
+        '200':
+          description: Alle Einstellungen nach dem Speichern
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DocumentWarning' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /groups/{group}/unused-issuer-accounts:
     parameters:
       - $ref: '#/components/parameters/Group'
@@ -1632,8 +1707,53 @@ paths:
               required: [file]
               properties:
                 file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+                slot:
+                  type: string
+                  enum: [privacy, contract, handover_move_in, handover_move_out, deposit_receipt, deposit_payout]
+                  description: Platzhalter; ersetzt dessen bisherige Datei. Ohne Platzhalter ein weiteres Dokument.
+                description: { type: string, maxLength: 255, description: Beschreibung eines weiteren Dokuments (ohne slot) }
       responses:
         '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /leases/{lease}/document-status:
+    get:
+      tags: [Dokumente]
+      summary: Zustand der Dokumentenplatzhalter eines Mietvertrags
+      parameters:
+        - { name: lease, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Je Platzhalter ein Eintrag
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DocumentSlotStatus' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /leases/{lease}/document-checks:
+    put:
+      tags: [Dokumente]
+      summary: Prüfung der Platzhalter eines Mietvertrags setzen (Checkbox)
+      description: Nicht genannte Platzhalter bleiben unverändert; ohne eigene Angabe wird ein Platzhalter geprüft.
+      parameters:
+        - { name: lease, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [checks]
+              properties:
+                checks:
+                  type: object
+                  description: 'Platzhalter => geprüft, z. B. {"privacy": false}'
+                  additionalProperties: { type: boolean }
+      responses:
+        '200':
+          description: Zustand aller Platzhalter nach dem Speichern
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/DocumentSlotStatus' } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /lease-documents/{leaseDocument}:
@@ -1642,7 +1762,7 @@ paths:
     get:
       tags: [Mietverträge]
       summary: Mietvertragsdokument herunterladen
-      description: Die Dokumente eines Mietvertrags (id, original_name) stehen in GET /leases/{lease} unter documents.
+      description: Die Dokumente eines Mietvertrags (id, slot, original_name, description) stehen in GET /leases/{lease} unter documents.
       responses:
         '200':
           description: Dokument (Original-Dateiname im Content-Disposition-Header)
@@ -2766,6 +2886,35 @@ components:
         occupant_count: { type: integer, minimum: 0 }
         utility_advance_payment: { type: number, minimum: 0 }
         notes: { type: string, nullable: true }
+    DocumentWarning:
+      type: object
+      properties:
+        slot: { type: string, enum: [privacy, contract, handover_move_in, handover_move_out, deposit_receipt, deposit_payout] }
+        label: { type: string }
+        active: { type: boolean }
+        warning_start: { type: string, enum: [created, contract_stored, lease_start, lease_end] }
+        warning_start_label: { type: string }
+    DocumentSlotStatus:
+      type: object
+      properties:
+        slot: { type: string, enum: [privacy, contract, handover_move_in, handover_move_out, deposit_receipt, deposit_payout] }
+        label: { type: string }
+        state:
+          type: string
+          enum: [present, missing, pending, unchecked]
+          description: vorhanden, fehlt, noch nicht fällig oder nicht geprüft (Gruppe oder Checkbox aus)
+        document:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer }
+            original_name: { type: string }
+            created_at: { type: string, format: date-time }
+        checked_by_group: { type: boolean }
+        checked_by_lease: { type: boolean }
+        coupled: { type: boolean, description: 'Gekoppelter Mietvertrag – wird nie geprüft (state unchecked, nicht in /missing-documents)' }
+        warning_start: { type: string, enum: [created, contract_stored, lease_start, lease_end] }
+        due_from: { type: string, format: date, nullable: true, description: 'Ab wann das Fehlen gemeldet wird; null, solange der Zeitpunkt nicht feststeht' }
     TagNames:
       type: array
       maxItems: 30

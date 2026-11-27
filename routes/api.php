@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\LeaseIntervalController;
 use App\Http\Controllers\Api\MaintenanceContractController;
 use App\Http\Controllers\Api\ManagementGroupController;
 use App\Http\Controllers\Api\ManagementUnitController;
+use App\Http\Controllers\Api\MissingDocumentController;
 use App\Http\Controllers\Api\OpenBookingController;
 use App\Http\Controllers\Api\RecordReceiptController;
 use App\Http\Controllers\Api\RentalUnitController;
@@ -74,6 +75,7 @@ Route::name('api.')->group(function () {
         Route::get('/tags/{tag}/settlement-claims', [TagController::class, 'settlementClaims'])->name('tags.settlement-claims');
 
         Route::get('/open-bookings', [OpenBookingController::class, 'index'])->name('open-bookings.index');
+        Route::get('/missing-documents', [MissingDocumentController::class, 'index'])->name('missing-documents.index');
 
         Route::post('/costs', [CostController::class, 'store'])->name('costs.store');
         Route::put('/costs/{cost}', [CostController::class, 'update'])->name('costs.update');
@@ -94,6 +96,10 @@ Route::name('api.')->group(function () {
         Route::post('/groups/{group}/members', [GroupMembershipController::class, 'store'])->name('groups.members.store');
         Route::patch('/groups/{group}/members/{user}', [GroupMembershipController::class, 'update'])->name('groups.members.update');
         Route::delete('/groups/{group}/members/{user}', [GroupMembershipController::class, 'destroy'])->name('groups.members.destroy');
+        Route::get('/groups/{group}/document-warnings', [GroupAdministrationController::class, 'documentWarnings'])
+            ->name('groups.document-warnings.index');
+        Route::put('/groups/{group}/document-warnings', [GroupAdministrationController::class, 'updateDocumentWarnings'])
+            ->name('groups.document-warnings.update');
         Route::get('/groups/{group}/unused-issuer-accounts', [GroupAdministrationController::class, 'index'])
             ->name('groups.unused-issuer-accounts.index');
         Route::delete('/groups/{group}/unused-issuer-accounts', [GroupAdministrationController::class, 'destroyAll'])
@@ -144,6 +150,8 @@ Route::name('api.')->group(function () {
         Route::post('/leases/{lease}/rent-payments/book', [RentPaymentBookingController::class, 'store'])->name('leases.rent-payments.book');
 
         Route::post('/leases/{lease}/documents', [LeaseDocumentController::class, 'store'])->name('leases.documents.store');
+        Route::get('/leases/{lease}/document-status', [LeaseDocumentController::class, 'status'])->name('leases.document-status');
+        Route::put('/leases/{lease}/document-checks', [LeaseDocumentController::class, 'updateChecks'])->name('leases.document-checks.update');
         Route::get('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'show'])->name('lease-documents.show');
         Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
 

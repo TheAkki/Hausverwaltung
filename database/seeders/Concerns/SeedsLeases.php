@@ -116,7 +116,9 @@ trait SeedsLeases
             $this->seedLeaseIntervals($lease, $intervalEntries, $defaultColdRent, $defaultUtilityAdvance);
         }
 
-        $this->seedDocuments($lease, $data[self::DOCUMENTS_KEY] ?? null, "Mietvertrag \"{$rentalUnit->label()}\" (Beginn {$start})");
+        $context = "Mietvertrag \"{$rentalUnit->label()}\" (Beginn {$start})";
+        $this->seedDocuments($lease, $data[self::DOCUMENTS_KEY] ?? null, $context);
+        $this->seedLeaseDocumentSlots($lease, $data[self::SLOT_DOCUMENTS_KEY] ?? null, $context);
 
         return $lease;
     }
