@@ -3,12 +3,18 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
+use App\Models\BillingInterval;
+use App\Models\Cost;
 use App\Models\Invoice;
 use App\Services\Accounts\AccountInput;
 use App\Services\Accounts\CostAccounts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\ForecastRefresher;
+use App\Services\InvoiceSeries\InvalidPaymentException;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
+use App\Services\InvoiceSeries\PartialPayment;
+use App\Services\InvoiceSeries\PartialPayments;
 use App\Services\InvoiceSeries\SeriesInputResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +46,10 @@ class InvoiceBookingController extends Controller
 
         $resolver = new SeriesInputResolver(CostableManagementGroup::of($invoice->costable), $request->user(), checkSums: false);
         $pin = $resolver->interval($validated['billing_interval_id'] ?? null, 'billing_interval_id');
+        if ($invoice->periodicity === Invoice::PERIODICITY_ONCE) {
+            return response()->json(['costs' => $this->recordPartialPayments($invoice, $validated, $resolver, $account, $pin)]);
+        }
+
         $anchor = InvoiceBookingRecorder::anchorOf($invoice);
         $booked = collect();
 
@@ -56,6 +66,30 @@ class InvoiceBookingController extends Controller
         }
 
         return response()->json(['costs' => $booked->map->fresh()->values()]);
+    }
+
+    /**
+     * Abbuchungen einer einmaligen Rechnung sind Teilzahlungen (PartialPayments, dieselbe
+     * Logik wie der Seeder): ein Rest bleibt offen, mehr als der Rechnungsbetrag ist ein
+     * Fehler (außer ohne Betragsprüfung).
+     *
+     * @param  array<string, mixed>  $validated
+     * @return list<Cost>
+     */
+    private function recordPartialPayments(Invoice $invoice, array $validated, SeriesInputResolver $resolver, ?Account $account, ?BillingInterval $pin): array
+    {
+        $payments = [];
+
+        foreach ($validated['bookings'] as $i => $booking) {
+            $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations");
+            $payments[] = new PartialPayment($booking['booking_date'], $allocations, $account);
+        }
+
+        try {
+            return app(PartialPayments::class)->record($invoice, $payments, checkAmount: ! $invoice->disable_amount_cap, pin: $pin)->values()->all();
+        } catch (InvalidPaymentException $exception) {
+            throw ValidationException::withMessages(['bookings' => $exception->getMessage()]);
+        }
     }
 
     /**

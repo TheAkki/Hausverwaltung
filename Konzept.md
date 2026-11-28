@@ -793,15 +793,17 @@ lang: "de"
                 - Datum 1 
                 - Datum 2
                 - Datum n
-              [Buchung-*]:  # Buchung mit einer Kategorie, aber ändernden Betrag
+              [Buchung-*]:  # Buchung mit einer Kategorie, aber ändernden Betrag (bei einer einmaligen Rechnung: Teilzahlung)
                 Datum: Datum
                 Betrag: 0,00€
+                [Konto]: Konto-*
               [Buchung-*]:  # Buchung, wenn sich die Aufteilung im zeitlichen Verlauf ändert.
                 Datum: Datum
                 Betrag-1: 0,00
                 [Kategorie-1]: ""
                 Betrag-n: 0,00
                 [Kategorie-n]: ""
+                [Konto]: Konto-*
                   
 
 
@@ -944,6 +946,8 @@ Beim Rechnungsteller muss entweder Firma oder Name angegeben sein.
 Außerdem werden alle Rechnungen aufgelistet. Unterhalb der Rechnungen existiert die Abrechnungsstruktur erneut. Je nach Ebene der Referenzierung erhält die Rechnung ihren Wirkungsrahmen. Also wird diese für die ganze Verwaltungsgruppe oder nur für die Verwaltungseinheit bzw. Mieteinheit oder Mietvertrag (nur für individuelle Abrechnungsschlüssel) angerechnet.
 Unterhalb der Rechnungen kann eine Auflistung der Buchungen existieren, wenn es eine regelmäßige Buchung ist. Die einfache Form ist ein Array von Daten, an dem die Buchung statt fand. Gebucht wird dann der Rechnungsbetrag. Wenn eine Zuordnung existiert wird diese auch mit gebucht. Der Knoten "Buchungen" ist ungültig, wenn es eine einmalige Rechnung ist.
 Ist nur eine Zuordnung vorgesehen können Buchungen über den Knoten "Buchung-*" eingegeben werden. Zwingend an dieser Stelle ist das Datum und der Betrag.
+Optional hat eine "Buchung-*" ein "Konto" (Konto-* der Verwaltungsgruppe); es gilt für diese Buchung statt des "Konto" der Rechnung.
+Bei einer einmaligen Rechnung sind "Buchung-*" Teilzahlungen, z. B. ein Teil von einem Gesellschafterkonto und der Rest vom Geschäftskonto: Jede Teilzahlung wird mit ihrem Datum, Betrag und Konto gebucht (ohne "Konto" das "Konto" der Rechnung bzw. das Defaultkonto). Ein nicht bezahlter Rest bleibt als offene Zahlung stehen; mehr als der Rechnungsbetrag ist ein Fehler, außer mit "Betragsüberprüfung: false". Das "Buchungsdatum" der Rechnung wird übernommen, beeinflusst die Teilzahlungen aber nicht. Über die API sind Abbuchungen einer einmaligen Rechnung ebenso Teilzahlungen (dieselbe Logik: `App\Services\InvoiceSeries\PartialPayments`).
 Wenn mehrere Kategorien verwendet werden, werden in den Knoten "Buchung-*" zusätzlich zum Datum auch jeweils der Betrag und die Kategorie mit angegeben. Betrag-n und Kategorie-n gehören zusammen. Sind im Knoten "Zuordnung" die Kategorien angegeben, dann bezieht sich Buchung-*.Betrag-1 auf Zuordnung.Kategorie-1.
 Eine Rechnung kann die Eigenschaft Abrechnungsintervall habe. Ist dieses nicht angegeben, dann wird immer das letzte genommen. Ansonsten kann auf die Abrechnungsintervalle die in der Verwaltungsgruppe definiert sind verwiesen werdem.
 

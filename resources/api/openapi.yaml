@@ -676,6 +676,12 @@ paths:
         true) – nur bei schwankenden Beträgen (Betragsüberprüfung aus oder mindestens zwei
         verschiedene gebuchte Beträge einer Kategorie), nach dem Prognosemodus der
         Verwaltungsgruppe (letzter Betrag, Regression oder keine Prognose).
+
+        Bei einer einmaligen Rechnung sind die Abbuchungen Teilzahlungen: Sie ersetzen die
+        automatische Buchung des vollen Betrags am Buchungsdatum, ein nicht bezahlter Rest
+        bleibt als offene Kostenzeile stehen, und mehr als der Rechnungsbetrag je Kategorie
+        wird abgelehnt (422, außer mit `disable_amount_cap`). Teilzahlungen von
+        verschiedenen Konten gehen in getrennten Aufrufen (je ein `account_id`).
       requestBody:
         required: true
         content:

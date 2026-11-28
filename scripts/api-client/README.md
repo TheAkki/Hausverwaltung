@@ -201,6 +201,9 @@ def importieren(hv):
     Beträge. Es gilt der Prognosemodus der Verwaltungsgruppe (letzter Betrag, Regression
     oder keine Prognose). Mit `refresh_forecast=False` bleiben sie unverändert.
   - Ein dritter Wert je Anteil heftet ihn an ein Abrechnungsjahr.
+  - Bei einer einmaligen Rechnung sind Abbuchungen Teilzahlungen: Ein nicht bezahlter
+    Rest bleibt offen, mehr als der Rechnungsbetrag lehnt die Anwendung ab. Teilzahlungen
+    von verschiedenen Konten gehen über je einen `bookings(…, account=…)`-Aufruf.
 
 ### Mieten
 

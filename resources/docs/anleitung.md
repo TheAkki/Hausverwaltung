@@ -271,6 +271,24 @@ Account-1:
     Dateien: dokumente/selbstauskunft.pdf
 ```
 
+**Teilzahlungen:** Wird eine einmalige Rechnung in mehreren Teilen bezahlt, stehen die Teile als `Buchung-0`, `Buchung-1`, … unter der Rechnung, jeweils mit `Datum`, `Betrag` und optional `Konto` (sonst das `Konto` der Rechnung bzw. das Defaultkonto). Ein nicht bezahlter Rest bleibt offen; mehr als der Rechnungsbetrag ist ein Fehler, außer mit `Betragsüberprüfung: false`. Auch bei wiederkehrenden Rechnungen darf eine `Buchung-*` ein eigenes `Konto` haben.
+
+```yaml
+    Rechnung-7:
+      Rechnungssteller: Rechnungssteller-3
+      Rechnungsdatum: 6.5.2021
+      Betrag: 3329,99€
+      Zuordnung:
+        Kategorie: "Sanierungskosten::Firmen"
+      Buchung-0:
+        Datum: 18.5.2021
+        Betrag: 1000,00
+        Konto: Konto-2
+      Buchung-1:
+        Datum: 17.6.2021
+        Betrag: 2329,99
+```
+
 Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit `Initial` (Startsaldo) bildet es die Initialbuchung und gilt auch für ein schon vorhandenes Konto. Umbuchungen und Saldenbuchungen stehen unter `Buchungen` bei der Verwaltungsgruppe; `Time` ist `Anfang` oder `Ende` des Tages:
 
 ```yaml

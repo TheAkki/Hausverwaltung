@@ -6,6 +6,7 @@ use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Models\Account;
 use App\Models\BillingInterval;
+use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
@@ -21,11 +22,15 @@ use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\CostAllocation;
 use App\Services\InvoiceSeries\CostSegment;
 use App\Services\InvoiceSeries\ForecastRefresher;
+use App\Services\InvoiceSeries\InvalidPaymentException;
 use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
+use App\Services\InvoiceSeries\PartialPayment;
+use App\Services\InvoiceSeries\PartialPayments;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -375,10 +380,16 @@ trait SeedsInvoicesAndCosts
             $this->seedCostAllocations($zuordnung, $invoice, $costable, $periodDate, $endDate, $disableAmountCap, $context);
         }
 
-        // "Der Knoten 'Buchungen' ist ungültig, wenn es eine einmalige Rechnung ist" – gilt
-        // ebenso für "Buchung-*" (beide stehen für mehrere Vorkommen, die eine einmalige
-        // Rechnung per Definition nicht hat).
+        // "Der Knoten 'Buchungen' ist ungültig, wenn es eine einmalige Rechnung ist" – er
+        // wird dort übergangen. "Buchung-*" unter einer einmaligen Rechnung sind dagegen
+        // Teilzahlungen (seedPartialPayments()).
         $rawBuchungen = $data['Buchungen'] ?? null;
+
+        if ($isOnce && ($payments = $this->entriesMatchingWithKeys($data, 'Buchung')) !== []) {
+            $this->seedPartialPayments($payments, $zuordnung, $invoice, $costable, $data['Konto'] ?? null, $disableAmountCap, $context);
+
+            return;
+        }
 
         // "Buchungen: 3.1.2026" (ein einzelner Wert statt "Buchungen:\n  - 3.1.2026")
         // ist ein leicht zu übersehener YAML-Formatfehler – geparst als bloßer String
@@ -400,13 +411,95 @@ trait SeedsInvoicesAndCosts
             throw new \RuntimeException("Rechnung {$context}: 'Buchungen' und 'Buchung-*' dürfen nicht gleichzeitig verwendet werden.");
         }
 
+        $ownAccounts = [];
+
         if ($buchungen !== null) {
             $this->seedExplicitBookings($buchungen, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
         } elseif ($buchungEntries !== []) {
-            $this->seedExplicitBuchungEntries($buchungEntries, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
+            $ownAccounts = $this->seedExplicitBuchungEntries($buchungEntries, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
         }
 
         $this->seedCostAccount($invoice, $data['Konto'] ?? null, $context);
+
+        // Ein "Konto" an einer Buchung-* gilt für deren Zeilen statt des Kontos der Rechnung.
+        foreach ($ownAccounts as [$rows, $buchungAccount]) {
+            $this->assignCostAccount($invoice, $rows, $buchungAccount, $context);
+        }
+    }
+
+    /**
+     * "Buchung-*" unter einer einmaligen Rechnung (Konzept.md "## Testdaten"):
+     * Teilzahlungen mit Datum, Betrag (bzw. Betrag-n/Kategorie-n) und optional "Konto"
+     * (sonst das "Konto" der Rechnung bzw. das Defaultkonto). Ein nicht bezahlter Rest
+     * bleibt offen, mehr als der Rechnungsbetrag bricht das Seeden ab (außer mit
+     * "Betragsüberprüfung: false"); das "Buchungsdatum" der Rechnung beeinflusst die
+     * Teilzahlungen nicht. Dieselbe Logik wie die REST-API (PartialPayments).
+     *
+     * @param  array<string, mixed>  $entries
+     * @param  array<string, mixed>|null  $zuordnung
+     */
+    private function seedPartialPayments(array $entries, ?array $zuordnung, Invoice $invoice, Model $costable, mixed $invoiceKonto, bool $disableAmountCap, string $context): void
+    {
+        $managementGroup = CostableManagementGroup::of($costable);
+        $invoiceAccount = $this->kontoForReference($invoiceKonto, "Rechnung {$context}");
+        $payments = [];
+
+        foreach ($entries as $suffix => $entry) {
+            $label = "{$context}, 'Buchung-{$suffix}'";
+            $date = is_array($entry) ? $this->parseDate($entry['Datum'] ?? null) : null;
+
+            if ($date === null) {
+                throw new \RuntimeException("Rechnung {$context}: 'Buchung-{$suffix}' hat kein gültiges Datum.");
+            }
+
+            $allocations = $this->buchungAllocationEntries($entry, $zuordnung, $label);
+
+            if ($allocations === []) {
+                throw new \RuntimeException("Rechnung {$context}: 'Buchung-{$suffix}' (Datum {$date}) ergibt keine gültige [Betrag, Kategorie]-Zuweisung.");
+            }
+
+            $payments[] = new PartialPayment(
+                $date,
+                $this->costAllocations($managementGroup, $allocations, $label),
+                $this->kontoForReference($entry['Konto'] ?? null, "Rechnung {$label}") ?? $invoiceAccount,
+            );
+        }
+
+        try {
+            app(PartialPayments::class)->record($invoice, $payments, checkAmount: ! $disableAmountCap);
+        } catch (InvalidPaymentException|AccountBookingException|GroupMismatchException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
+        }
+    }
+
+    /**
+     * Das Konto-* der Verwaltungsgruppe, auf das "Konto" verweist; null ohne Angabe.
+     */
+    private function kontoForReference(mixed $reference, string $context): ?Account
+    {
+        if ($reference === null) {
+            return null;
+        }
+
+        $key = is_string($reference) ? $this->normalizeReferenceKey(trim($reference), 'Konto-') : '';
+
+        return $this->kontenForCurrentManagementGroup[$key] ?? throw new \RuntimeException(
+            "{$context}: \"Konto\" muss ein bestehendes Konto-* dieser Verwaltungsgruppe referenzieren."
+        );
+    }
+
+    /**
+     * Bucht die angegebenen Zeilen ausdrücklich auf $account (Konto einer Buchung-*).
+     *
+     * @param  Collection<int, Cost>  $rows
+     */
+    private function assignCostAccount(Invoice $invoice, $rows, Account $account, string $context): void
+    {
+        try {
+            app(CostAccounts::class)->assignTo($invoice->costable, $rows->map->fresh(), $account);
+        } catch (AccountBookingException|GroupMismatchException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
+        }
     }
 
     /**
@@ -417,14 +510,7 @@ trait SeedsInvoicesAndCosts
      */
     private function seedCostAccount(Invoice $invoice, mixed $reference, string $context): void
     {
-        $account = null;
-
-        if ($reference !== null) {
-            $key = is_string($reference) ? $this->normalizeReferenceKey(trim($reference), 'Konto-') : '';
-            $account = $this->kontenForCurrentManagementGroup[$key] ?? throw new \RuntimeException(
-                "Rechnung {$context}: \"Konto\" muss ein bestehendes Konto-* dieser Verwaltungsgruppe referenzieren."
-            );
-        }
+        $account = $this->kontoForReference($reference, "Rechnung {$context}");
 
         try {
             app(CostAccounts::class)->assignBooked($invoice, $account);
@@ -967,13 +1053,18 @@ trait SeedsInvoicesAndCosts
      * "Datum" lies calendar-nearest to (nearestOccurrenceIndex()), not by its bare
      * position in the YAML list; see seedExplicitBookings()'s docblock for why.
      *
+     * Ein "Konto" an einer Buchung-* gilt für deren Zeilen (statt des Kontos der
+     * Rechnung); zurückgegeben werden diese Zeilen mit ihrem Konto.
+     *
      * @param  array<string, array<string, mixed>>  $buchungEntries
      * @param  array<string, mixed>|null  $zuordnung
+     * @return list<array{0: Collection<int, Cost>, 1: Account}>
      */
-    private function seedExplicitBuchungEntries(array $buchungEntries, ?array $zuordnung, Invoice $invoice, Model $costable, string $anchorDate, array $costIntervals, string $context): void
+    private function seedExplicitBuchungEntries(array $buchungEntries, ?array $zuordnung, Invoice $invoice, Model $costable, string $anchorDate, array $costIntervals, string $context): array
     {
         $managementGroup = CostableManagementGroup::of($costable);
         $recorder = app(InvoiceBookingRecorder::class);
+        $ownAccounts = [];
 
         foreach ($buchungEntries as $suffix => $buchungData) {
             $date = $this->parseDate($buchungData['Datum'] ?? null);
@@ -988,17 +1079,24 @@ trait SeedsInvoicesAndCosts
                 throw new \RuntimeException("Rechnung {$context}: 'Buchung-{$suffix}' (Datum {$date}) ergibt keine gültige [Betrag, Kategorie]-Zuweisung.");
             }
 
-            $recorder->record(
+            $rows = $recorder->record(
                 $invoice, $costable, $anchorDate, $date,
                 $this->costAllocations($managementGroup, $entries, "{$context}, 'Buchung-{$suffix}'"),
                 $this->billingIntervalOverride,
             );
+            $account = $this->kontoForReference($buchungData['Konto'] ?? null, "Rechnung {$context}, 'Buchung-{$suffix}'");
+
+            if ($account !== null) {
+                $ownAccounts[] = [$rows, $account];
+            }
         }
 
         // Siehe seedExplicitBookings(): ein Intervall-Betrag ist bereits exakt bekannt.
         if ($costIntervals === []) {
             app(ForecastRefresher::class)->refreshInvoice($invoice);
         }
+
+        return $ownAccounts;
     }
 
     /**
