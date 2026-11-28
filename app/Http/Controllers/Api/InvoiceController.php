@@ -18,7 +18,7 @@ use App\Rules\SameSignAs;
 use App\Services\Accounts\AccountInput;
 use App\Services\Accounts\CostAccounts;
 use App\Services\GroupOwnership\GroupOwnership;
-use App\Services\InvoiceReceipt;
+use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\CostSegment;
 use App\Services\InvoiceSeries\ForecastRefresher;
@@ -28,7 +28,6 @@ use App\Services\InvoiceSeries\InvoiceForecastWriter;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
 use App\Services\InvoiceSeries\SeriesInputResolver;
 use App\Services\Tags\RecordTags;
-use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -36,7 +35,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * REST-API-CRUD für Rechnungen (Konzept.md "## API"), gespiegelt von
@@ -87,7 +85,7 @@ class InvoiceController extends Controller
         ]);
 
         $query = Invoice::visibleTo($request->user())
-            ->with('invoiceIssuer', 'costable', 'costs', 'tags')
+            ->with('invoiceIssuer', 'costable', 'costs', 'tags', 'receipts')
             ->latest('invoice_date');
 
         if (! $request->boolean('show_completed')) {
@@ -196,7 +194,7 @@ class InvoiceController extends Controller
         $account = $this->requestedAccount($validated, $costable);
 
         $invoice = Invoice::create([
-            ...collect($validated)->except(['file', self::GENERATE_COSTS, CostAccounts::FIELD_ACCOUNT])->all(),
+            ...collect($validated)->except([InvoiceReceipts::FIELD_FILES, self::GENERATE_COSTS, CostAccounts::FIELD_ACCOUNT])->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $validated['periodicity'] === Invoice::PERIODICITY_MANUAL
@@ -220,7 +218,7 @@ class InvoiceController extends Controller
         app(CostAccounts::class)->assignBooked($invoice, $account);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice->load('tags'), 201);
+        return response()->json($invoice->load('tags', 'receipts'), 201);
     }
 
     /**
@@ -248,7 +246,7 @@ class InvoiceController extends Controller
         $account = $this->requestedAccount($validated, $costable);
 
         $invoice = Invoice::create([
-            ...collect($validated)->except(['file', 'allocations', 'segments', 'billing_interval_id', CostAccounts::FIELD_ACCOUNT])->all(),
+            ...collect($validated)->except([InvoiceReceipts::FIELD_FILES, 'allocations', 'segments', 'billing_interval_id', CostAccounts::FIELD_ACCOUNT])->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $segments !== [] ? $segments[0]->amount : $validated['amount'],
@@ -260,7 +258,7 @@ class InvoiceController extends Controller
         app(CostAccounts::class)->assignBooked($invoice, $account);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice->fresh()->load('costs', 'tags'), 201);
+        return response()->json($invoice->fresh()->load('costs', 'tags', 'receipts'), 201);
     }
 
     /**
@@ -346,7 +344,7 @@ class InvoiceController extends Controller
             'invoice_date' => ['required', 'date'],
             'booking_date' => ['nullable', 'date'],
             'description' => ['nullable', 'string'],
-            'file' => ['nullable', ...InvoiceReceipt::rules()],
+            ...InvoiceReceipts::rules(),
             'effective_amount' => ['nullable', 'numeric', new SameSignAs($request->input('amount'))],
             'periodicity' => ['required', Rule::in($hasSegments ? self::RECURRING_PERIODICITIES : [Invoice::PERIODICITY_ONCE, ...self::RECURRING_PERIODICITIES])],
             // Mit Betragsintervallen ergeben sich Betrag, Beginn und Ende aus den Intervallen.
@@ -378,7 +376,7 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice): JsonResponse
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
         return response()->json($invoice);
     }
@@ -393,7 +391,7 @@ class InvoiceController extends Controller
             'invoice_date' => ['required', 'date'],
             'booking_date' => ['nullable', 'date'],
             'description' => ['nullable', 'string'],
-            'file' => ['nullable', ...InvoiceReceipt::rules()],
+            ...InvoiceReceipts::rules(withRemoval: true),
             'recurrence_start' => ['nullable', 'date'],
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
@@ -416,11 +414,11 @@ class InvoiceController extends Controller
             $validated['invoice_issuer_account_id'] = null;
         }
 
-        $invoice->update(collect($validated)->except('file')->all());
+        $invoice->update(collect($validated)->except([InvoiceReceipts::FIELD_FILES, InvoiceReceipts::FIELD_REMOVE])->all());
         $this->attachUpload($request, $invoice);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice->load('tags'));
+        return response()->json($invoice->load('tags', 'receipts'));
     }
 
     /**
@@ -439,7 +437,7 @@ class InvoiceController extends Controller
 
     public function destroy(Invoice $invoice): JsonResponse
     {
-        app(InvoiceReceipt::class)->remove($invoice);
+        app(InvoiceReceipts::class)->removeAll($invoice);
 
         $invoice->delete();
 
@@ -447,45 +445,12 @@ class InvoiceController extends Controller
     }
 
     /**
-     * Beleg (Datei) an eine Rechnung anhängen bzw. einen vorhandenen ersetzen –
-     * eigener POST-Endpunkt, da PHP multipart/form-data bei PUT nicht auswertet.
-     */
-    public function storeFile(Request $request, Invoice $invoice): JsonResponse
-    {
-        $this->authorize('update', $invoice);
-
-        $request->validate(['file' => ['required', ...InvoiceReceipt::rules()]]);
-
-        $this->attachUpload($request, $invoice);
-
-        return response()->json($invoice);
-    }
-
-    public function showFile(Invoice $invoice): StreamedResponse
-    {
-        $this->authorize('view', $invoice);
-
-        return FileStorage::response($invoice->file_path, $invoice->file_original_name);
-    }
-
-    public function destroyFile(Invoice $invoice): JsonResponse
-    {
-        $this->authorize('update', $invoice);
-
-        app(InvoiceReceipt::class)->remove($invoice);
-        $invoice->update(['file_path' => null, 'file_original_name' => null]);
-
-        return response()->json(status: 204);
-    }
-
-    /**
-     * Hochgeladenen Beleg (Feld "file") an die Rechnung hängen; ersetzt einen vorhandenen.
+     * Mitgeschickte Belege (Feld "files") an die Rechnung hängen und unter
+     * "remove_receipts" genannte entfernen.
      */
     private function attachUpload(Request $request, Invoice $invoice): void
     {
-        if ($request->hasFile('file')) {
-            app(InvoiceReceipt::class)->attach($invoice, $request->file('file'), $request->file('file')->getClientOriginalName());
-        }
+        app(InvoiceReceipts::class)->applyRequest($request, $invoice);
     }
 
     /**
@@ -507,7 +472,7 @@ class InvoiceController extends Controller
             'invoice_date' => ['required', 'date'],
             'booking_date' => ['nullable', 'date'],
             'description' => ['nullable', 'string'],
-            'file' => ['nullable', ...InvoiceReceipt::rules()],
+            ...InvoiceReceipts::rules(),
             'effective_amount' => ['nullable', 'numeric', new SameSignAs($reference)],
             'periodicity' => ['required', 'in:once,weekly,biweekly,monthly,quarterly,yearly,manual'],
             // Ohne automatische Kostenzeilen (Import) wird der Wiederholungszeitraum

@@ -17,7 +17,7 @@ use App\Models\Tag;
 use App\Rules\DateAfterField;
 use App\Rules\SameSignAs;
 use App\Services\GroupOwnership\GroupOwnership;
-use App\Services\InvoiceReceipt;
+use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
@@ -202,7 +202,7 @@ class InvoiceController extends Controller
 
         if ($request->filled('has_file')) {
             $hasFile = $request->input('has_file') === 'yes';
-            $filters[] = fn ($q) => $hasFile ? $q->whereNotNull('file_path') : $q->whereNull('file_path');
+            $filters[] = fn ($q) => $hasFile ? $q->has('receipts') : $q->doesntHave('receipts');
         }
 
         if ($request->filled('invoice_number')) {
@@ -274,7 +274,7 @@ class InvoiceController extends Controller
         $this->assertSeriesVisible($request, $validated);
 
         $invoice = Invoice::create([
-            ...$validated,
+            ...collect($validated)->except(InvoiceReceipts::FIELD_FILES)->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $validated['periodicity'] === Invoice::PERIODICITY_MANUAL
@@ -306,7 +306,7 @@ class InvoiceController extends Controller
      */
     public function show(Request $request, Invoice $invoice): View
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
         return view('invoices.show', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
     }
@@ -316,7 +316,7 @@ class InvoiceController extends Controller
      */
     public function edit(Request $request, Invoice $invoice): View
     {
-        $invoice->load('occurrences', 'costable', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('occurrences', 'costable', 'tags', 'receipts', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
         return view('invoices.edit', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
     }
@@ -334,7 +334,7 @@ class InvoiceController extends Controller
             'invoice_date' => ['required', 'date'],
             'booking_date' => ['nullable', 'date'],
             'description' => ['nullable', 'string'],
-            'file' => ['nullable', ...InvoiceReceipt::rules()],
+            ...InvoiceReceipts::rules(withRemoval: true),
             'recurrence_start' => ['nullable', 'date'],
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
             InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
@@ -356,7 +356,7 @@ class InvoiceController extends Controller
             $validated['invoice_issuer_account_id'] = null;
         }
 
-        $invoice->update(collect($validated)->except('file')->all());
+        $invoice->update(collect($validated)->except([InvoiceReceipts::FIELD_FILES, InvoiceReceipts::FIELD_REMOVE])->all());
         $this->attachUpload($request, $invoice);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
@@ -426,13 +426,11 @@ class InvoiceController extends Controller
     }
 
     /**
-     * Hochgeladenen Beleg (Feld "file") an die Rechnung hängen; ersetzt einen vorhandenen.
+     * Hochgeladene Belege an die Rechnung hängen und angekreuzte entfernen.
      */
     private function attachUpload(Request $request, Invoice $invoice): void
     {
-        if ($request->hasFile('file')) {
-            app(InvoiceReceipt::class)->attach($invoice, $request->file('file'), $request->file('file')->getClientOriginalName());
-        }
+        app(InvoiceReceipts::class)->applyRequest($request, $invoice);
     }
 
     /**
@@ -442,7 +440,7 @@ class InvoiceController extends Controller
     {
         $costable = $invoice->costable;
 
-        app(InvoiceReceipt::class)->remove($invoice);
+        app(InvoiceReceipts::class)->removeAll($invoice);
 
         $invoice->delete();
 
@@ -467,7 +465,7 @@ class InvoiceController extends Controller
             'invoice_date' => ['required', 'date'],
             'booking_date' => ['nullable', 'date'],
             'description' => ['nullable', 'string'],
-            'file' => ['nullable', ...InvoiceReceipt::rules()],
+            ...InvoiceReceipts::rules(),
             'effective_amount' => ['nullable', 'numeric', new SameSignAs($signReference)],
             'periodicity' => ['required', 'in:once,weekly,biweekly,monthly,quarterly,yearly,manual'],
             'recurrence_start' => ['required_if:periodicity,weekly,biweekly,monthly,quarterly,yearly', 'nullable', 'date'],

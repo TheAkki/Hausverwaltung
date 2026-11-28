@@ -24,7 +24,7 @@ class ExampleImportTest(unittest.TestCase):
         self.assertEqual(2, len(self.api.data["leases"]))
         self.assertEqual(3, len(self.api.data["lease-intervals"]))
         invoice = self.api.data["invoices"][0]
-        self.assertEqual("stadtwerke-wasser-2026-01.pdf", invoice["file_original_name"])
+        self.assertEqual(["stadtwerke-wasser-2026-01.pdf"], [r["original_name"] for r in invoice["receipts"]])
         self.assertEqual([30.0, 15.0], [a["amount"] for a in invoice["allocations"]])
         self.assertTrue(self.api.data["billing-templates"][0]["has_image"])
         moved = self.api.data["management-groups"][0]
@@ -323,15 +323,32 @@ class SingleCallsTest(unittest.TestCase):
 
         self.assertEqual(["Vorlage"], [problem.kind for problem in self.session.report.problems])
 
-    def test_the_same_receipt_is_not_uploaded_again_but_another_one_replaces_it(self):
+    # KI-generiert
+    def test_the_same_receipt_is_not_uploaded_again_but_another_one_is_added(self):
         invoice = self.hv.invoice(self.issuer(), self.mg, "2026-01-01", amount=5, allocations=[("Zinsen", None)],
                                   file="belege/stadtwerke-wasser-2026-01.pdf")
         self.assertTrue(self.hv.attach_file(invoice, "belege/stadtwerke-wasser-2026-01.pdf"))
-        self.assertEqual(1, self.api.count("POST", f"/invoices/{invoice.id}/file"))
+        self.assertEqual(1, self.api.count("POST", f"/invoices/{invoice.id}/receipts"))
 
         self.assertTrue(self.hv.attach_file(invoice, "kopfbild.png"))
-        self.assertEqual(2, self.api.count("POST", f"/invoices/{invoice.id}/file"))
-        self.assertEqual("kopfbild.png", self.api._get("invoices", invoice.id)["file_original_name"])
+        self.assertEqual(2, self.api.count("POST", f"/invoices/{invoice.id}/receipts"))
+        names = [receipt["original_name"] for receipt in self.api._get("invoices", invoice.id)["receipts"]]
+        self.assertEqual(["stadtwerke-wasser-2026-01.pdf", "kopfbild.png"], names)
+
+    # KI-generiert
+    def test_an_invoice_takes_a_list_of_receipts_and_a_rerun_uploads_nothing(self):
+        files = ["belege/stadtwerke-wasser-2026-01.pdf", "kopfbild.png"]
+        invoice = self.hv.invoice(self.issuer(), self.mg, "2026-01-01", amount=5, allocations=[("Zinsen", None)], file=files)
+        self.assertEqual(2, self.api.count("POST", f"/invoices/{invoice.id}/receipts"))
+
+        self.hv.invoice(self.issuer(), self.mg, "2026-01-01", amount=5, allocations=[("Zinsen", None)], file=files)
+        self.assertEqual(2, self.api.count("POST", f"/invoices/{invoice.id}/receipts"))
+        self.assertEqual(2, len(self.api._get("invoices", invoice.id)["receipts"]))
+
+    # KI-generiert
+    def test_an_empty_receipt_list_uploads_nothing(self):
+        invoice = self.hv.invoice(self.issuer(), self.mg, "2026-01-01", amount=5, allocations=[("Zinsen", None)], file=[])
+        self.assertEqual(0, self.api.count("POST", f"/invoices/{invoice.id}/receipts"))
 
     # KI-generiert
     def test_claims_and_transfers_get_receipts_and_other_records_are_rejected(self):

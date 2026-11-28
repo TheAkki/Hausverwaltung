@@ -105,7 +105,7 @@ class FakeApi:
                 (r"/leases", self.create_lease), (r"/lease-intervals", self.creator("lease-intervals")),
                 (r"/settlement-claims", self.create_claim), (r"/invoices", self.create_invoice),
                 (r"/invoice-series", self.create_series),
-                (r"/invoices/(\d+)/file", self.attach_file), (r"/invoices/(\d+)/series", self.extend_series),
+                (r"/invoices/(\d+)/receipts", self.add_receipt), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
                 (r"/tenants/(\d+)/documents", self.add_tenant_document),
@@ -374,7 +374,7 @@ class FakeApi:
         return self._add("invoices", {**body, "amount": body.get("amount") or body["segments"][0]["amount"],
                                       "costable_type": costable_type, "costable_id": int(costable_id),
                                       "settled_via_billing": body.get("settled_via_billing", costable_type == "lease"),
-                                      "file_path": None, "costs": [{"id": 0}]})
+                                      "receipts": [], "costs": [{"id": 0}]})
 
     # KI-generiert
     def _tag_objects(self, names, group_id=None):
@@ -435,8 +435,13 @@ class FakeApi:
         invoice.update(body)
         return invoice
 
-    def attach_file(self, invoice_id, body, query, files):
-        return self.file_attacher("invoices")(invoice_id, body, query, files)
+    # KI-generiert
+    def add_receipt(self, invoice_id, body, query, files):
+        invoice = self._get("invoices", invoice_id)
+        receipt = {"id": self.next_id, "original_name": files["file"][0]}
+        self.next_id += 1
+        invoice["receipts"] = [*invoice.get("receipts", []), receipt]
+        return receipt
 
     # KI-generiert
     def file_attacher(self, kind):

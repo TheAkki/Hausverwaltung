@@ -28,7 +28,7 @@ final class OrphanedFiles
 {
     /** Spalten, die auf eine Datei der Disk (FileStorage) verweisen. */
     private const REFERENCES = [
-        'invoices' => ['file_path'],
+        'invoice_receipts' => ['file_path'],
         'lease_documents' => ['file_path'],
         'tenant_documents' => ['file_path'],
         'settlement_claims' => ['file_path'],

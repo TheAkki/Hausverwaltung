@@ -588,7 +588,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **DIN-5008-Fensterumschlag + höhenrobuste Kopf-/Fußzeile:** `BillingTemplateRenderer::renderPdf()` setzt mPDFs `setAutoTopMargin`/`setAutoBottomMargin` auf `stretch` – eine Kopf-/Fußzeile, die höher ist als der im Template deklarierte `@page`-margin, schiebt den Content-Bereich automatisch weiter, statt ihn zu überlappen. Das Standard-Template positioniert Absenderzeile + Anschrift zusätzlich als eigenes `.address-window` absolut auf den DIN-5008-Koordinaten (20mm/27mm, 85mm x 45mm), unabhängig von einer variabel hohen Kopfzeile.
 - **`BillingTemplate.css_content` (Formatierung getrennt vom Content):** Konzept.md "### Template": "Der Content soll von der Formatierung getrennt sein. Damit lassen sich Templates besser kopieren, wenn Anpassungen gemacht werden müssen." Neue optionale Spalte `css_content` (in der bestehenden `billing_templates`-Basismigration ergänzt, keine neue Migration). `BillingTemplateRenderer::render()`/`renderPdf()` führen Content und `css_content` beim Rendern zusammen (Konzept.md: "Beim Erstellen der Betriebskostenabrechnung muss dann der Content und die Formatierung zusammen gebracht werden.") – bei `render()` (HTML-Vorschau) wird die (Blade-gerenderte) CSS in den `<head>` eingefügt, bei `renderPdf()` mit einer eventuell im Content selbst noch vorhandenen `<style>` (Altbestand) zusammengeführt, bevor beides an mPDF geht. `BillingTemplateController` (store/update/preview/check/duplicate) sowie `SeedsBillingTemplates` (`[CSS-Content]` in der Testdaten-YAML, analog zu Header/Content/Footer) unterstützen das neue Feld durchgängig; das Standard-Template selbst nutzt es bereits (`BillingTemplateSeeder::defaultCss()`).
 
-Geplant bzw. in Ausarbeitung: Auslastungs- und Cashflow-Übersichten ("### Statistik"). Belege gibt es inzwischen für Rechnungen, Forderungen und Umbuchungen; Mietzahlungen haben keinen eigenen Beleg.
+Geplant bzw. in Ausarbeitung: Auslastungs- und Cashflow-Übersichten ("### Statistik"). Belege gibt es inzwischen für Rechnungen (beliebig viele je Rechnung), Forderungen und Umbuchungen (je einer); Mietzahlungen haben keinen eigenen Beleg.
 
 Weitere Sprachen und erweiterte Berechtigungslogik (z. B. sichtbare Daten abhängig von Benutzergruppe) können auf dieser Basis ergänzt werden.
 
@@ -608,7 +608,7 @@ Die yaml Datei hat folgenden Aufbau.
 Attribute, die in eckigen Klammern sind sind optional. Attribute, die ein "*" im Namen haben können an der Stelle beliebig oft vorhanden sein. Beliebige Werte sind mit einen leeren String markiert.
 Wenn nur bestimmte Werte möglich sind, werden diese durch einen senkrechten Strich "|" von einander getrennt. Beliebige Zahlenwerte werden durch eine 0 gekennzeichnet. Nicht vorhandene Werte durch "null".
 Beträge und Größen dürfen als Text mit Dezimalkomma oder -punkt, Tausenderpunkten und "€" angegeben werden (z. B. "108,30", "108.30", "22.500,00 €"). Ein einzelner Punkt vor genau drei Ziffern ("1.500") ist mehrdeutig; er bricht den Seed ebenso ab wie ein unlesbarer Betrag.
-Optional kann auch eine Rechnung angeben werden. Dies ist ein relativer Pfad zu einer Datei, die dann hochgeladen wird und der Rechnung zugeordnet wird.
+Optional kann auch eine Rechnung angeben werden. Dies ist ein relativer Pfad zu einer Datei, die dann hochgeladen wird und der Rechnung zugeordnet wird. Eine Rechnung kann mehrere Belege haben (z. B. Rechnung und Korrektur bzw. Gutschrift); dann steht unter "Rechnung" eine Liste von Pfaden.
 
 ```yaml
 lang: "de"
@@ -758,7 +758,7 @@ lang: "de"
               Rechnungssteller: Rechnungssteller-*
               Account: Kundenaccount
               [Abrechnungsintervall]: Intervall-*
-              [Rechnung]: Pfad zur Datei 
+              [Rechnung]: Pfad zur Datei | Liste von Pfaden 
               Rechnungsdatum: Datum
               Buchungsdatum: null | Datum
               Rechnungsnummer: ""

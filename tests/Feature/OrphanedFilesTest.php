@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\Group;
+use App\Models\Invoice;
+use App\Models\InvoiceIssuer;
 use App\Models\SettlementClaim;
 use App\Models\User;
 use App\Services\GroupOwnership\GroupOwnership;
@@ -75,6 +77,15 @@ class OrphanedFilesTest extends TestCase
             'from_account_id' => $from->id, 'to_account_id' => $to->id, 'amount' => 5, 'transfer_date' => '2026-02-01',
             'file_path' => $this->stored('account-transfers/u.pdf'),
         ])->file_path;
+        // KI-generiert: Belege einer Rechnung (mehrere je Rechnung).
+        $invoice = Invoice::create([
+            'invoice_issuer_id' => InvoiceIssuer::create(['user_group_id' => $group->id, 'name' => 'Stadtwerke', 'street' => 'A', 'postal_code' => '1', 'city' => 'B'])->id,
+            'amount' => 10, 'invoice_date' => '2026-01-01', 'periodicity' => 'once',
+            'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
+        ]);
+        foreach (['invoices/r1.pdf', 'invoices/r2.pdf'] as $receiptPath) {
+            $paths[] = $invoice->receipts()->create(['file_path' => $this->stored($receiptPath), 'original_name' => basename($receiptPath)])->file_path;
+        }
         $paths[] = BillingTemplate::create([
             'name' => 'Vorlage', 'content' => 'x', 'user_group_id' => $group->id,
             'header_image_path' => $this->stored('billing-template-images/kopf.png'),

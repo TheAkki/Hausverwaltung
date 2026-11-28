@@ -502,8 +502,8 @@ class InvoiceControllerTest extends TestCase
             'invoice_issuer_id' => $stadtwerke->id, 'amount' => 100, 'description' => 'Stromrechnung Haus',
             'invoice_date' => '2026-01-10', 'periodicity' => 'once', 'invoice_number' => 'RE-2026-001',
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
-            'file_path' => 'invoices/a.pdf', 'file_original_name' => 'a.pdf',
         ]);
+        $invoiceA->receipts()->create(['file_path' => 'invoices/a.pdf', 'original_name' => 'a.pdf']);
         $invoiceA->costs()->create([
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $heizkosten->id,

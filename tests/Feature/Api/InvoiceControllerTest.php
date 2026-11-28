@@ -5,8 +5,10 @@ namespace Tests\Feature\Api;
 use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
+use App\Models\InvoiceReceipt;
 use App\Models\ManagementGroup;
 use App\Models\User;
+use App\Services\InvoiceReceipts;
 use App\Support\FileStorage;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -114,18 +116,25 @@ class InvoiceControllerTest extends TestCase
         ]))->assertUnprocessable()->assertJsonValidationErrors('occurrences');
     }
 
-    public function test_an_invoice_with_an_uploaded_receipt_stores_the_file(): void
+    // KI-generiert
+    public function test_an_invoice_with_uploaded_receipts_stores_the_files(): void
     {
         Storage::fake(FileStorage::diskName());
         $user = $this->apiUser();
         $managementGroup = $this->makeManagementGroup($user);
 
         $response = $this->post(route('api.invoices.store'), $this->createPayload($user, $managementGroup, [
-            'file' => UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+            InvoiceReceipts::FIELD_FILES => [
+                UploadedFile::fake()->create('beleg.pdf', 10, 'application/pdf'),
+                UploadedFile::fake()->create('korrektur.pdf', 10, 'application/pdf'),
+            ],
         ]), ['Accept' => 'application/json']);
 
-        $response->assertCreated()->assertJsonPath('file_original_name', 'beleg.pdf');
-        FileStorage::disk()->assertExists(Invoice::first()->file_path);
+        $response->assertCreated()
+            ->assertJsonPath('receipts.0.original_name', 'beleg.pdf')
+            ->assertJsonPath('receipts.1.original_name', 'korrektur.pdf')
+            ->assertJsonMissingPath('receipts.0.file_path');
+        Invoice::first()->receipts->each(fn ($receipt) => FileStorage::disk()->assertExists($receipt->file_path));
     }
 
     public function test_an_invoice_issuer_of_a_foreign_group_is_forbidden(): void
@@ -204,20 +213,23 @@ class InvoiceControllerTest extends TestCase
         $this->getJson(route('api.invoices.show', $invoice))->assertForbidden();
     }
 
-    public function test_an_invoice_can_be_updated_and_its_receipt_replaced(): void
+    // KI-generiert
+    public function test_an_invoice_update_adds_receipts_and_removes_listed_ones(): void
     {
         Storage::fake(FileStorage::diskName());
         $user = $this->apiUser();
         $managementGroup = $this->makeManagementGroup($user);
         FileStorage::disk()->put('invoices/alt.pdf', 'alt');
-        $invoice = $this->makeInvoice($user, $managementGroup, ['file_path' => 'invoices/alt.pdf']);
+        $invoice = $this->makeInvoice($user, $managementGroup);
+        $old = $invoice->receipts()->create(['file_path' => 'invoices/alt.pdf', 'original_name' => 'alt.pdf']);
 
         $response = $this->put(route('api.invoices.update', $invoice), [
             'invoice_issuer_id' => $invoice->invoice_issuer_id, 'amount' => 150, 'invoice_date' => '2026-02-01',
-            'file' => UploadedFile::fake()->create('neu.pdf', 10, 'application/pdf'),
+            InvoiceReceipts::FIELD_FILES => [UploadedFile::fake()->create('neu.pdf', 10, 'application/pdf')],
+            InvoiceReceipts::FIELD_REMOVE => [$old->id],
         ], ['Accept' => 'application/json']);
 
-        $response->assertOk()->assertJsonPath('file_original_name', 'neu.pdf');
+        $response->assertOk()->assertJsonCount(1, 'receipts')->assertJsonPath('receipts.0.original_name', 'neu.pdf');
         FileStorage::disk()->assertMissing('invoices/alt.pdf');
         $this->assertEquals(150, $invoice->fresh()->amount);
     }
@@ -245,17 +257,22 @@ class InvoiceControllerTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_deleting_an_invoice_removes_its_receipt(): void
+    // KI-generiert
+    public function test_deleting_an_invoice_removes_all_its_receipts(): void
     {
         Storage::fake(FileStorage::diskName());
         $user = $this->apiUser();
         FileStorage::disk()->put('invoices/beleg.pdf', 'x');
-        $invoice = $this->makeInvoice($user, $this->makeManagementGroup($user), ['file_path' => 'invoices/beleg.pdf']);
+        FileStorage::disk()->put('invoices/gutschrift.pdf', 'y');
+        $invoice = $this->makeInvoice($user, $this->makeManagementGroup($user));
+        $invoice->receipts()->create(['file_path' => 'invoices/beleg.pdf', 'original_name' => 'beleg.pdf']);
+        $invoice->receipts()->create(['file_path' => 'invoices/gutschrift.pdf', 'original_name' => 'gutschrift.pdf']);
 
         $this->deleteJson(route('api.invoices.destroy', $invoice))->assertNoContent();
 
         $this->assertNull(Invoice::find($invoice->id));
-        FileStorage::disk()->assertMissing('invoices/beleg.pdf');
+        $this->assertSame(0, InvoiceReceipt::count());
+        FileStorage::disk()->assertMissing(['invoices/beleg.pdf', 'invoices/gutschrift.pdf']);
     }
 
     public function test_an_invoice_without_receipt_can_be_deleted(): void
@@ -379,30 +396,31 @@ class InvoiceControllerTest extends TestCase
         ]))->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $match->id);
     }
 
-    public function test_a_receipt_can_be_attached_replaced_downloaded_and_deleted(): void
+    // KI-generiert
+    public function test_receipts_can_be_added_downloaded_and_deleted_one_by_one(): void
     {
         Storage::fake(FileStorage::diskName());
         $user = $this->apiUser();
         $invoice = $this->makeInvoice($user, $this->makeManagementGroup($user), ['amount' => -20]);
 
-        $this->post(route('api.invoices.file.store', $invoice), [
+        $first = $this->post(route('api.invoices.receipts.store', $invoice), [
             'file' => UploadedFile::fake()->create('erstattung.pdf', 10, 'application/pdf'),
-        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('file_original_name', 'erstattung.pdf');
-        $firstPath = $invoice->fresh()->file_path;
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('original_name', 'erstattung.pdf')->json('id');
+        $second = $this->post(route('api.invoices.receipts.store', $invoice), [
+            'file' => UploadedFile::fake()->create('korrektur.pdf', 10, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('id');
 
-        $this->post(route('api.invoices.file.store', $invoice), [
-            'file' => UploadedFile::fake()->create('neu.pdf', 10, 'application/pdf'),
-        ], ['Accept' => 'application/json'])->assertOk();
-        FileStorage::disk()->assertMissing($firstPath);
+        $this->getJson(route('api.invoices.show', $invoice))->assertJsonCount(2, 'receipts');
+        $this->getJson(route('api.invoices.index', ['show_completed' => 1]))->assertJsonPath('data.0.receipts.1.id', $second);
 
-        $download = $this->get(route('api.invoices.file.show', $invoice));
+        $download = $this->get(route('api.invoice-receipts.show', $second));
         $download->assertOk();
-        $this->assertStringContainsString('neu.pdf', $download->headers->get('content-disposition'));
+        $this->assertStringContainsString('korrektur.pdf', $download->headers->get('content-disposition'));
 
-        $secondPath = $invoice->fresh()->file_path;
-        $this->deleteJson(route('api.invoices.file.destroy', $invoice))->assertNoContent();
-        FileStorage::disk()->assertMissing($secondPath);
-        $this->assertNull($invoice->fresh()->file_path);
+        $firstPath = InvoiceReceipt::findOrFail($first)->file_path;
+        $this->deleteJson(route('api.invoice-receipts.destroy', $first))->assertNoContent();
+        FileStorage::disk()->assertMissing($firstPath);
+        $this->assertSame([$second], $invoice->receipts()->pluck('id')->all());
     }
 
     public function test_attaching_requires_a_valid_file(): void
@@ -410,27 +428,35 @@ class InvoiceControllerTest extends TestCase
         $user = $this->apiUser();
         $invoice = $this->makeInvoice($user, $this->makeManagementGroup($user));
 
-        $this->postJson(route('api.invoices.file.store', $invoice), [])
+        $this->postJson(route('api.invoices.receipts.store', $invoice), [])
             ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->post(route('api.invoices.receipts.store', $invoice), ['file' => UploadedFile::fake()->create('x.exe', 1)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->assertSame(0, $invoice->receipts()->count());
     }
 
     public function test_downloading_a_missing_receipt_is_not_found(): void
     {
+        Storage::fake(FileStorage::diskName());
         $user = $this->apiUser();
         $invoice = $this->makeInvoice($user, $this->makeManagementGroup($user));
+        $receipt = $invoice->receipts()->create(['file_path' => 'invoices/weg.pdf', 'original_name' => 'weg.pdf']);
 
-        $this->getJson(route('api.invoices.file.show', $invoice))->assertNotFound();
+        $this->getJson(route('api.invoice-receipts.show', $receipt))->assertNotFound();
+        $this->getJson(route('api.invoice-receipts.show', $receipt->id + 1))->assertNotFound();
     }
 
     public function test_receipts_of_foreign_invoices_are_forbidden(): void
     {
         $owner = User::factory()->create();
-        $invoice = $this->makeInvoice($owner, $this->makeManagementGroup($owner), ['file_path' => 'invoices/x.pdf']);
+        $invoice = $this->makeInvoice($owner, $this->makeManagementGroup($owner));
+        $receipt = $invoice->receipts()->create(['file_path' => 'invoices/x.pdf', 'original_name' => 'x.pdf']);
         $this->apiUser();
 
-        $this->getJson(route('api.invoices.file.show', $invoice))->assertForbidden();
-        $this->deleteJson(route('api.invoices.file.destroy', $invoice))->assertForbidden();
-        $this->postJson(route('api.invoices.file.store', $invoice), [])->assertForbidden();
+        $this->getJson(route('api.invoice-receipts.show', $receipt))->assertForbidden();
+        $this->deleteJson(route('api.invoice-receipts.destroy', $receipt))->assertForbidden();
+        $this->postJson(route('api.invoices.receipts.store', $invoice), [])->assertForbidden();
+        $this->assertModelExists($receipt);
     }
 
     // KI-generiert

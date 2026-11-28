@@ -16,7 +16,7 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Services\Accounts\CostAccounts;
-use App\Services\InvoiceReceipt;
+use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\CostAllocation;
 use App\Services\InvoiceSeries\CostSegment;
@@ -434,26 +434,50 @@ trait SeedsInvoicesAndCosts
     }
 
     /**
-     * "Rechnung" (Konzept.md "## Testdaten"): relativer Pfad zu einer Datei, die
-     * hochgeladen und der Rechnung als Beleg zugeordnet wird – aufgelöst relativ zum
+     * "Rechnung" (Konzept.md "## Testdaten"): relativer Pfad zu einer Datei oder eine
+     * Liste solcher Pfade (z. B. Rechnung und Korrektur bzw. Gutschrift); jede Datei
+     * wird hochgeladen und der Rechnung als Beleg zugeordnet – aufgelöst relativ zum
      * Projekt oder zum Ordner der Seed-Datei (resolveLocalAssetPath()). Dieselbe Logik
-     * wie beim Hochladen im Web und über die API (InvoiceReceipt); ein erneuter Lauf mit
-     * derselben Datei ändert nichts. Eine fehlende Datei oder ein unzulässiger Dateityp
-     * bricht das Seeden mit einer Meldung ab.
+     * wie beim Hochladen im Web und über die API (InvoiceReceipts); ein erneuter Lauf
+     * mit denselben Dateien ändert nichts. Eine fehlende Datei, ein unzulässiger
+     * Dateityp oder ein Eintrag, der kein Pfad ist, bricht das Seeden mit einer
+     * Meldung ab.
      */
     private function attachReceipt(Invoice $invoice, mixed $reference, string $context): void
     {
-        $reference = trim((string) ($reference ?? ''));
+        foreach ($this->receiptPaths($reference, $context) as $path) {
+            try {
+                app(InvoiceReceipts::class)->attachPath($invoice, $this->resolveLocalAssetPath($path));
+            } catch (\RuntimeException|\InvalidArgumentException $exception) {
+                throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
+            }
+        }
+    }
 
-        if ($reference === '') {
-            return;
+    /**
+     * Die Pfade unter "Rechnung": ein Pfad oder eine Liste von Pfaden; leere Einträge
+     * zählen nicht.
+     *
+     * @return list<string>
+     */
+    private function receiptPaths(mixed $reference, string $context): array
+    {
+        $entries = is_array($reference) && array_is_list($reference) ? $reference : [$reference];
+        $paths = [];
+
+        foreach ($entries as $entry) {
+            if ($entry !== null && ! is_string($entry)) {
+                throw new \RuntimeException("Rechnung {$context}: \"Rechnung\" muss ein Dateipfad oder eine Liste von Dateipfaden sein.");
+            }
+
+            $path = trim((string) $entry);
+
+            if ($path !== '') {
+                $paths[] = $path;
+            }
         }
 
-        try {
-            app(InvoiceReceipt::class)->attachPath($invoice, $this->resolveLocalAssetPath($reference));
-        } catch (\RuntimeException|\InvalidArgumentException $exception) {
-            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
-        }
+        return $paths;
     }
 
     /**

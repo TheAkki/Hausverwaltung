@@ -22,7 +22,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'invoice_issuer_id', 'invoice_issuer_account_id', 'costable_type', 'costable_id', 'amount', 'effective_amount',
-    'invoice_number', 'invoice_date', 'booking_date', 'description', 'file_path', 'file_original_name', 'periodicity',
+    'invoice_number', 'invoice_date', 'booking_date', 'description', 'periodicity',
     'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments', 'settled_via_billing',
     'invoice_series_id',
 ])]
@@ -101,6 +101,16 @@ class Invoice extends Model
     public function occurrences(): HasMany
     {
         return $this->hasMany(InvoiceOccurrence::class);
+    }
+
+    /**
+     * Belege (Dateien) der Rechnung in der Reihenfolge des Hochladens.
+     *
+     * @return HasMany<InvoiceReceipt, $this>
+     */
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(InvoiceReceipt::class)->orderBy('id');
     }
 
     /**

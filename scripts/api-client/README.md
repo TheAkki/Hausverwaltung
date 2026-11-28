@@ -185,12 +185,14 @@ def importieren(hv):
   "2026-07-01", "amount": 110}]`.
 - **Erneute Angabe:** Gibst du eine vorhandene Rechnung erneut mit neuer Laufzeit an,
   etwa nach einer Vertragsverlängerung, ergänzt das Script die fehlenden Termine.
-- **Beleg** (`file`): Pfad zu einer PDF-, Word- oder Bilddatei (bis 10 MB), relativ zur
-  Datendatei. Das Script lädt den Beleg direkt nach dem Anlegen hoch. Hat die Rechnung
-  schon einen Beleg mit diesem Dateinamen, bleibt er; eine Datei mit anderem Namen
-  ersetzt ihn. `attach_file(datensatz, pfad)` hängt einen Beleg auch nachträglich an –
-  an eine Rechnung, Forderung oder Umbuchung. Forderungen und Umbuchungen nehmen
-  ebenfalls `file` an.
+- **Belege** (`file`): Pfad zu einer PDF-, Word- oder Bilddatei (bis 10 MB), relativ zur
+  Datendatei, oder eine Liste solcher Pfade – eine Rechnung kann mehrere Belege haben,
+  z. B. `file=["belege/rechnung.pdf", "belege/gutschrift.pdf"]`. Das Script lädt die
+  Belege direkt nach dem Anlegen hoch. Ein Beleg mit demselben Dateinamen bleibt, eine
+  Datei mit anderem Namen kommt als weiterer Beleg hinzu. `attach_file(datensatz, pfad)`
+  hängt einen Beleg auch nachträglich an – an eine Rechnung, Forderung oder Umbuchung.
+  Forderungen und Umbuchungen nehmen ebenfalls `file` an, haben aber genau einen Beleg:
+  dort ersetzt eine Datei mit anderem Namen den vorhandenen.
 - **Abbuchungen** (`bookings`):
   - Jede Abbuchung wird dem nächstgelegenen Termin zugeordnet. Ein paar Tage früher
     oder später ist kein Problem.

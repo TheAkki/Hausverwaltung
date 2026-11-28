@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\BillingTemplateImage;
-use App\Models\Invoice;
+use App\Models\InvoiceReceipt;
 use App\Models\LeaseDocument;
 use App\Models\SettlementClaim;
 use App\Models\TenantDocument;
@@ -23,11 +23,11 @@ class FileDownloadController extends Controller
     /** Query-Parameter: Datei im Browser anzeigen statt herunterladen. */
     public const INLINE = 'inline';
 
-    public function invoice(Request $request, Invoice $invoice): StreamedResponse
+    public function invoiceReceipt(Request $request, InvoiceReceipt $invoiceReceipt): StreamedResponse
     {
-        $this->authorize('view', $invoice);
+        $this->authorize('view', $invoiceReceipt->invoice);
 
-        return FileStorage::response($invoice->file_path, $invoice->file_original_name, $request->boolean(self::INLINE));
+        return FileStorage::response($invoiceReceipt->file_path, $invoiceReceipt->original_name, $request->boolean(self::INLINE));
     }
 
     public function leaseDocument(Request $request, LeaseDocument $leaseDocument): StreamedResponse

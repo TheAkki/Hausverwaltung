@@ -8,6 +8,7 @@ use App\Http\Controllers\FileDownloadController;
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\Invoice;
+use App\Models\InvoiceReceipt;
 use App\Models\SettlementClaim;
 use App\Models\User;
 use App\Support\FileStorage;
@@ -43,15 +44,16 @@ class ProtectedFilesTest extends TestCase
         return $path;
     }
 
-    private function invoice(?string $path): Invoice
+    private function receipt(string $path): InvoiceReceipt
     {
         $managementGroup = $this->makeManagementGroup($this->owner);
 
-        return Invoice::create([
+        $invoice = Invoice::create([
             'invoice_issuer_id' => $this->makeIssuer($this->owner)->id, 'amount' => 10, 'invoice_date' => '2026-01-01', 'periodicity' => 'once',
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
-            'file_path' => $path, 'file_original_name' => 'Beleg.pdf',
         ]);
+
+        return $invoice->receipts()->create(['file_path' => $path, 'original_name' => 'Beleg.pdf']);
     }
 
     public function test_the_files_disk_is_not_the_public_one(): void
@@ -62,26 +64,26 @@ class ProtectedFilesTest extends TestCase
 
     public function test_an_invoice_receipt_is_downloaded_or_shown_only_to_members(): void
     {
-        $invoice = $this->invoice($this->stored('invoices/a.pdf'));
+        $receipt = $this->receipt($this->stored('invoices/a.pdf'));
 
-        $download = $this->actingAs($this->owner)->get(route('files.invoice', $invoice))->assertOk();
+        $download = $this->actingAs($this->owner)->get(route('files.invoice-receipt', $receipt))->assertOk();
         $this->assertStringContainsString('attachment', (string) $download->headers->get('Content-Disposition'));
         $this->assertStringContainsString('Beleg.pdf', (string) $download->headers->get('Content-Disposition'));
         $this->assertSame('INHALT', $download->streamedContent());
 
-        $inline = $this->actingAs($this->owner)->get(route('files.invoice', [$invoice, FileDownloadController::INLINE => 1]))->assertOk();
+        $inline = $this->actingAs($this->owner)->get(route('files.invoice-receipt', [$receipt, FileDownloadController::INLINE => 1]))->assertOk();
         $this->assertStringContainsString('inline', (string) $inline->headers->get('Content-Disposition'));
 
-        $this->actingAs($this->stranger)->get(route('files.invoice', $invoice))->assertForbidden();
+        $this->actingAs($this->stranger)->get(route('files.invoice-receipt', $receipt))->assertForbidden();
 
         $this->app['auth']->forgetGuards();
-        $this->get(route('files.invoice', $invoice))->assertRedirect(route('login'));
+        $this->get(route('files.invoice-receipt', $receipt))->assertRedirect(route('login'));
     }
 
     public function test_a_missing_file_is_not_found(): void
     {
-        $this->actingAs($this->owner)->get(route('files.invoice', $this->invoice(null)))->assertNotFound();
-        $this->actingAs($this->owner)->get(route('files.invoice', $this->invoice('invoices/weg.pdf')))->assertNotFound();
+        $this->actingAs($this->owner)->get(route('files.invoice-receipt', $this->receipt('invoices/weg.pdf')))->assertNotFound();
+        $this->actingAs($this->owner)->get(route('files.invoice-receipt', InvoiceReceipt::max('id') + 1))->assertNotFound();
     }
 
     public function test_lease_documents_claims_and_transfers_are_protected(): void

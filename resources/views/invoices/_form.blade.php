@@ -81,14 +81,18 @@
 <x-tag-input :tags="$invoice?->tags ?? []" :suggestions="$tagSuggestions" />
 
 <div>
-    <x-input-label for="file" :value="__('Datei (optional)')" />
-    @if ($invoice?->file_path)
-        {{-- Vorhandener Beleg so deutlich wie auf der Detailseite (Öffnen/Herunterladen). --}}
-        @include('invoices._receipt')
-        <p class="text-sm text-gray-500 mt-2" data-receipt-replace-hint>{{ __('Beim Hochladen einer neuen Datei wird der Beleg ersetzt.') }}</p>
+    <x-input-label for="files" :value="__('Belege (optional, mehrere möglich)')" />
+    @if ($invoice?->receipts?->isNotEmpty())
+        {{-- Vorhandene Belege so deutlich wie auf der Detailseite (Öffnen/Herunterladen), je Beleg "Entfernen". --}}
+        @include('invoices._receipt', ['removable' => true])
+        <p class="text-sm text-gray-500 mt-2" data-receipt-add-hint>{{ __('Neu hochgeladene Dateien kommen als weitere Belege hinzu.') }}</p>
     @endif
-    <input id="file" name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="mt-1 block w-full text-sm">
-    <x-input-error :messages="$errors->get('file')" class="mt-2" />
+    <input id="files" name="{{ \App\Services\InvoiceReceipts::FIELD_FILES }}[]" type="file" multiple accept=".{{ implode(',.', \App\Support\FileStorage::ALLOWED_EXTENSIONS) }}" class="mt-1 block w-full text-sm">
+    <p class="text-sm text-gray-500 mt-1">{{ __('Höchstens :count Dateien auf einmal.', ['count' => \App\Services\InvoiceReceipts::MAX_FILES_PER_UPLOAD]) }}</p>
+    <x-input-error :messages="$errors->get(\App\Services\InvoiceReceipts::FIELD_FILES)" class="mt-2" />
+    @foreach ($errors->get(\App\Services\InvoiceReceipts::FIELD_FILES.'.*') as $messages)
+        <x-input-error :messages="$messages" class="mt-2" />
+    @endforeach
 </div>
 
 <div class="grid grid-cols-2 gap-4">

@@ -81,6 +81,7 @@ class BackupTest extends TestCase
             'name' => 'Stadtwerke', 'street' => 'A', 'postal_code' => '1', 'city' => 'B',
         ]);
         FileStorage::disk()->put('invoices/rechnung.pdf', 'PDF-Inhalt Rechnung');
+        FileStorage::disk()->put('invoices/gutschrift.pdf', 'PDF-Inhalt Gutschrift');
         $invoice = Invoice::create([
             'invoice_issuer_id' => $issuer->id,
             'costable_type' => 'management_unit',
@@ -90,9 +91,9 @@ class BackupTest extends TestCase
             'booking_date' => '2026-02-01',
             'periodicity' => 'once',
             'description' => 'Backup-Rechnung',
-            'file_path' => 'invoices/rechnung.pdf',
-            'file_original_name' => 'Rechnung.pdf',
         ]);
+        $invoice->receipts()->create(['file_path' => 'invoices/rechnung.pdf', 'original_name' => 'Rechnung.pdf']);
+        $invoice->receipts()->create(['file_path' => 'invoices/gutschrift.pdf', 'original_name' => 'Gutschrift.pdf']);
         app(InvoiceSeriesService::class)->write($invoice, $managementUnit, CostCategory::first());
 
         // Kontosystem: zwei Konten, eine Umbuchung sowie Konto-Zuordnungen an einer
@@ -145,6 +146,7 @@ class BackupTest extends TestCase
         $this->assertSame('Backup MG', $json['groups'][0]['management_groups'][0]['description']);
         // … und die angehängten Dateien liegen als files/-Einträge im Archiv.
         $this->assertNotFalse($zip->getFromName('files/invoices/rechnung.pdf'));
+        $this->assertNotFalse($zip->getFromName('files/invoices/gutschrift.pdf'));
         $zip->close();
     }
 
@@ -211,7 +213,8 @@ class BackupTest extends TestCase
         $invoice = Invoice::where('costable_type', 'management_unit')->where('costable_id', $unit->id)->first();
         $this->assertNotNull($invoice);
         $this->assertSame('Backup-Rechnung', $invoice->description);
-        FileStorage::disk()->assertExists($invoice->file_path);
+        $this->assertSame(['Rechnung.pdf', 'Gutschrift.pdf'], $invoice->receipts->pluck('original_name')->all());
+        $invoice->receipts->each(fn ($receipt) => FileStorage::disk()->assertExists($receipt->file_path));
         $this->assertSame(1, $invoice->costs()->count());
 
         // Kontosystem: Konten, Umbuchung und Konto-Zuordnungen sind wiederhergestellt.

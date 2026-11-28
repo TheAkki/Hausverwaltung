@@ -5,15 +5,15 @@
 namespace Tests\Unit;
 
 use App\Models\Invoice;
-use App\Services\InvoiceReceipt;
 use App\Support\FileStorage;
 use Database\Seeders\CostCategorySeeder;
 use Database\Seeders\TestDataSeeder;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * "Rechnung" einer Rechnung in den Seed-Daten: relativer Pfad zu einer Datei, die
- * hochgeladen und der Rechnung als Beleg zugeordnet wird (Konzept.md "## Testdaten").
+ * "Rechnung" einer Rechnung in den Seed-Daten: relativer Pfad zu einer Datei oder eine
+ * Liste solcher Pfade; jede Datei wird hochgeladen und der Rechnung als Beleg
+ * zugeordnet (Konzept.md "## Testdaten").
  */
 class TestDataSeederReceiptsTest extends TestDataSeederTestCase
 {
@@ -25,6 +25,12 @@ class TestDataSeederReceiptsTest extends TestDataSeederTestCase
     }
 
     private function seedWithReceipt(string $reference): void
+    {
+        $this->seedWithReceiptYaml('"'.$reference.'"');
+    }
+
+    /** $value ist der YAML-Wert von "Rechnung" (auch eine Liste in Flow-Schreibweise). */
+    private function seedWithReceiptYaml(string $value): void
     {
         file_put_contents($this->path, <<<YAML
         lang: "de"
@@ -44,7 +50,7 @@ class TestDataSeederReceiptsTest extends TestDataSeederTestCase
                 Verwaltungsgruppe-1:
                     Rechnung-1:
                         Rechnungssteller: Rechnungssteller-1
-                        Rechnung: "{$reference}"
+                        Rechnung: {$value}
                         Rechnungsdatum: 1.1.2026
                         Betrag: 100
                         Beschreibung: "Gebäudeversicherung"
@@ -72,29 +78,91 @@ class TestDataSeederReceiptsTest extends TestDataSeederTestCase
 
         $this->seedWithReceipt('2026-01-02__Rechnung.pdf');
 
-        $invoice = Invoice::sole();
-        $this->assertSame('2026-01-02__Rechnung.pdf', $invoice->file_original_name);
-        FileStorage::disk()->assertExists($invoice->file_path);
-        $this->assertSame('%PDF-1.4', FileStorage::disk()->get($invoice->file_path));
+        $receipt = Invoice::sole()->receipts()->sole();
+        $this->assertSame('2026-01-02__Rechnung.pdf', $receipt->original_name);
+        FileStorage::disk()->assertExists($receipt->file_path);
+        $this->assertSame('%PDF-1.4', FileStorage::disk()->get($receipt->file_path));
     }
 
     // KI-generiert
-    public function test_seeding_again_keeps_the_same_receipt_and_a_new_file_replaces_it(): void
+    public function test_seeding_again_keeps_the_same_receipt_and_a_new_file_is_added(): void
     {
         $this->receipt('alt.pdf');
         $this->seedWithReceipt('alt.pdf');
-        $first = Invoice::sole()->file_path;
+        $first = Invoice::sole()->receipts()->sole()->file_path;
 
         $this->seed(TestDataSeeder::class);
-        $this->assertSame($first, Invoice::sole()->file_path);
+        $this->assertSame($first, Invoice::sole()->receipts()->sole()->file_path);
         $this->assertCount(1, FileStorage::disk()->allFiles());
 
         $this->receipt('neu.pdf', '%PDF-neu');
         $this->seedWithReceipt('neu.pdf');
 
-        $this->assertSame('neu.pdf', Invoice::sole()->file_original_name);
-        FileStorage::disk()->assertMissing($first);
-        $this->assertCount(1, FileStorage::disk()->allFiles());
+        $this->assertSame(['alt.pdf', 'neu.pdf'], Invoice::sole()->receipts->pluck('original_name')->all());
+        FileStorage::disk()->assertExists($first);
+        $this->assertCount(2, FileStorage::disk()->allFiles());
+    }
+
+    // KI-generiert
+    public function test_a_list_attaches_every_file_in_order_and_a_rerun_adds_nothing(): void
+    {
+        $this->receipt('rechnung.pdf', '%PDF-rechnung');
+        $this->receipt('korrektur.pdf', '%PDF-korrektur');
+
+        $this->seedWithReceiptYaml('["rechnung.pdf", "korrektur.pdf"]');
+        $this->seed(TestDataSeeder::class);
+
+        $receipts = Invoice::sole()->receipts;
+        $this->assertSame(['rechnung.pdf', 'korrektur.pdf'], $receipts->pluck('original_name')->all());
+        $this->assertSame('%PDF-korrektur', FileStorage::disk()->get($receipts[1]->file_path));
+        $this->assertCount(2, FileStorage::disk()->allFiles());
+    }
+
+    // KI-generiert
+    public function test_empty_entries_in_the_list_and_an_empty_path_are_ignored(): void
+    {
+        $this->receipt('rechnung.pdf');
+
+        $this->seedWithReceiptYaml('["", "rechnung.pdf", null]');
+
+        $this->assertSame(['rechnung.pdf'], Invoice::sole()->receipts->pluck('original_name')->all());
+    }
+
+    // KI-generiert
+    public function test_without_a_receipt_the_invoice_has_none(): void
+    {
+        $this->seedWithReceiptYaml('""');
+
+        $this->assertCount(0, Invoice::sole()->receipts);
+    }
+
+    // KI-generiert
+    public function test_an_entry_that_is_not_a_path_aborts_with_a_clear_message(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/"Gebäudeversicherung".*"Rechnung" muss ein Dateipfad oder eine Liste von Dateipfaden sein/');
+
+        $this->seedWithReceiptYaml('[{Datei: "rechnung.pdf"}]');
+    }
+
+    // KI-generiert
+    public function test_a_mapping_instead_of_a_path_aborts_with_a_clear_message(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('"Rechnung" muss ein Dateipfad oder eine Liste von Dateipfaden sein');
+
+        $this->seedWithReceiptYaml('{Datei: "rechnung.pdf"}');
+    }
+
+    // KI-generiert
+    public function test_a_missing_file_in_a_list_aborts_with_the_invoice_in_the_message(): void
+    {
+        $this->receipt('rechnung.pdf');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/"Gebäudeversicherung".*Referenzierte Datei nicht gefunden: "fehlt\.pdf"/');
+
+        $this->seedWithReceiptYaml('["rechnung.pdf", "fehlt.pdf"]');
     }
 
     // KI-generiert
@@ -122,7 +190,7 @@ class TestDataSeederReceiptsTest extends TestDataSeederTestCase
     {
         $this->receipt('gross.pdf');
         $handle = fopen($this->fixturePath('gross.pdf'), 'r+');
-        ftruncate($handle, InvoiceReceipt::MAX_KILOBYTES * 1024 + 1);
+        ftruncate($handle, FileStorage::MAX_KILOBYTES * 1024 + 1);
         fclose($handle);
 
         $this->expectException(\RuntimeException::class);

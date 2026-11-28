@@ -115,7 +115,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'destroy'])->name('tenant-documents.destroy');
 
     // Hochgeladene Dateien nur mit Berechtigungsprüfung (nicht öffentliche Disk).
-    Route::get('/files/invoices/{invoice}', [FileDownloadController::class, 'invoice'])->name('files.invoice');
+    Route::get('/files/invoice-receipts/{invoiceReceipt}', [FileDownloadController::class, 'invoiceReceipt'])->name('files.invoice-receipt');
     Route::get('/files/lease-documents/{leaseDocument}', [FileDownloadController::class, 'leaseDocument'])->name('files.lease-document');
     Route::get('/files/tenant-documents/{tenantDocument}', [FileDownloadController::class, 'tenantDocument'])->name('files.tenant-document');
     Route::get('/files/billing-templates/{billingTemplate}/header-image', [FileDownloadController::class, 'billingTemplateImage'])->name('files.billing-template-image');

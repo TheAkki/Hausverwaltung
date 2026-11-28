@@ -17,6 +17,7 @@ use App\Models\GroupDocumentWarning;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
+use App\Models\InvoiceReceipt;
 use App\Models\InvoiceSeries;
 use App\Models\Landlord;
 use App\Models\Lease;
@@ -82,10 +83,11 @@ class BackupService
     /**
      * Version 2 ergänzt Vermieter, Forderungen, Mietvertrags-Kopplung/Vorvertrag,
      * gruppeneigene Kategorien und Vorlagen sowie Kosten/Rechnungen an
-     * Mietverträgen. Version-1-Backups bleiben importierbar (alle neuen Schlüssel
-     * sind optional).
+     * Mietverträgen. Version 3: Rechnungen haben eine Liste von Belegen ("files")
+     * statt eines Belegs ("file"). Ältere Backups bleiben importierbar (alle neuen
+     * Schlüssel sind optional, "file" wird weiter gelesen).
      */
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -597,6 +599,7 @@ class BackupService
                         fn ($issuer) => $issuer->where('user_group_id', $managementGroup->user_group_id)
                     ));
             })
+            ->with('receipts')
             ->orderBy('id')
             ->get();
 
@@ -615,7 +618,9 @@ class BackupService
                 'amount', 'effective_amount', 'invoice_number', 'description', 'periodicity', 'disable_amount_cap',
                 'amount_segments', Invoice::FIELD_SETTLED_VIA_BILLING,
             ]),
-            'file' => $this->fileEntry($invoice->file_path, $invoice->file_original_name),
+            'files' => $invoice->receipts
+                ->map(fn (InvoiceReceipt $receipt) => $this->fileEntry($receipt->file_path, $receipt->original_name))
+                ->filter()->values()->all(),
             'tags' => $this->tagNames($invoice),
             'series_ref' => $invoice->invoice_series_id,
             'occurrences' => $invoice->occurrences()->orderBy('id')->get()
@@ -1168,8 +1173,6 @@ class BackupService
             'costable_type' => $costableType,
             'costable_id' => $costableId,
             InvoiceSeries::FIELD_SERIES => isset($data['series_ref']) ? ($this->seriesMap[$data['series_ref']] ?? null) : null,
-            'file_path' => $this->restoreFile($data['file'] ?? null, FileStorage::INVOICES),
-            'file_original_name' => $data['file']['original_name'] ?? null,
             ...collect($data)->only([
                 'amount', 'effective_amount', 'invoice_number', 'invoice_date', 'booking_date', 'description',
                 'periodicity', 'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments',
@@ -1178,6 +1181,7 @@ class BackupService
             ])->all(),
         ]);
         $this->invoiceMap[$data['ref']] = $invoice->id;
+        $this->importInvoiceReceipts($invoice, $data);
         $this->restoreTags($invoice, $data);
 
         foreach ($data['occurrences'] ?? [] as $occurrenceData) {
@@ -1529,6 +1533,26 @@ class BackupService
         }
 
         return ['path' => $storagePath, 'original_name' => $originalName];
+    }
+
+    /**
+     * Belege einer Rechnung aus dem Import: "files" (ab Version 3) bzw. "file" (ältere
+     * Backups mit höchstens einem Beleg).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function importInvoiceReceipts(Invoice $invoice, array $data): void
+    {
+        $entries = is_array($data['files'] ?? null) ? $data['files'] : [$data['file'] ?? null];
+
+        foreach ($entries as $entry) {
+            $path = is_array($entry) ? $this->restoreFile($entry, FileStorage::INVOICES) : null;
+
+            if ($path !== null) {
+                $original = $entry['original_name'] ?? null;
+                $invoice->receipts()->create(['file_path' => $path, 'original_name' => is_string($original) ? $original : null]);
+            }
+        }
     }
 
     /**

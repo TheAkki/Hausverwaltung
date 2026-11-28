@@ -120,7 +120,7 @@ class BackupVersion2Test extends TestCase
         $managementGroup = $group['management_groups'][0];
         $leases = $managementGroup['management_units'][0]['rental_units'][0]['leases'];
 
-        $this->assertSame(2, $data['version']);
+        $this->assertSame(BackupService::VERSION, $data['version']);
         $this->assertSame('Konto-Vermieter', $group['landlord']['name']);
         $this->assertSame('Eigene Kategorie', $group['cost_categories'][0]['name']);
         $this->assertSame('p{}', $group['billing_templates'][0]['css_content']);

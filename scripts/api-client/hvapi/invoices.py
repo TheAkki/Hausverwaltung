@@ -16,13 +16,18 @@ SERIES_FIELD = "invoice_series_id"
 INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 
 # Datensätze, die einen Beleg haben können, und ihr API-Pfad (…/{id}/file).
-FILE_ENDPOINTS = {"Rechnung": "/invoices", "Forderung": "/settlement-claims", "Umbuchung": "/account-transfers"}
+FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Umbuchung": "/account-transfers"}
+# Rechnungen haben beliebig viele Belege: POST /invoices/{id}/receipts fügt einen hinzu.
+INVOICE_KIND = "Rechnung"
+RECEIPTS = "receipts"
+RECEIPT_NAME = "original_name"
+
 
 
 class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,
-                issuer_account: Record | None = None, file: str | None = None, account: Record | None = None,
+                issuer_account: Record | None = None, file: str | list[str] | None = None, account: Record | None = None,
                 tags=None, series: Record | None = None, **fields) -> Record:
         """Rechnung mit Aufteilung auf Kategorien, z. B. ``allocations=[("Zinsen", 300),
         ("Tilgung", 200)]`` (Betrag None: bei einem Anteil der ganze Betrag, sonst 0).
@@ -31,7 +36,8 @@ class Invoices(Base):
         ``recurrence_start``/``recurrence_end``; ohne Ende bis Ende des Folgejahres.
         ``segments`` sind Betragsintervalle: [{"start_date", "end_date", "amount", "note",
         "allocations"}]. ``billing_interval`` heftet alle Termine an ein Abrechnungs-
-        intervall. ``file`` ist der Beleg (PDF, Bild), relativ zur Datendatei.
+        intervall. ``file`` ist der Beleg (PDF, Bild), relativ zur Datendatei, oder eine
+        Liste von Belegen (z. B. Rechnung und Korrektur bzw. Gutschrift).
         ``settled_via_billing`` ("Wird über die Betriebskostenabrechnung verrechnet"):
         nur an einem Mietvertrag erlaubt und dort ohne Angabe an; eine Angabe gilt auch
         für eine schon vorhandene Rechnung (wie beim Seeder).
@@ -67,8 +73,8 @@ class Invoices(Base):
                                lambda: self._update_fields(record, {SERIES_FIELD: series.id}))
         if record.existed and tags is not None:
             self.tag(record, tags)
-        if file is not None:
-            self.attach_file(record, file)
+        for path in ([file] if isinstance(file, str) else file or []):
+            self.attach_file(record, path)
         return record
 
     @staticmethod
@@ -146,12 +152,26 @@ class Invoices(Base):
                 "recurrence_start": fields.get("recurrence_start"), "recurrence_end": fields.get("recurrence_end")}
 
     def attach_file(self, record: Record, path: str) -> bool:
-        """Beleg an eine Rechnung, Forderung oder Umbuchung hängen. Hat sie schon einen
-        Beleg mit diesem Dateinamen, bleibt er; eine Datei mit anderem Namen ersetzt ihn
-        (wie beim Seeder)."""
+        """Beleg an eine Rechnung, Forderung oder Umbuchung hängen (wie beim Seeder).
+        Eine Rechnung kann mehrere Belege haben: ein Beleg mit diesem Dateinamen bleibt,
+        eine Datei mit anderem Namen kommt hinzu. Forderung und Umbuchung haben einen
+        Beleg: gleicher Dateiname bleibt, ein anderer ersetzt ihn."""
+        if record.kind == INVOICE_KIND:
+            return self.session.apply("Beleg", f"{record.label}: {path}", [record],
+                                      lambda: self._upload_receipt(record, path))
         if record.kind not in FILE_ENDPOINTS:
-            raise ValueError(f"{record.kind} kann keinen Beleg haben; möglich sind {', '.join(FILE_ENDPOINTS)}.")
+            kinds = ", ".join([INVOICE_KIND, *FILE_ENDPOINTS])
+            raise ValueError(f"{record.kind} kann keinen Beleg haben; möglich sind {kinds}.")
         return self.session.apply("Beleg", f"{record.label}: {path}", [record], lambda: self._upload(record, path))
+
+    def _upload_receipt(self, invoice: Record, path: str) -> str:
+        name, content = self.file(path)
+        receipts = list(invoice.data.get(RECEIPTS) or [])
+        if any(receipt.get(RECEIPT_NAME) == name for receipt in receipts):
+            return EXISTING
+        created = self.client.upload(f"{INVOICES}/{invoice.id}/{RECEIPTS}", {}, {"file": (name, content)})
+        invoice.data[RECEIPTS] = [*receipts, created]
+        return CREATED
 
     def _upload(self, record: Record, path: str) -> str:
         name, content = self.file(path)

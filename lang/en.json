@@ -98,7 +98,6 @@
     "Bedingung: Der Inhalt erscheint nur, wenn die Bedingung wahr ist.": "Condition: the content only appears if the condition is true.",
     "Beginn/Ende des Mietvertrags (Ende kann null sein)": "Start/end of the lease (end can be null)",
     "Bei der Abrechnungsart \"Mieteinheit\" werden die Kosten zu gleichen Teilen auf die abrechnungsrelevanten Mieteinheiten der jeweiligen Ebene verteilt (Anteil = 1 / $managementGroupRelevantUnits bzw. 1 / $managementUnitRelevantUnits).": "With the \"rental unit\" allocation method, costs are distributed equally across the billing-relevant rental units of the respective level (share = 1 / $managementGroupRelevantUnits resp. 1 / $managementUnitRelevantUnits).",
-    "Beim Hochladen einer neuen Datei wird der Beleg ersetzt.": "Uploading a new file replaces the receipt.",
     "Beispiel": "Example",
     "Beispiel für eine Zwischensumme über eine Schleife (genau so macht es das Standard-Template):": "Example of a running total across a loop (this is exactly how the default template does it):",
     "Bekannte CSS-Elemente": "Known CSS elements",
@@ -141,7 +140,6 @@
     "Das hochgeladene Kopf-Bild, einbindbar mit": "The uploaded header image, embeddable with",
     "Das vorherige Mietintervall endet am Tag vor diesem Startdatum.": "The previous lease interval ends the day before this start date.",
     "Dashboard": "Dashboard",
-    "Datei (optional)": "File (optional)",
     "Beleg": "Receipt",
     "Öffnen": "Open",
     "Herunterladen": "Download",
@@ -859,5 +857,9 @@
     "Serie wirklich löschen? Ihre Prognose entfällt, die Rechnungen bleiben erhalten.": "Really delete the series? Its forecast is removed, the invoices are kept.",
     "Serien": "Series",
     "Zeitraum": "Period",
-    "unbefristet": "open-ended"
+    "unbefristet": "open-ended",
+    "Belege (:count)": "Receipts (:count)",
+    "Belege (optional, mehrere möglich)": "Receipts (optional, several allowed)",
+    "Neu hochgeladene Dateien kommen als weitere Belege hinzu.": "Newly uploaded files are added as further receipts.",
+    "Höchstens :count Dateien auf einmal.": "At most :count files at once."
 }

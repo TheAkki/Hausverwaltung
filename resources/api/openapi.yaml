@@ -538,7 +538,11 @@ paths:
                 - $ref: '#/components/schemas/InvoiceCreateInput'
                 - type: object
                   properties:
-                    file: { type: string, format: binary, description: 'Beleg (pdf, doc, docx, jpg, jpeg, png; max. 10 MB)' }
+                    'files[]':
+                      type: array
+                      maxItems: 10
+                      description: 'Belege (pdf, doc, docx, jpg, jpeg, png; je max. 10 MB)'
+                      items: { type: string, format: binary }
       responses:
         '201': { $ref: '#/components/responses/Invoice' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -653,7 +657,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
     delete:
       tags: [Rechnungen]
-      summary: Rechnung löschen (inkl. Beleg-Datei)
+      summary: Rechnung löschen (inkl. aller Beleg-Dateien)
       responses:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -764,12 +768,13 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
-  /invoices/{invoice}/file:
+  /invoices/{invoice}/receipts:
     parameters:
       - { name: invoice, in: path, required: true, schema: { type: integer } }
     post:
       tags: [Rechnungen]
-      summary: Beleg (Datei) anhängen bzw. ersetzen
+      summary: Weiteren Beleg (Datei) an die Rechnung hängen
+      description: Eine Rechnung kann beliebig viele Belege haben (z. B. Rechnung und Korrektur bzw. Gutschrift); vorhandene bleiben. Die Belege (id, original_name) stehen in der Rechnung unter receipts.
       requestBody:
         required: true
         content:
@@ -780,9 +785,16 @@ paths:
               properties:
                 file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
       responses:
-        '200': { $ref: '#/components/responses/Invoice' }
+        '201':
+          description: Angelegter Beleg
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoiceReceipt' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /invoice-receipts/{invoiceReceipt}:
+    parameters:
+      - { name: invoiceReceipt, in: path, required: true, schema: { type: integer } }
     get:
       tags: [Rechnungen]
       summary: Beleg herunterladen
@@ -793,7 +805,7 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Rechnung hat keinen Beleg }
+        '404': { description: Datei nicht vorhanden }
     delete:
       tags: [Rechnungen]
       summary: Beleg löschen
@@ -2810,6 +2822,10 @@ components:
             als offen (show_completed), bleibt aber buchbar. Nur bei einer Rechnung an einem
             Mietvertrag erlaubt (sonst 422) und dort ohne Angabe beim Anlegen true; beim
             Bearbeiten ohne Angabe unverändert.
+        remove_receipts:
+          type: array
+          items: { type: integer }
+          description: IDs von Belegen dieser Rechnung, die entfernt werden (fremde IDs werden ignoriert). Neue Belege über POST /invoices/{invoice}/receipts.
     InvoiceCreateInput:
       type: object
       required: [invoice_issuer_id, invoice_date, periodicity, costable]
@@ -2900,6 +2916,11 @@ components:
               amount: { type: number }
               note: { type: string, nullable: true, description: Notiz an jeder Kostenzeile des Intervalls }
               allocations: { type: array, items: { $ref: '#/components/schemas/AllocationInput' } }
+    InvoiceReceipt:
+      type: object
+      properties:
+        id: { type: integer }
+        original_name: { type: string, nullable: true }
     Invoice:
       allOf:
         - $ref: '#/components/schemas/Timestamps'
@@ -2916,7 +2937,11 @@ components:
             periodicity: { type: string }
             costable_type: { type: string }
             costable_id: { type: integer }
-            file_original_name: { type: string, nullable: true }
+            receipts:
+              type: array
+              readOnly: true
+              description: Belege der Rechnung in der Reihenfolge des Hochladens
+              items: { $ref: '#/components/schemas/InvoiceReceipt' }
             amount_segments:
               type: array
               nullable: true
