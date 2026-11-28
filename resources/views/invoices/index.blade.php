@@ -10,10 +10,7 @@
 
     <div class="py-12">
         <div class="max-w-[1536px] mx-auto sm:px-6 lg:px-8">
-            @php
-                $searchFields = ['issuer_id', 'issuer_account_id', 'date_from', 'date_to', 'amount_min', 'amount_max', 'cost_category_id', 'description', 'booking_date_from', 'booking_date_to', 'has_file', 'invoice_number', 'tag'];
-            @endphp
-            <details class="mb-4 bg-white shadow-sm sm:rounded-lg p-4" {{ request()->hasAny($searchFields) ? 'open' : '' }}>
+            <details class="mb-4 bg-white shadow-sm sm:rounded-lg p-4" {{ request()->hasAny(\App\Http\Controllers\InvoiceController::SEARCH_FIELDS) ? 'open' : '' }}>
                 <summary class="cursor-pointer font-semibold">{{ __('Rechnungen finden') }}</summary>
                 <form method="GET" action="{{ route('invoices.index') }}" class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
                     @if ($showCompleted)
@@ -142,9 +139,14 @@
                 </form>
             </details>
             <div class="flex justify-end mb-3">
-                <a href="{{ route('invoices.index', [...request()->except('show_completed'), ...($showCompleted ? [] : ['show_completed' => 1])]) }}" class="text-sm text-gray-600 hover:underline">
-                    {{ $showCompleted ? __('Erledigte Rechnungen ausblenden') : __('Erledigte Rechnungen einblenden') }}
-                </a>
+                @if ($searching)
+                    {{-- Eine Suche umfasst immer auch erledigte Rechnungen. --}}
+                    <span class="text-sm text-gray-600" data-search-includes-completed>{{ __('Die Suche umfasst auch erledigte Rechnungen.') }}</span>
+                @else
+                    <a href="{{ route('invoices.index', [...request()->except('show_completed'), ...($showCompleted ? [] : ['show_completed' => 1])]) }}" class="text-sm text-gray-600 hover:underline">
+                        {{ $showCompleted ? __('Erledigte Rechnungen ausblenden') : __('Erledigte Rechnungen einblenden') }}
+                    </a>
+                @endif
             </div>
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="overflow-x-auto">

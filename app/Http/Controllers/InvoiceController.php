@@ -43,6 +43,15 @@ class InvoiceController extends Controller
     /** Höchstzahl der Forderungen, die die Suche nach einem Tag zusätzlich zeigt. */
     private const TAGGED_CLAIMS_LIMIT = 200;
 
+    /**
+     * Kriterien von "Rechnungen finden"; ist eines ausgefüllt, durchsucht die Übersicht
+     * auch erledigte Rechnungen.
+     */
+    public const SEARCH_FIELDS = [
+        'issuer_id', 'issuer_account_id', 'date_from', 'date_to', 'amount_min', 'amount_max', 'cost_category_id',
+        'description', 'booking_date_from', 'booking_date_to', 'has_file', 'invoice_number', 'tag',
+    ];
+
     public function __construct()
     {
         $this->authorizeResource(Invoice::class, 'invoice');
@@ -54,6 +63,7 @@ class InvoiceController extends Controller
     public function index(Request $request): View
     {
         $showCompleted = $request->boolean('show_completed');
+        $searching = $this->isSearching($request);
 
         $query = Invoice::visibleTo($request->user())
             ->with('invoiceIssuer', 'costable', 'costs', 'tags')
@@ -61,9 +71,10 @@ class InvoiceController extends Controller
 
         // "Erledigt" (Invoice::isSettled(): komplett gebucht oder über die
         // Betriebskostenabrechnung verrechnet) ausgeblendet, sofern nicht "show_completed"
-        // gesetzt ist (analog zu LeaseController::index()s "show_expired") – in SQL
+        // gesetzt ist (analog zu LeaseController::index()s "show_expired") oder gesucht
+        // wird – eine Suche umfasst immer auch erledigte Rechnungen. In SQL
         // (Invoice::scopeUnsettled()), damit paginate() auf der echten Gesamtzahl arbeitet.
-        if (! $showCompleted) {
+        if (! $showCompleted && ! $searching) {
             $query->unsettled();
         }
 
@@ -76,6 +87,7 @@ class InvoiceController extends Controller
         return view('invoices.index', [
             'invoices' => $invoices,
             'showCompleted' => $showCompleted,
+            'searching' => $searching,
             'invoiceIssuers' => InvoiceIssuer::visibleTo($user)->orderBy('name')->get(),
             // Je Name einmal: dieselbe Kategorie kann in mehreren Gruppen angelegt sein
             // (z. B. persönliche Gruppe und GbR); die Suche findet alle gleichnamigen.
@@ -86,6 +98,23 @@ class InvoiceController extends Controller
             'searchedTag' => $this->searchedTag($request),
             'taggedClaims' => $this->taggedClaims($request),
         ]);
+    }
+
+    /**
+     * Ob mindestens ein Kriterium von "Rechnungen finden" ausgefüllt ist (ein leer
+     * abgeschicktes Suchformular zählt nicht).
+     */
+    private function isSearching(Request $request): bool
+    {
+        foreach (self::SEARCH_FIELDS as $field) {
+            $value = $request->input($field);
+
+            if (is_string($value) && trim($value) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Das gesuchte Tag ("tag") oder null. */

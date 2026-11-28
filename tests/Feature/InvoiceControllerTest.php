@@ -618,6 +618,49 @@ class InvoiceControllerTest extends TestCase
         $this->assertSame([$invoiceA->id], $ids);
     }
 
+    // KI-generiert
+    public function test_a_search_also_finds_completed_invoices_without_show_completed(): void
+    {
+        [$user, $invoiceA] = $this->makeSearchFixture();
+        $this->assertTrue($invoiceA->fresh()->isSettled(), 'Voraussetzung: invoiceA ist erledigt');
+
+        $this->actingAs($user)->get(route('invoices.index'))
+            ->assertOk()
+            ->assertSee('Erledigte Rechnungen einblenden')
+            ->assertDontSee('data-search-includes-completed', false);
+        $this->assertNotContains($invoiceA->id, $this->actingAs($user)->get(route('invoices.index'))->viewData('invoices')->pluck('id')->all());
+
+        $search = $this->actingAs($user)->get(route('invoices.index', ['invoice_number' => 'RE-2026-001']));
+        $search->assertOk()
+            ->assertSee('Die Suche umfasst auch erledigte Rechnungen.')
+            ->assertDontSee('Erledigte Rechnungen einblenden');
+        $this->assertSame([$invoiceA->id], $search->viewData('invoices')->pluck('id')->all());
+    }
+
+    // KI-generiert
+    public function test_an_empty_search_form_still_hides_completed_invoices(): void
+    {
+        [$user, $invoiceA] = $this->makeSearchFixture();
+
+        $response = $this->actingAs($user)->get(route('invoices.index', [
+            'invoice_number' => '', 'description' => '   ', 'issuer_id' => '', 'match' => 'all',
+        ]));
+
+        $response->assertOk()->assertDontSee('data-search-includes-completed', false);
+        $this->assertNotContains($invoiceA->id, $response->viewData('invoices')->pluck('id')->all());
+    }
+
+    // KI-generiert
+    public function test_the_search_hint_is_translated(): void
+    {
+        [$user] = $this->makeSearchFixture();
+
+        $this->actingAs($user)->withSession(['locale' => 'en'])
+            ->get(route('invoices.index', ['description' => 'Strom']))
+            ->assertOk()
+            ->assertSee('The search also covers completed invoices.');
+    }
+
     public function test_search_filters_by_file_presence(): void
     {
         [$user, $invoiceA, $invoiceB, $invoiceC] = $this->makeSearchFixture();

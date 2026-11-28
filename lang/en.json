@@ -861,5 +861,6 @@
     "Belege (:count)": "Receipts (:count)",
     "Belege (optional, mehrere möglich)": "Receipts (optional, several allowed)",
     "Neu hochgeladene Dateien kommen als weitere Belege hinzu.": "Newly uploaded files are added as further receipts.",
-    "Höchstens :count Dateien auf einmal.": "At most :count files at once."
+    "Höchstens :count Dateien auf einmal.": "At most :count files at once.",
+    "Die Suche umfasst auch erledigte Rechnungen.": "The search also covers completed invoices."
 }
