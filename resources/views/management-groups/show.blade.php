@@ -221,7 +221,7 @@
 
                             <div>
                                 <x-input-label for="transfer_amount" :value="__('Betrag')" />
-                                <x-text-input id="transfer_amount" name="amount" type="number" step="0.01" min="{{ \App\Services\Accounts\AccountInput::MIN_TRANSFER_AMOUNT }}" data-money class="mt-1 block w-full" required />
+                                <x-money-input id="transfer_amount" name="amount" required />
                             </div>
 
                             <div>

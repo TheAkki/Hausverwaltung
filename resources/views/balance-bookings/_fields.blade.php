@@ -17,7 +17,7 @@
 </div>
 <div>
     <x-input-label for="balance" :value="__('Kontostand')" />
-    <x-text-input id="balance" name="balance" type="number" step="0.01" data-money class="mt-1 block w-full" :value="old('balance', $booking?->balance)" required />
+    <x-money-input id="balance" name="balance" :value="old('balance', $booking?->balance)" required />
     <x-input-error :messages="$errors->get('balance')" class="mt-2" />
 </div>
 <div>

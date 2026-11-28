@@ -47,7 +47,7 @@ class InvoiceShowTest extends TestCase
         $response->assertOk();
         $expectedKey = "management_unit:{$managementUnit->id}";
         $response->assertSee("value=\"{$expectedKey}\" selected", false);
-        $response->assertSee('value="140.00"', false);
+        $response->assertSee('value="140,00"', false); // KI-generiert: deutsches Betragsfeld
     }
 
     private function makeInvoiceWithCost(ManagementGroup $managementGroup): Invoice

@@ -60,7 +60,7 @@
                             @endif
                     </td>
                     <td class="py-2">
-                            <input type="number" step="0.01" data-money name="amount" value="{{ money_input($cost->amount) }}" class="w-24 border-gray-300 rounded-md shadow-sm text-sm" onblur="this.form.submit()">
+                            <x-money-input name="amount" :value="$cost->amount" wrapper="w-32" class="text-sm" aria-label="{{ __('Betrag') }}" onblur="this.form.submit()" />
                     </td>
                     <td class="py-2">
                             <input type="date" name="booking_date" value="{{ ($cost->booking_date ?? $cost->period_date)->toDateString() }}" class="w-36 border-gray-300 rounded-md shadow-sm text-sm {{ $cost->isOpen() ? 'text-gray-400' : '' }}" @if (! $cost->isOpen()) onchange="this.form.submit()" @endif>
@@ -102,7 +102,8 @@
                                     <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                                     <label class="text-xs text-gray-500">
                                         {{ __('Betrag (abzuspalten)') }}
-                                        <input type="number" step="0.01" data-money min="{{ $cost->amount < 0 ? money_input($cost->amount) : '0.01' }}" max="{{ $cost->amount < 0 ? '-0.01' : money_input($cost->amount) }}" name="amount" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm" required>
+                                        <x-money-input name="amount" class="text-sm" required />
+                                        <span class="mt-1 block">{{ __('Zwischen 0 und :amount € (beide ausgeschlossen)', ['amount' => euro($cost->amount)]) }}</span>
                                     </label>
                                     <label class="text-xs text-gray-500">
                                         {{ __('Ziel-Abrechnungsintervall') }}
@@ -191,7 +192,7 @@
 
         <div>
             <x-input-label for="new_amount" :value="__('Betrag')" />
-            <x-text-input id="new_amount" name="amount" type="number" step="0.01" class="mt-1 block w-full" data-money value="{{ money_input($invoice->effectiveAmount()) }}" required />
+            <x-money-input id="new_amount" name="amount" :value="$invoice->effectiveAmount()" required />
         </div>
 
         <div>

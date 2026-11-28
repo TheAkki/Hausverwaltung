@@ -33,7 +33,7 @@
 
                     <div>
                         <x-input-label for="amount" :value="__('Betrag')" />
-                        <x-text-input id="amount" name="amount" type="number" step="0.01" class="mt-1 block w-full" :value="old('amount')" required />
+                        <x-money-input id="amount" name="amount" :value="old('amount')" required />
                         <p class="text-xs text-gray-500 mt-1">{{ __('Positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung.') }}</p>
                         <x-input-error :messages="$errors->get('amount')" class="mt-2" />
                     </div>

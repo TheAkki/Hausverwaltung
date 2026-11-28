@@ -34,7 +34,7 @@
                             </div>
                             <div>
                                 <x-input-label for="initial_balance" :value="__('Startsaldo')" />
-                                <x-text-input id="initial_balance" name="initial_balance" type="number" step="0.01" data-money class="mt-1 block w-full" :value="old('initial_balance', $account->initial_balance)" />
+                                <x-money-input id="initial_balance" name="initial_balance" :value="old('initial_balance', $account->initial_balance)" />
                                 <x-input-error :messages="$errors->get('initial_balance')" class="mt-2" />
                             </div>
                         </div>

@@ -80,8 +80,8 @@
                     <div>
                         <x-input-label :value="__('Betrag')" />
                         <div class="flex gap-2 mt-1">
-                            <x-text-input type="number" step="0.01" data-money name="amount_min" :value="request('amount_min')" class="w-full" />
-                            <x-text-input type="number" step="0.01" data-money name="amount_max" :value="request('amount_max')" class="w-full" />
+                            <x-money-input name="amount_min" :value="request('amount_min')" wrapper="w-full" />
+                            <x-money-input name="amount_max" :value="request('amount_max')" wrapper="w-full" />
                         </div>
                     </div>
                     <div>

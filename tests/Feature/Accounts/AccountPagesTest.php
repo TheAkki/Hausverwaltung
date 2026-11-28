@@ -126,7 +126,7 @@ class AccountPagesTest extends TestCase
         $booking = AccountBalanceBooking::sole();
         $this->assertSame('812.40', $booking->balance);
 
-        $this->actingAs($this->owner)->get(route('balance-bookings.edit', $booking))->assertOk()->assertSee('812.40');
+        $this->actingAs($this->owner)->get(route('balance-bookings.edit', $booking))->assertOk()->assertSee('value="812,40"', false); // KI-generiert: deutsches Betragsfeld
         $this->actingAs($this->owner)->put(route('balance-bookings.update', $booking), [
             'booking_date' => '2026-04-01', 'position' => 'start', 'balance' => '800',
         ])->assertRedirect(route('balance-bookings.index', $this->managementGroup));
@@ -254,7 +254,7 @@ class AccountPagesTest extends TestCase
         $account = $this->makeAccount('Giro', 42.0, '2025-04-01');
 
         $this->actingAs($this->owner)->get(route('accounts.edit', $account))
-            ->assertOk()->assertSee('value="2025-04-01"', false)->assertSee('42.00');
+            ->assertOk()->assertSee('value="2025-04-01"', false)->assertSee('value="42,00"', false); // KI-generiert: deutsches Betragsfeld
     }
 
     public function test_transfers_need_an_enabled_kontosystem(): void

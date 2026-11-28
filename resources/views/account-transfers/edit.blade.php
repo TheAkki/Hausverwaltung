@@ -23,7 +23,7 @@
                     @endforeach
                     <div>
                         <x-input-label for="amount" :value="__('Betrag')" />
-                        <x-text-input id="amount" name="amount" type="number" step="0.01" min="{{ \App\Services\Accounts\AccountInput::MIN_TRANSFER_AMOUNT }}" data-money class="mt-1 block w-full" :value="old('amount', $transfer->amount)" required />
+                        <x-money-input id="amount" name="amount" :value="old('amount', $transfer->amount)" required />
                         <x-input-error :messages="$errors->get('amount')" class="mt-2" />
                     </div>
                     <div>

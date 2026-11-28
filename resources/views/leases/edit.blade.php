@@ -55,14 +55,14 @@
 
                     <div>
                         <x-input-label for="cold_rent" :value="__('Kaltmiete')" />
-                        <x-text-input id="cold_rent" name="cold_rent" type="number" step="0.01" class="mt-1 block w-full" :value="old('cold_rent', $lease->cold_rent)" required />
+                        <x-money-input id="cold_rent" name="cold_rent" :value="old('cold_rent', $lease->cold_rent)" required />
                         <x-input-error :messages="$errors->get('cold_rent')" class="mt-2" />
                     </div>
 
                     <div class="grid grid-cols-2 gap-4">
                         <div>
                             <x-input-label for="deposit_amount" :value="__('Kaution (optional)')" />
-                            <x-text-input id="deposit_amount" name="deposit_amount" type="number" step="0.01" class="mt-1 block w-full" :value="old('deposit_amount', $lease->deposit_amount)" />
+                            <x-money-input id="deposit_amount" name="deposit_amount" :value="old('deposit_amount', $lease->deposit_amount)" />
                             <x-input-error :messages="$errors->get('deposit_amount')" class="mt-2" />
                         </div>
                         <div>

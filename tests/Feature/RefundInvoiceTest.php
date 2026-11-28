@@ -196,6 +196,6 @@ class RefundInvoiceTest extends TestCase
         ]);
 
         $this->actingAs($this->user)->get(route('invoices.show', $invoice))
-            ->assertOk()->assertSee('min="-100.00" max="-0.01"', false);
+            ->assertOk()->assertSee('Zwischen 0 und -100,00 € (beide ausgeschlossen)'); // KI-generiert: Hinweis statt min/max am Textfeld
     }
 }

@@ -112,6 +112,7 @@
     "Beschreibung (optional)": "Description (optional)",
     "Betrag": "Amount",
     "Betrag (abzuspalten)": "Amount (to split off)",
+    "Zwischen 0 und :amount € (beide ausgeschlossen)": "Between 0 and :amount € (both excluded)",
     "Betrag (Zahl): Summe aller 4 Stufen – der gesamte Betriebskostenanteil dieses Mietvertrags. Entspricht der Summe der": "Amount (number): sum of all 4 levels – this lease's entire utility cost share. Equals the sum of the",
     "Betrag (Zahl): Summe dieser Stufe, z. B.": "Amount (number): sum of this level, e.g.",
     "Betragsdeckel deaktivieren (Kostenzeilen dürfen den Rechnungsbetrag pro Periode übersteigen, z. B. bei wechselndem Zins/Tilgung-Verhältnis)": "Disable amount cap (cost rows may exceed the invoice amount per period, e.g. for a changing interest/principal ratio)",

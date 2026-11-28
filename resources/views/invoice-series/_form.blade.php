@@ -102,7 +102,7 @@
                     <option value="{{ $category->id }}" @selected((string) old("allocations.$i.cost_category_id", $row['cost_category_id']) === (string) $category->id)>{{ $category->name }}</option>
                 @endforeach
             </select>
-            <x-text-input name="allocations[{{ $i }}][amount]" type="number" step="0.01" data-money aria-label="{{ __('Betrag') }}" class="block w-full" :value="old('allocations.'.$i.'.amount', $row['amount'])" />
+            <x-money-input name="allocations[{{ $i }}][amount]" aria-label="{{ __('Betrag') }}" wrapper="block w-full" :value="old('allocations.'.$i.'.amount', $row['amount'])" />
         </div>
     @endforeach
     <x-input-error :messages="$errors->get('allocations')" class="mt-2" />

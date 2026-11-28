@@ -21,7 +21,7 @@
 
                     <div>
                         <x-input-label for="rent_amount" :value="__('Miete')" />
-                        <x-text-input id="rent_amount" name="rent_amount" type="number" step="0.01" class="mt-1 block w-full" :value="old('rent_amount', $latest->rent_amount ?? $lease->cold_rent)" required />
+                        <x-money-input id="rent_amount" name="rent_amount" :value="old('rent_amount', $latest->rent_amount ?? $lease->cold_rent)" required />
                         <x-input-error :messages="$errors->get('rent_amount')" class="mt-2" />
                     </div>
 
@@ -33,7 +33,7 @@
 
                     <div>
                         <x-input-label for="utility_advance_payment" :value="__('Betriebskostenvorauszahlung')" />
-                        <x-text-input id="utility_advance_payment" name="utility_advance_payment" type="number" step="0.01" class="mt-1 block w-full" :value="old('utility_advance_payment', $latest->utility_advance_payment ?? 0)" required />
+                        <x-money-input id="utility_advance_payment" name="utility_advance_payment" :value="old('utility_advance_payment', $latest->utility_advance_payment ?? 0)" required />
                         <x-input-error :messages="$errors->get('utility_advance_payment')" class="mt-2" />
                     </div>
 
