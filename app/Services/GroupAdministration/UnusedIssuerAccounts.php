@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Leere Kundenaccounts einer Benutzergruppe (Konzept.md "Benutzergruppen →
  * Administration → Leere Accounts"): Accounts der Rechnungssteller dieser Gruppe, auf
- * die keine Rechnung verweist – auch keine wiederkehrende. Weboberfläche und API nutzen
+ * die keine Rechnung und keine Serie verweist – auch keine wiederkehrende. Weboberfläche und API nutzen
  * dieselbe Logik.
  *
  * Gelöscht wird nur, was beim Löschen noch leer ist: Die Bedingung steckt in derselben
@@ -70,6 +70,7 @@ class UnusedIssuerAccounts
     {
         return InvoiceIssuerAccount::query()
             ->whereHas('invoiceIssuer', fn (Builder $issuers) => $issuers->where('user_group_id', $group->getKey()))
-            ->whereDoesntHave('invoices');
+            ->whereDoesntHave('invoices')
+            ->whereDoesntHave('series');
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
+use App\Models\InvoiceSeries;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
@@ -177,6 +178,7 @@ class InvoiceController extends Controller
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
             403
         );
+        $this->assertSeriesVisible($request, $validated);
 
         [$costableType, $costableId] = explode(':', $validated['costable']);
         $costable = $this->resolveCostable($costableType, $costableId);
@@ -234,6 +236,7 @@ class InvoiceController extends Controller
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
             403
         );
+        $this->assertSeriesVisible($request, $validated);
 
         [$costableType, $costableId] = explode(':', $validated['costable']);
         $costable = $this->resolveCostable($costableType, $costableId);
@@ -357,6 +360,8 @@ class InvoiceController extends Controller
             'disable_amount_cap' => ['boolean'],
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
+            // "Gehört zu Serie" (Konzept.md "#### Serie"); passt sie nicht, lehnt InvoiceObserver ab.
+            InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
             'allocations' => [Rule::requiredIf(! $hasSegments), 'array', 'min:1'],
             'allocations.*.cost_category_id' => ['required', 'integer'],
             'allocations.*.amount' => ['nullable', 'numeric'],
@@ -393,6 +398,8 @@ class InvoiceController extends Controller
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
+            // "Gehört zu Serie" (Konzept.md "#### Serie"); passt sie nicht, lehnt InvoiceObserver ab.
+            InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
         ]);
         $tags = app(RecordTags::class)->fromRequest($request);
 
@@ -400,6 +407,7 @@ class InvoiceController extends Controller
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
             403
         );
+        $this->assertSeriesVisible($request, $validated);
 
         $validated['disable_amount_cap'] = $request->boolean('disable_amount_cap');
 
@@ -413,6 +421,20 @@ class InvoiceController extends Controller
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
         return response()->json($invoice->load('tags'));
+    }
+
+    /**
+     * "Gehört zu Serie": nur eine Serie, die der Benutzer sehen darf.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function assertSeriesVisible(Request $request, array $validated): void
+    {
+        $seriesId = $validated[InvoiceSeries::FIELD_SERIES] ?? null;
+
+        if ($seriesId !== null && ! InvoiceSeries::visibleTo($request->user())->whereKey($seriesId)->exists()) {
+            throw ValidationException::withMessages([InvoiceSeries::FIELD_SERIES => __('Die Serie gibt es nicht.')]);
+        }
     }
 
     public function destroy(Invoice $invoice): JsonResponse
@@ -500,6 +522,8 @@ class InvoiceController extends Controller
             self::GENERATE_COSTS => ['boolean'],
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
+            // "Gehört zu Serie" (Konzept.md "#### Serie"); passt sie nicht, lehnt InvoiceObserver ab.
+            InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
             'billing_interval_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:cost_categories,id'],
             // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.

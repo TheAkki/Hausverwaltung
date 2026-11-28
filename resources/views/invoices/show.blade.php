@@ -32,6 +32,12 @@
                         <dt class="text-gray-500">{{ __('Zugeordnet zu') }}</dt>
                         <dd>{{ $invoice->costableLabel() }}</dd>
                     </div>
+                    @if ($invoice->series)
+                        <div>
+                            <dt class="text-gray-500">{{ __('Gehört zu Serie') }}</dt>
+                            <dd><a href="{{ route('invoice-series.show', $invoice->series) }}" class="text-indigo-600 hover:underline">{{ $invoice->series->label() }}</a></dd>
+                        </div>
+                    @endif
                     @if ($invoice->settled_via_billing)
                         <div class="col-span-2">
                             <dt class="text-gray-500">{{ __('Begleichung') }}</dt>

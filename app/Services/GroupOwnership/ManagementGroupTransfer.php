@@ -7,10 +7,13 @@ use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
+use App\Models\InvoiceSeries;
+use App\Models\InvoiceSeriesAllocation;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\Tenant;
 use App\Services\Tags\TagTransfer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -88,13 +91,16 @@ final class ManagementGroupTransfer
     private function moveIssuers(array $idsByType, int $targetGroupId, TransferReport $report): void
     {
         $invoiceIds = ManagementGroupCostables::invoices($idsByType)->pluck('id')->all();
+        $seriesIds = ManagementGroupCostables::series($idsByType)->pluck('id')->all();
 
         foreach (GroupOwnership::foreignIssuers($idsByType, $targetGroupId) as $issuer) {
-            $usedElsewhere = $issuer->invoices()->whereNotIn('id', $invoiceIds)->exists();
+            $usedElsewhere = $issuer->invoices()->whereNotIn('id', $invoiceIds)->exists()
+                || $issuer->series()->whereNotIn('id', $seriesIds)->exists();
             $target = $this->relocate($issuer, $targetGroupId, $usedElsewhere, GroupOwnership::issuerLabel($issuer), $report);
 
             if (! $target->is($issuer)) {
-                $this->repointInvoices($issuer, $target, $invoiceIds);
+                $this->repointIssuer(Invoice::whereIn('id', $invoiceIds), $issuer, $target);
+                $this->repointIssuer(InvoiceSeries::whereIn('id', $seriesIds), $issuer, $target);
             }
         }
     }
@@ -110,6 +116,9 @@ final class ManagementGroupTransfer
 
             if (! $target->is($category)) {
                 ManagementGroupCostables::costs($idsByType)->where('cost_category_id', $category->id)
+                    ->update(['cost_category_id' => $target->id]);
+                InvoiceSeriesAllocation::whereIn('invoice_series_id', ManagementGroupCostables::series($idsByType)->select('id'))
+                    ->where('cost_category_id', $category->id)
                     ->update(['cost_category_id' => $target->id]);
                 $this->repointPivot(self::CATEGORY_PIVOT_TABLE, 'management_group_id', [$managementGroup->id], 'cost_category_id', $category->id, $target->id);
             }
@@ -163,7 +172,10 @@ final class ManagementGroupTransfer
     {
         $ownCostIds = ManagementGroupCostables::costs($idsByType)->where('cost_category_id', $category->id)->pluck('id');
 
+        $ownSeriesIds = ManagementGroupCostables::series($idsByType)->pluck('id');
+
         return Cost::where('cost_category_id', $category->id)->whereNotIn('id', $ownCostIds)->exists()
+            || InvoiceSeriesAllocation::where('cost_category_id', $category->id)->whereNotIn('invoice_series_id', $ownSeriesIds)->exists()
             || DB::table(self::CATEGORY_PIVOT_TABLE)->where('cost_category_id', $category->id)
                 ->where('management_group_id', '!=', $managementGroup->id)->exists();
     }
@@ -200,18 +212,20 @@ final class ManagementGroupTransfer
     }
 
     /**
-     * @param  list<int>  $invoiceIds
+     * Hängt Rechnungen bzw. Serien samt Kundenaccount von $from auf $to um.
+     *
+     * @param  Builder<Invoice>|Builder<InvoiceSeries>  $records
      */
-    private function repointInvoices(InvoiceIssuer $from, InvoiceIssuer $to, array $invoiceIds): void
+    private function repointIssuer(Builder $records, InvoiceIssuer $from, InvoiceIssuer $to): void
     {
-        $invoices = Invoice::whereIn('id', $invoiceIds)->where('invoice_issuer_id', $from->id);
+        $records->where('invoice_issuer_id', $from->id);
 
         foreach ($this->copier->accountMap($from, $to) as $oldAccountId => $newAccountId) {
-            (clone $invoices)->where('invoice_issuer_account_id', $oldAccountId)
+            (clone $records)->where('invoice_issuer_account_id', $oldAccountId)
                 ->update(['invoice_issuer_account_id' => $newAccountId]);
         }
 
-        $invoices->update(['invoice_issuer_id' => $to->id]);
+        $records->update(['invoice_issuer_id' => $to->id]);
     }
 
     /**

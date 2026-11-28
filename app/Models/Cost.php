@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * Represents a single billed cost occurrence tied to an Invoice, a BillingInterval,
  * a CostCategory and a polymorphic costable (ManagementGroup/Unit/RentalUnit).
  */
-#[Fillable(['invoice_id', 'costable_type', 'costable_id', 'billing_interval_id', 'cost_category_id', 'amount', 'period_date', 'booking_date', 'note'])]
+#[Fillable(['invoice_id', 'costable_type', 'costable_id', 'billing_interval_id', 'cost_category_id', 'amount', 'period_date', 'booking_date', 'note', 'invoice_series_id'])]
 #[ObservedBy(CostObserver::class)]
 class Cost extends Model
 {
@@ -49,6 +49,25 @@ class Cost extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * Die Serie, deren Prognose diese Zeile ist (Konzept.md "#### Serie") – eine solche
+     * Zeile hat keine Rechnung und wird nie gebucht.
+     *
+     * @return BelongsTo<InvoiceSeries, $this>
+     */
+    public function invoiceSeries(): BelongsTo
+    {
+        return $this->belongsTo(InvoiceSeries::class);
+    }
+
+    /**
+     * Prognosezeile einer Serie (statt Kostenzeile einer Rechnung)?
+     */
+    public function isSeriesForecast(): bool
+    {
+        return $this->invoice_series_id !== null;
     }
 
     /**

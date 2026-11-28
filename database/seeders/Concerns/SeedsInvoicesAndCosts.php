@@ -10,6 +10,7 @@ use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
+use App\Models\InvoiceSeries;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
@@ -25,6 +26,7 @@ use App\Services\InvoiceSeries\InvoiceBookingRecorder;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Seeds the "Rechnungen" block: Rechnungen (Invoices) and their resulting Kosten
@@ -169,9 +171,17 @@ trait SeedsInvoicesAndCosts
         array $billingIntervalsByKey = [],
         array $fallbackRechnungenByKey = []
     ): void {
+        $this->rejectSeriesAmongInvoices($data, 'Rechnungen bzw. Buchungen');
+
         foreach ($this->entriesMatchingWithKeys($data, 'Rechnung') as $suffix => $rechnungData) {
             if (isset($fallbackRechnungenByKey[$suffix])) {
                 $rechnungData = array_merge($fallbackRechnungenByKey[$suffix], $rechnungData);
+            }
+
+            if (trim((string) ($rechnungData['Rechnungssteller'] ?? '')) === '') {
+                throw new \RuntimeException(
+                    "Rechnung-{$suffix} hat keinen Rechnungssteller. Ein Eintrag unter \"Buchungen\", der nur Buchungen enthält, braucht eine gleichnamige Rechnung-{$suffix} in den Stammdaten (\"Rechnungen\") derselben Ebene."
+                );
             }
 
             $this->seedInvoice($rechnungData, $costable, $invoiceIssuersByKey, $invoiceIssuerAccountsByKey, $billingIntervalsByKey);
@@ -214,13 +224,16 @@ trait SeedsInvoicesAndCosts
 
         // Kontext für Fehlermeldungen, bevor $issuer als aufgelöst gilt – ein falscher/
         // fehlender Rechnungssteller ist ja gerade einer der beiden möglichen Fehler hier.
+        // Ein fehlender Rechnungssteller fällt schon in seedRechnungenForCostable() auf; ein
+        // fehlendes Rechnungsdatum darf die Meldung trotzdem nicht zum Absturz bringen.
+        $rawIssuer = (string) ($data['Rechnungssteller'] ?? '');
         $rawContext = trim((string) ($data['Beschreibung'] ?? '')) !== ''
             ? "\"{$data['Beschreibung']}\""
-            : "Rechnungssteller \"{$data['Rechnungssteller']}\", Rechnungsdatum \"{$data['Rechnungsdatum']}\"";
+            : "Rechnungssteller \"{$rawIssuer}\", Rechnungsdatum \"".($data['Rechnungsdatum'] ?? '').'"';
 
         if ($issuer === null) {
             throw new \RuntimeException(
-                "Rechnung ({$rawContext}) referenziert einen unbekannten Rechnungssteller \"{$data['Rechnungssteller']}\" (oder das Feld fehlt)."
+                "Rechnung ({$rawContext}) referenziert einen unbekannten Rechnungssteller \"{$rawIssuer}\"."
             );
         }
 
@@ -286,6 +299,9 @@ trait SeedsInvoicesAndCosts
         // erzeugt, ohne jede Fehlermeldung.
         $description = $data['Beschreibung'] ?? null;
 
+        // "Serie: Serie-N" (Konzept.md "### Serien"): Die Rechnung gehört zu dieser Serie.
+        $series = $this->seriesForReference($data, $costable, $context);
+
         $invoice = Invoice::where('invoice_issuer_id', $issuer->id)
             ->where('costable_type', $costable->getMorphClass())
             ->where('costable_id', $costable->getKey())
@@ -297,9 +313,10 @@ trait SeedsInvoicesAndCosts
         if ($invoice === null) {
             $invoiceNumber = trim((string) ($data['Rechnungsnummer'] ?? ''));
 
-            $invoice = Invoice::create([
+            $invoice = $this->withSeriesErrors($context, fn () => Invoice::create([
                 'invoice_issuer_id' => $issuer->id,
                 'invoice_issuer_account_id' => $account?->id,
+                InvoiceSeries::FIELD_SERIES => $series?->id,
                 'costable_type' => $costable->getMorphClass(),
                 'costable_id' => $costable->getKey(),
                 'invoice_date' => $invoiceDate,
@@ -310,9 +327,13 @@ trait SeedsInvoicesAndCosts
                 'periodicity' => $this->mapPeriodicity($data['Wiederholung'] ?? null),
                 'disable_amount_cap' => $disableAmountCap,
                 ...($settledViaBilling === null ? [] : [Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]),
-            ]);
+            ]));
         } elseif ($settledViaBilling !== null && $invoice->settled_via_billing !== $settledViaBilling) {
             $invoice->update([Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]);
+        }
+
+        if ($series !== null && $invoice->invoice_series_id !== $series->id) {
+            $this->withSeriesErrors($context, fn () => $invoice->update([InvoiceSeries::FIELD_SERIES => $series->id]));
         }
 
         $this->attachReceipt($invoice, $data['Rechnung'] ?? null, $context);
@@ -482,6 +503,24 @@ trait SeedsInvoicesAndCosts
             $write();
         } catch (InvalidSeriesException $exception) {
             throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
+        }
+    }
+
+    /**
+     * Eine Rechnung, die nicht zu ihrer Serie passt (SeriesMembership), bricht das Seeden
+     * mit einer Meldung ab, die die Rechnung nennt.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function withSeriesErrors(string $context, callable $write): mixed
+    {
+        try {
+            return $write();
+        } catch (ValidationException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: ".implode(' ', $exception->validator->errors()->all()), previous: $exception);
         }
     }
 

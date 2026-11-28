@@ -10,6 +10,8 @@ PERIODICITY_ONCE = "once"
 INVOICES = "/invoices"
 # Schalter "Wird über die Betriebskostenabrechnung verrechnet" (gilt nie als offen).
 SETTLED_VIA_BILLING = "settled_via_billing"
+# "Gehört zu Serie" einer einmaligen Rechnung.
+SERIES_FIELD = "invoice_series_id"
 # Pflichtfelder von PUT /invoices/{id}, aus der vorhandenen Rechnung übernommen.
 INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 
@@ -21,7 +23,7 @@ class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,
                 issuer_account: Record | None = None, file: str | None = None, account: Record | None = None,
-                tags=None, **fields) -> Record:
+                tags=None, series: Record | None = None, **fields) -> Record:
         """Rechnung mit Aufteilung auf Kategorien, z. B. ``allocations=[("Zinsen", 300),
         ("Tilgung", 200)]`` (Betrag None: bei einem Anteil der ganze Betrag, sonst 0).
 
@@ -37,13 +39,18 @@ class Invoices(Base):
         spätere ``bookings()``; ohne Angabe bucht die Anwendung auf das Defaultkonto.
         ``tags`` sind ihre Tags (Liste oder "Heizung, Wartung"); eine Angabe gilt auch für
         eine schon vorhandene Rechnung, ohne Angabe bleiben ihre Tags unverändert.
+        ``series`` ist die Serie (``series()``), zu der eine einmalige Rechnung gehört –
+        z. B. die Jahresrechnung eines Abos; eine Angabe gilt auch für eine schon
+        vorhandene Rechnung.
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
         Beschreibung.
         """
+        if series is not None:
+            fields = {**fields, SERIES_FIELD: series.id}
         management_group = management_group_of(costable)
         label = f"{issuer.label} {invoice_date} {fields.get('description') or ''}".strip()
         record = self.session.ensure(
-            "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account],
+            "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account, series],
             find=lambda: self._find_invoice(issuer, costable, invoice_date, amount, segments, fields.get("description")),
             create=lambda: self._appended(INVOICES, self._invoice_body(
                 issuer, costable, invoice_date, periodicity, amount, allocations, segments,
@@ -55,6 +62,9 @@ class Invoices(Base):
         settled = fields.get(SETTLED_VIA_BILLING)
         if record.existed and settled is not None and record.data.get(SETTLED_VIA_BILLING) != settled:
             self.session.apply("Rechnung verrechnet", label, [record], lambda: self._update_settled(record, settled))
+        if record.existed and series is not None and record.data.get(SERIES_FIELD) != series.id:
+            self.session.apply("Rechnung Serie", label, [record, series],
+                               lambda: self._update_fields(record, {SERIES_FIELD: series.id}))
         if record.existed and tags is not None:
             self.tag(record, tags)
         if file is not None:
@@ -67,9 +77,14 @@ class Invoices(Base):
         return {} if tags is None else {"tags": tag_names(tags)}
 
     def _update_settled(self, invoice: Record, settled: bool) -> str:
+        return self._update_fields(invoice, {SETTLED_VIA_BILLING: settled})
+
+    def _update_fields(self, invoice: Record, changes: dict) -> str:
+        """Einzelne Felder einer vorhandenen Rechnung ändern; die Pflichtfelder von PUT
+        kommen aus der Rechnung selbst."""
         body = {field: invoice.data.get(field) for field in INVOICE_UPDATE_FIELDS}
         body["invoice_date"] = date_only(body["invoice_date"])
-        invoice.data.update(self.client.put(f"{INVOICES}/{invoice.id}", {**body, SETTLED_VIA_BILLING: settled}))
+        invoice.data.update(self.client.put(f"{INVOICES}/{invoice.id}", {**body, **changes}))
         self.session.forget(INVOICES)
         return UPDATED
 

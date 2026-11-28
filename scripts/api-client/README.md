@@ -127,6 +127,7 @@ def importieren(hv):
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
 | `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |
 | `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung |
+| `series(rechnungssteller, zuordnung, wiederholung, beginn, [(kategorie, betrag)], recurrence_end=None, issuer_account=None, description=None)` | Serie: wiederkehrende Ausgabe mit eigener Rechnung je Termin (z. B. Jahresabo), siehe unten | Rechnungssteller, Zuordnung, Wiederholung, Beginn, Beschreibung |
 | `bookings(rechnung, [(datum, betrag oder [(kategorie, betrag)])])` | tatsächliche Abbuchungen | – (erneut senden ändert nichts) |
 | `tag(rechnung oder forderung, ["Heizung", …])` | Tags genau auf diese Namen setzen (leere Liste entfernt alle); unveränderte Tags senden nichts | – |
 | `tags(gruppe=None, name=None)` | Tags der eigenen Gruppen mit der Zahl ihrer Rechnungen und Forderungen; liest auch im Trockenlauf | – |
@@ -136,6 +137,20 @@ def importieren(hv):
 
 ### Rechnungen
 
+- **Serie** (`series=`): Eine einmalige Rechnung kann zu einer Serie gehören, z. B. die
+  Jahresrechnung eines Abos. Die Serie selbst ist keine Rechnung; sie projiziert die
+  Ausgabe in die Zukunft. Jede Rechnung erfüllt einen Termin der Serie, für die übrigen
+  Termine rechnet die Anwendung eine Prognose. Wiederholung der Serie: `"monthly"`,
+  `"quarterly"` oder `"yearly"`; die Beträge der Aufteilung sind der Startwert, solange
+  noch keine Rechnung dazugehört. Rechnung und Serie brauchen denselben
+  Rechnungssteller und dieselbe Verwaltungsgruppe, sonst lehnt der Server ab:
+
+  ```python
+  karte = hv.series(bank, haus, "yearly", "2021-02-01", [("Kontoführungsgebühr", 6.00)],
+                    description="Kartengebühr")
+  hv.invoice(bank, haus, "2026-02-06", amount=6.00, allocations=[("Kontoführungsgebühr", None)],
+             description="Kartengebühr 2026", series=karte)
+  ```
 - **Zuordnung:** Eine Rechnung gehört zu einer Verwaltungsgruppe, einem Haus, einer
   Mieteinheit oder einem Mietvertrag. Du übergibst den passenden Datensatz.
 - **Aufteilung** (`allocations`): Liste von (Kategorie, Betrag). Fehlt der Betrag (`None`),

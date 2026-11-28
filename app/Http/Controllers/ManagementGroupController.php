@@ -103,11 +103,11 @@ class ManagementGroupController extends Controller
         $leases = $managementGroup->managementUnits->flatMap->rentalUnits->flatMap->leases;
         $bookedIncome = $overview->bookedIncomeByRentalUnitType($leases, $year);
 
-        $costs = $managementGroup->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount')->get()
+        $costs = $managementGroup->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
             ->merge($managementGroup->managementUnits->flatMap(function ($managementUnit) {
-                return $managementUnit->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount')->get()
+                return $managementUnit->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
                     ->merge($managementUnit->rentalUnits->flatMap(
-                        fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount')->get()
+                        fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
                     ));
             }));
         $expenses = $overview->expensesByCategory($costs, $year);

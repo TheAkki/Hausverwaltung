@@ -234,21 +234,29 @@
             const accountField = document.getElementById('new_account_field');
             const accountSelect = document.getElementById('new_account_id');
 
+            // Optionen per DOM statt innerHTML: Bezeichnungen (Kundenaccounts, Kategorien,
+            // Konten) sind Benutzereingaben und dürfen nicht als HTML ausgewertet werden.
+            function setOptions(select, options, placeholder = null) {
+                select.replaceChildren();
+                if (placeholder !== null) {
+                    select.add(new Option(placeholder, ''));
+                }
+                for (const o of options) {
+                    select.add(new Option(o.label, o.id));
+                }
+            }
+
             function refresh() {
                 const [type, id] = costableSelect.value.split(':');
                 costableTypeInput.value = type;
                 costableIdInput.value = id;
-                const options = billingIntervalsByCostable[costableSelect.value] ?? [];
-                billingIntervalSelect.innerHTML = options.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
-
-                const categoryOptions = costCategoriesByCostable[costableSelect.value] ?? [];
-                costCategorySelect.innerHTML = categoryOptions.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+                setOptions(billingIntervalSelect, billingIntervalsByCostable[costableSelect.value] ?? []);
+                setOptions(costCategorySelect, costCategoriesByCostable[costableSelect.value] ?? []);
                 costCategoryHint.classList.toggle('hidden', type !== 'lease');
 
                 const konten = kontenByCostable[costableSelect.value] ?? [];
                 accountField.classList.toggle('hidden', konten.length === 0);
-                accountSelect.innerHTML = '<option value="">{{ __('– kein Konto –') }}</option>'
-                    + konten.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+                setOptions(accountSelect, konten, @json(__('– kein Konto –')));
             }
 
             costableSelect.addEventListener('change', refresh);

@@ -83,6 +83,7 @@ class FakeApi:
                 (r"/management-groups/(\d+)/billing-intervals", self.list_intervals),
                 (r"/management-units", self.plain("management-units")), (r"/rental-units", self.plain("rental-units")),
                 (r"/leases", self.plain("leases")), (r"/leases/(\d+)", self.show_lease), (r"/invoices", self.list_invoices),
+                (r"/invoice-series", self.list_series),
                 (r"/tags", self.list_tags),
                 (r"/leases/(\d+)/document-status", self.document_status),
                 (r"/groups/(\d+)/document-warnings", self.document_warnings),
@@ -103,6 +104,7 @@ class FakeApi:
                 (r"/management-units", self.creator("management-units")), (r"/rental-units", self.creator("rental-units")),
                 (r"/leases", self.create_lease), (r"/lease-intervals", self.creator("lease-intervals")),
                 (r"/settlement-claims", self.create_claim), (r"/invoices", self.create_invoice),
+                (r"/invoice-series", self.create_series),
                 (r"/invoices/(\d+)/file", self.attach_file), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
@@ -412,6 +414,22 @@ class FakeApi:
         return None
 
     # KI-generiert
+    # KI-generiert
+    def list_series(self, body, query, files):
+        wanted = {key: values[0] for key, values in query.items() if key in ("invoice_issuer_id",)}
+        items = [i for i in self.data["invoice-series"] if all(str(i.get(key)) == value for key, value in wanted.items())]
+        return self._page(items, query)
+
+    # KI-generiert
+    def create_series(self, body, query, files):
+        # Wie die echte API: Zuordnung als costable_type/costable_id, nur drei Periodizitäten.
+        if body.get("periodicity") not in ("monthly", "quarterly", "yearly"):
+            raise ApiError("POST", "/invoice-series", 422, {"message": "Periodizität",
+                                                            "errors": {"periodicity": ["ungültig"]}})
+        costable_type, _, costable_id = body["costable"].partition(":")
+        values = {key: value for key, value in body.items() if key != "costable"}
+        return self._add("invoice-series", {**values, "costable_type": costable_type, "costable_id": int(costable_id)})
+
     def update_invoice(self, invoice_id, body, query, files):
         invoice = self._get("invoices", invoice_id)
         invoice.update(body)

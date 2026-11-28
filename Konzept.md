@@ -140,6 +140,25 @@ Rechnungen können mit beliebig vielen Tags versehen werden. Diese Tags können 
 Wir an eine Rechnung mit einen Tag versehen, welches nicht existiert, dann wird das Tag neu erstellt.
 Die Sichtbarkeit des Tag ist pro Gruppe.
 
+#### Serie
+Eine Serie beschreibt eine wiederkehrende Ausgabe, für die es zu jedem Termin eine eigene, echte Rechnung gibt – zum Beispiel ein Jahresabo, eine Kartengebühr oder eine Jahresabrechnung. Die Serie selbst ist keine Rechnung: Sie hat keinen Beleg, keine Rechnungsnummer, kein Rechnungs- und kein Buchungsdatum, kein Konto und wird nie gebucht. Sie dient nur dazu, die Ausgabe in die Zukunft zu projizieren (Prognose). Damit man sie nicht mit einer Rechnung verwechselt, wird sie getrennt von den Rechnungen geführt und erscheint weder in der Übersicht aller Rechnungen noch in der Rechnungssuche, bei den offenen Zahlungen, den nicht zugeordneten Buchungen oder der Überprüfung auf fehlende Dokumente.
+
+Eine Serie hat einen Rechnungssteller, optional einen Kundenaccount dieses Rechnungsstellers, eine Zuordnung (Verwaltungsgruppe, Verwaltungseinheit, Mieteinheit oder Mietvertrag), eine Beschreibung, eine Periodizität (monatlich, quartalsweise oder jährlich), einen Beginn und optional ein Ende. Außerdem hat sie eine Aufteilung auf eine oder mehrere Kostenkategorien mit je einem Betrag. Die Summe dieser Beträge ist der Startwert der Prognose, solange noch keine Rechnung zur Serie gehört; die Beträge bestimmen außerdem, in welchem Verhältnis eine Prognose auf die Kategorien verteilt wird (ist ihre Summe 0, zu gleichen Teilen).
+
+Eine einmalige Rechnung kann auf eine Serie verweisen („gehört zu Serie“). Die Rechnung definiert dabei alles selbst – Betrag, Datum, Beleg, Kategorien und Abrechnungsintervall werden wie bei jeder anderen Rechnung bestimmt; der Verweis ändert daran nichts. Rechnung und Serie müssen denselben Rechnungssteller haben und zur selben Verwaltungsgruppe gehören, der Kundenaccount darf abweichen (z. B. nach einem Wechsel der Kundennummer). Wiederkehrende und händische Rechnungen können nicht zu einer Serie gehören.
+
+Termine: Die Serie hat ab ihrem Beginn je Periode einen Termin bis zu ihrem Ende bzw. – ohne Ende – bis zum Prognosehorizont (siehe unten). Jeder Termin gehört zum Abrechnungsintervall seines eigenen Datums; fehlt dieses, wird es angefügt.
+
+Erfüllung: Jede zugehörige Rechnung erfüllt einen Termin, und zwar den frühesten noch nicht erfüllten Termin im Abrechnungsintervall ihrer ersten Kostenzeile. So erfüllt z. B. eine Jahresabrechnung für 2024, die erst im Februar 2025 kommt, aber auf das Abrechnungsintervall 2024 gebucht ist, den Termin 2024. Eine Rechnung ohne Kostenzeile erfüllt keinen Termin; gibt es in einem Abrechnungsintervall mehr Rechnungen als Termine, bleiben die übrigen ohne Termin.
+
+Prognose: Für jeden nicht erfüllten Termin – auch für einen früheren, zu dem keine Rechnung erfasst ist – wird eine offene Kostenzeile (Prognose) je Kategorie der Aufteilung angelegt. Ihr Betrag folgt dem Prognosemodus der Verwaltungsgruppe, berechnet aus den wirksamen Beträgen der zugehörigen Rechnungen: „letzte Buchung“ nimmt den Betrag der zuletzt fälligen Rechnung, „Regression“ die am besten passende Ausgleichsfunktion (mit weniger als zwei Rechnungen den letzten Betrag), „keine“ legt keine Prognose an. Ohne zugehörige Rechnung gilt der Startwert; ist auch dieser 0, gibt es keine Prognose. Der Betrag wird im Verhältnis der Aufteilung auf die Kategorien verteilt. Die Prognose erscheint wie die offenen Termine einer wiederkehrenden Rechnung in den prognostizierten Ausgaben und in der Übersicht aller Buchungen.
+
+Die Prognose wird neu berechnet, wenn sich die Serie, eine zugehörige Rechnung (auch ihre Kostenzeilen oder der Verweis) oder der Prognosemodus der Verwaltungsgruppe ändert oder eine zugehörige Rechnung gelöscht wird. Wird eine Serie gelöscht, entfällt ihre Prognose; die zugehörigen Rechnungen bleiben erhalten und verlieren nur den Verweis.
+
+Im Detailbild der Serie werden ihre Termine mit der erfüllenden Rechnung bzw. dem Prognosebetrag angezeigt, im Detailbild einer Rechnung ihre Serie. Serien sind in der Weboberfläche und über die REST-API pflegbar, sichtbar ist eine Serie wie eine Rechnung über ihre Zuordnung. Sie wird mit der Verwaltungsgruppe gesichert, wiederhergestellt und beim Wechsel der Benutzergruppe mitgenommen.
+
+Prognosehorizont: Unbefristete wiederkehrende Rechnungen und Serien werden bis zum Ende des Jahres prognostiziert, das die eingestellte Anzahl an Jahren nach dem aktuellen liegt. Die Anzahl ist konfigurierbar (Umgebungsvariable `INVOICE_FORECAST_HORIZON_YEARS`, Standard 1, erlaubt 0 bis 10).
+
 
 
 ### Rechnungssteller
@@ -354,7 +373,7 @@ Folgende Spalten sollen enthalten sein:
 
 ### Detailbild offene Zahlungen
 Erstelle eine Übersichtsseite in dem alle offenen Buchungen bis zum jeweiligen Tag offen und somit ungebucht sind.
-Buchungen von Rechnungen an einem Mietvertrag (die über die Betriebskostenabrechnung verrechnet werden) erscheinen hier nicht.
+Buchungen von Rechnungen an einem Mietvertrag (die über die Betriebskostenabrechnung verrechnet werden) erscheinen hier nicht. Ebenso wenig die Prognose einer Serie – sie wird nie gebucht.
 
 ### Detailbild nicht zugeordnete Buchungen
 Erstelle eine Übersichtsseite in der alle Buchungen bis zum jeweiligen Tag enthalten sind, bei der die Summe der Zuordnungen nicht der Rechnungssumme entspricht. (Es sei denn, dass die Option, dass die Buchungen nicht der Rechnungssumme entsprechen muss ist gesetzt.)
@@ -537,7 +556,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **Startseite:** Gäste sehen eine Willkommensseite mit „Anmelden“ und „Registrieren“. Nach Login Redirect auf das Dashboard.
 - **Mehrsprachigkeit:** Deutsch (Standard) und Englisch. Umschaltung über Route locale/{de|en} (Session), Middleware SetLocale. Übersetzungen in lang/de.json, lang/en.json sowie lang/de/auth.php, lang/de/validation.php. Da die App-Inhalte selbst überwiegend als deutsche Literal-Strings direkt in `__()` stehen, braucht `lang/de.json` dafür keinen eigenen Eintrag (der Literal-String ist bereits die deutsche Anzeige); `lang/en.json` muss dagegen für praktisch jeden dieser `__()`-Aufrufe eine Übersetzung enthalten, sonst zeigt die Oberfläche auch bei "Englisch" den deutschen Text. `tests/Feature/LocalizationTest.php` prüft das automatisiert: durchsucht app/resources/routes nach allen `__()`/`@lang()`-Aufrufen (Literal-Strings; dotted "group.item"-Referenzen wie "auth.password" ausgenommen, die laufen über die PHP-Array-Lang-Dateien statt über JSON) und schlägt mit Datei:Zeile fehl, sobald ein Aufruf keine Entsprechung in lang/en.json hat, sowie umgekehrt, sobald ein Eintrag in lang/de.json oder lang/en.json zu keinem tatsächlichen `__()`-Aufruf mehr passt (verwaister Eintrag – z. B. nach einer Umformulierung im Blade-Template).
 - **E-Mail:** Speicherung und Abgleich von E-Mail-Adressen einheitlich in Kleinbuchstaben (User-Mutator + Normalisierung vor Validierung bei Login/Registrierung/Profil/Passwort-Reset).
-- **Gruppen-Administration (Leere Accounts):** `/groups/{group}/administration`, verlinkt auf der Gruppenseite, nur für Admins der Gruppe und den Administrator (`GroupPolicy::update`). „Leer“ heißt: Kein Rechnungsdatensatz verweist auf den Kundenaccount (auch keine wiederkehrende Rechnung) – andere Verweise auf Kundenaccounts gibt es nicht. Löschen einzeln oder alle; die Leer-Bedingung steckt in derselben DELETE-Abfrage, damit eine inzwischen angelegte Rechnung ihren Account nicht verliert (der Fremdschlüssel würde sonst still auf NULL gesetzt). Gemeinsame Logik für Web und API: `App\Services\GroupAdministration\UnusedIssuerAccounts`; API `GET`/`DELETE /api/groups/{group}/unused-issuer-accounts[/{id}]`, Python-Client `unused_issuer_accounts()`/`delete_unused_issuer_accounts()`. Index auf `invoices.invoice_issuer_account_id`, weil SQLite Fremdschlüssel nicht indiziert.
+- **Gruppen-Administration (Leere Accounts):** `/groups/{group}/administration`, verlinkt auf der Gruppenseite, nur für Admins der Gruppe und den Administrator (`GroupPolicy::update`). „Leer“ heißt: Weder eine Rechnung (auch keine wiederkehrende) noch eine Serie verweist auf den Kundenaccount – andere Verweise auf Kundenaccounts gibt es nicht. Löschen einzeln oder alle; die Leer-Bedingung steckt in derselben DELETE-Abfrage, damit eine inzwischen angelegte Rechnung ihren Account nicht verliert (der Fremdschlüssel würde sonst still auf NULL gesetzt). Gemeinsame Logik für Web und API: `App\Services\GroupAdministration\UnusedIssuerAccounts`; API `GET`/`DELETE /api/groups/{group}/unused-issuer-accounts[/{id}]`, Python-Client `unused_issuer_accounts()`/`delete_unused_issuer_accounts()`. Index auf `invoices.invoice_issuer_account_id`, weil SQLite Fremdschlüssel nicht indiziert.
 - **Gruppen löschen:** Eine Regel für Web und API (`GroupPolicy::delete`): die persönliche Gruppe nie (`Group::isPersonal()`, erste Gruppe ihres Besitzers), der Administrator jede andere, der Besitzer nur ohne weitere Mitglieder. Die Ablehnung trägt den Grund (`Response::deny`), die Gruppenseite und die 403-Antwort zeigen ihn.
 - **API-Tokens:** `GET/POST /api/tokens`, `PUT /api/tokens/{id}` (Name und/oder Berechtigungen), `DELETE /api/tokens/{id}` (nicht der gerade benutzte → 422), `POST`/`PUT /api/users/{user}/tokens[/{id}]` nur für den Administrator. Gemeinsame Logik mit dem Profil: `App\Services\ApiTokens`; Python-Client `admin.token()`.
 - **Token-Berechtigungen ("### Berechtigungen"):** gespeichert in Sanctums Spalte `personal_access_tokens.abilities` je Token (`read`, `write`, `export`) – keine eigene Tabelle. Die Middleware `EnsureTokenAbility` verlangt `export` für `GET /backup[/full]`, `read` für andere GET-Anfragen, `write` für alles andere; `/logout` und `/version` sind frei. Neue Tokens: `[]`; Login-Token: alle drei; Tokens von vorher: `*`. Über die API kann ein Token nur Berechtigungen vergeben, die er selbst hat. Geprüft wird nur ein gespeicherter Token, keine Sitzung.
@@ -550,6 +569,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **Ressourcen (CRUD):** Benutzergruppen, Benutzer, Verwaltungsgruppen, Verwaltungseinheiten, Mieteinheiten, Mieter, Mietverträge, Rechnungssteller, Rechnungen, Kostenkategorien, Kosten – jeweils mit Index, Erstellen, Bearbeiten, Anzeigen, Löschen wo fachlich vorgesehen.
 - **Kostenkategorien – Unterkategorien:** Eine Kategorie kann per Name-Suffix (`CostCategory::SEPARATOR`, `"::"`) beliebig tief verschachtelt werden, z. B. "Hauswart::Winterdienst". Beim Anlegen wählt man dazu im Formular eine bereits existierende Kategorie (Haupt- oder Unterkategorie) als Überkategorie; `is_relevant_for_billing`/`is_tax_relevant` werden dann unabhängig vom übermittelten Formularwert immer von der Hauptkategorie (dem obersten Segment) übernommen – erzwungen serverseitig durch `CostCategoryObserver`, nicht nur im Formular. Ändert sich die Relevanz der Hauptkategorie, wird sie auf alle Unterkategorien (jeder Tiefe) kaskadiert. In der Kostenkategorien-Übersicht sind die beiden Haken bei Unterkategorien deshalb nur les-, nicht bearbeitbar.
 - **Rechnungen:** Beim Anlegen und Bearbeiten einer Rechnung können Kostenzeilen (Kosten) mit Zuordnung (Verwaltungsgruppe, Verwaltungseinheit oder Mieteinheit), Abrechnungsintervall, Kategorie und Betrag gepflegt werden. Die zur gewählten Zuordnung passenden Abrechnungsintervalle werden serverseitig pro Zuordnung bereitgestellt (billingIntervalsByCostable) und im Formular per JavaScript dynamisch gefiltert.
+- **Serien** ("#### Serie"): Tabelle `invoice_series` mit Aufteilung `invoice_series_allocations`; eine Rechnung verweist über `invoices.invoice_series_id` (beim Löschen der Serie NULL), eine Prognosezeile über `costs.invoice_series_id` (ohne `invoice_id`, beim Löschen der Serie mitgelöscht). Gemeinsame Logik für Web, API, Seeder und Backup: `App\Services\InvoiceSeries\SeriesRecorder` (Anlegen/Ändern, fachliche Prüfungen), `SeriesMembership` (passt eine Rechnung zur Serie? – geprüft in `InvoiceObserver`), `SeriesForecast` (Termine, Erfüllung, Prognose; die Prognose wird bei jeder Neuberechnung ersetzt). Neu berechnet wird über `InvoiceObserver` (Verweis, Betrag, wirksamer Betrag, Löschen), `CostObserver` (Rechnung, Abrechnungsintervall oder Periode einer Kostenzeile) und `ForecastRefresher::refreshManagementGroup()` (Prognosemodus). Prognosezeilen erscheinen in "Prognostizierte Ausgaben" (gemeinsam mit den Rechnungen desselben Rechnungsstellers und Kundenaccounts) und in der Übersicht aller Buchungen als „(Prognose)“, nie bei den offenen Zahlungen. Web `/invoice-series` (Navigation „Serien“), API `/api/invoice-series` (Detail mit `terms`), Python-Client `series()` und `invoice(…, series=…)`, Seeder-Block `Serien`. Backup: `invoice_series` je Verwaltungsgruppe und `series_ref` je Rechnung; die Prognose wird beim Import neu berechnet. Beim Wechsel der Benutzergruppe ziehen Rechnungssteller und Kategorien der Serien mit um. Prognosehorizont unbefristeter Rechnungen und Serien: `config/invoices.php` (`INVOICE_FORECAST_HORIZON_YEARS`, Standard 1, auf 0–10 begrenzt).
 - **Rechnungen – Intervall-\* (nur Testdaten-Seeder):** Eine wiederkehrende Rechnung (nicht "einmalig"/"händisch") kann in `seeddata.yaml` per "Intervall-\*" ihren Betrag und/oder ihre Zuordnung ab einem bestimmten Datum ändern, ohne die Wiederholung selbst zu unterbrechen (z. B. eine Lohnerhöhung innerhalb desselben Arbeitsvertrags) – `SeedsInvoicesAndCosts::resolveCostIntervals()`/`seedIntervalCostAllocations()`. Ein Betrag bzw. Anfang/Ende auf der Rechnung selbst ist dann nicht mehr erlaubt (ergibt sich aus dem ersten/letzten Intervall); die Intervalle müssen lückenlos aneinander anschließen; entweder hat jedes Intervall eine eigene Zuordnung oder keins (dann gilt die der Rechnung für alle) – alles serverseitig beim Seeden erzwungen. Eine optionale "Notiz" je Intervall landet auf `costs.note` der in diesem Zeitraum erzeugten Kostenzeilen (aktuell nicht in der Kosten-Tabelle/im Formular angezeigt).
 - **Testdaten-Seeder – keine stillen Abbrüche:** Fehlt irgendwo im Seeder (Account, Sharegroup, Verwaltungsgruppe/Konto/Abrechnungsintervall, Verwaltungseinheit, Mieteinheit, Mietvertrag/Mietintervall, Mieter/Rechnungssteller/Kundenaccount/Vermieter, Template, Rechnung/Buchung/Forderung/Umbuchung) eine Pflichtangabe oder referenziert ein Eintrag etwas nicht Existierendes, bricht `TestDataSeeder` mit einer `\RuntimeException` ab, statt den betroffenen Eintrag (und alles darunter Verschachtelte) stillschweigend zu überspringen (Nutzerfeedback: "Niemals stillschweigend Daten überspringen" – zuvor verschwand z. B. eine Rechnung ganz ohne Meldung, wenn ihr "Rechnungsdatum" fehlte). Ausnahmen bleiben bewusste, gültige Konfigurationen bzw. Fälle, die nicht spurlos verschwinden: eine Rechnung ohne jede "Zuordnung" (weder rechnungsweit noch je Intervall – dann bewusst keine Kategorisierung); eine leere/fehlende `seeddata.yaml` selbst (Konzept.md "## Testdaten": "Wenn die Datei leer ist oder nicht existiert soll kein Fehler gebracht werden"); sowie eine "Zahlung", die in kein Mietintervall des Mietvertrags fällt (z. B. an einer Vorvertrag/Nachfolgevertrag-Grenze) – sie bleibt "offen" statt gebucht und ist über "Detailbild offene Zahlungen" auffindbar, statt den ganzen Seed-Lauf abzubrechen. Ein "Buchungen"-Wert, der kein YAML-Listenformat hat (z. B. "Buchungen: 3.1.2026" statt "Buchungen:\n  - 3.1.2026"), ist ebenfalls ein Fehler beim Seeden statt eines stillschweigend wie "kein Buchungen" behandelten Formatfehlers. Ebenso eine Rechnung ohne Intervall-\*, deren "Betrag" fehlt oder leer ist – das ergab bislang stillschweigend 0,00 € (samt jeder wiederkehrenden Periode, aber ohne jede Buchung).
 - **Testdaten-Seeder – Rechnungs-Erkennung berücksichtigt die Beschreibung:** Der "schon vorhanden"-Abgleich beim Anlegen einer Rechnung (`seedInvoice()`) verglich bislang nur Rechnungssteller, Zuordnung (Verwaltungsgruppe/-einheit/Mieteinheit/Mietvertrag), Rechnungsdatum und Betrag – zwei rechnerisch identische, aber inhaltlich verschiedene Rechnungen (z. B. zwei gleich hohe Kontogebühren derselben Bank am selben Tag für unterschiedliche Personen) verschmolzen dadurch beim Seeden zu einer einzigen; die zweite Rechnung fand "sich selbst" (die erste) bereits vorhanden, ihre eigenen Kosten wurden nie erzeugt. Die Beschreibung ist jetzt Teil des Abgleichs.
@@ -942,6 +962,48 @@ Die Eigenschaft Anfang und Ende sind nur bei periodischen Intervallen notwendig.
 Das Intervall ist optional. Wenn ein Intervall angegeben ist, darf kein Betrag innerhalb der Rechnung angegen sein.
 Zwingend muss der Betrag und das Anfangsdatum angegeben werden. Die Intervalle dürfen nicht lückend sein. Mit einen neuen Intervall kann sich die Zuordnung ändern. Wenn in der Rechnung eine Zuordnung angegeben ist darf im Intervall keine Zuordnung erfolgen und umgekehrt.
 Wenn Intervalle verwendet werden, dann entfallen auch die Elemente Anfang und Ende. Diese Ergeben sich aus den Intervallen.
+
+Der Eintrag "Serie" verweist eine einmalige Rechnung auf eine Serie (siehe "### Serien").
+
+### Serien
+Serien (Konzept.md "#### Serie") stehen in einem eigenen Block "Serien" – bewusst getrennt vom Block "Rechnungen" und als "Serie-N" statt "Rechnung-N", damit man sie nicht mit echten Rechnungen verwechselt. Der Block steht nur in den Stammdaten (seeddata.yaml bzw. die von dort mit "from-File" eingebundene Datei), nicht in den Jahresdateien unter "Buchungen". Er ist wie der Block "Rechnungen" aufgebaut: Unterhalb von "Serien" existiert die Abrechnungsstruktur erneut (Verwaltungsgruppe, Verwaltungseinheit, Mieteinheit, Mietvertrag), die Ebene bestimmt die Zuordnung der Serie, und die Serien werden je Ebene nummeriert.
+
+```yaml
+Serien:
+  Verwaltungsgruppe-1:
+    Serie-0: # Sparkasse – Kartengebühr Matthias
+      Rechnungssteller: Rechnungssteller-9
+      Account: Kundenaccount-0
+      Beschreibung: "Kartengebühr Matthias"
+      Wiederholung: "jährlich"        # monatlich | quartalsweise | jährlich
+      Anfang: 1.2.2021
+      Ende: 31.12.2030                # optional
+      Betrag: 6,00 €                  # optional: Startwert der Prognose
+      Zuordnung:
+        Kategorie: "Kontoführungsgebühr"
+    Serie-1: # Sparkasse – Kartengebühr Mario
+      ...
+    Verwaltungseinheit-1:
+      Serie-0: ...
+```
+
+Erlaubt sind Rechnungssteller (Pflicht), Account, Beschreibung, Wiederholung (Pflicht), Anfang (Pflicht), Ende, Betrag und Zuordnung (Pflicht; "Kategorie" oder "Kategorie-n" mit "Betrag-n" wie bei Rechnungen). Bei mehreren Kategorien ist "Betrag" nicht erlaubt, der Startwert ist dann die Summe der "Betrag-n". Jeder andere Eintrag – insbesondere Rechnung (Beleg), Rechnungsnummer, Rechnungsdatum, Buchungsdatum, Konto, Abrechnungsintervall, Buchungen, Buchung-* und Intervall-* – ist ein Fehler beim Seeden.
+
+Eine Rechnung verweist mit "Serie: Serie-N" auf die Serie derselben Ebene (also mit derselben Zuordnung) im Block "Serien". Eine Serie, die es dort nicht gibt, ein abweichender Rechnungssteller oder eine nicht einmalige Rechnung sind ein Fehler beim Seeden.
+
+```yaml
+Verwaltungsgruppe-1:
+  Rechnung-700: # Sparkasse – Kartengebühr 2026
+    Rechnungssteller: Rechnungssteller-9
+    Account: Kundenaccount-0
+    Serie: Serie-0
+    Rechnungsdatum: 6.2.2026
+    Buchungsdatum: 6.2.2026
+    Betrag: 6,00 €
+    Wiederholung: "einmalig"
+    Zuordnung:
+      Kategorie: "Kontoführungsgebühr"
+```
 
 
 ### Kategorie

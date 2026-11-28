@@ -8,6 +8,7 @@ use App\Models\CostCategory;
 use App\Models\Group;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
+use App\Models\InvoiceSeriesAllocation;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\Tenant;
@@ -200,7 +201,9 @@ final class GroupOwnership
      */
     public static function foreignIssuers(array $idsByType, int $groupId)
     {
-        $issuerIds = ManagementGroupCostables::invoices($idsByType)->distinct()->pluck('invoice_issuer_id');
+        $issuerIds = ManagementGroupCostables::invoices($idsByType)->distinct()->pluck('invoice_issuer_id')
+            ->merge(ManagementGroupCostables::series($idsByType)->distinct()->pluck('invoice_issuer_id'))
+            ->unique();
 
         return InvoiceIssuer::whereIn('id', $issuerIds)
             ->whereNotNull('user_group_id')->where('user_group_id', '!=', $groupId)
@@ -214,6 +217,8 @@ final class GroupOwnership
     public static function foreignCategories(ManagementGroup $managementGroup, array $idsByType, int $groupId)
     {
         $categoryIds = ManagementGroupCostables::costs($idsByType)->distinct()->pluck('cost_category_id')
+            ->merge(InvoiceSeriesAllocation::whereIn('invoice_series_id', ManagementGroupCostables::series($idsByType)->select('id'))
+                ->distinct()->pluck('cost_category_id'))
             ->merge(DB::table('management_group_cost_category')
                 ->where('management_group_id', $managementGroup->id)->pluck('cost_category_id'))
             ->unique();

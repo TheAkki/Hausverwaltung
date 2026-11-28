@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\InvoiceBookingController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\InvoiceIssuerAccountController;
 use App\Http\Controllers\Api\InvoiceIssuerController;
+use App\Http\Controllers\Api\InvoiceSeriesController;
 use App\Http\Controllers\Api\LandlordController;
 use App\Http\Controllers\Api\LeaseController;
 use App\Http\Controllers\Api\LeaseDocumentController;
@@ -67,6 +68,7 @@ Route::name('api.')->group(function () {
         Route::post('/invoices/{invoice}/bookings', [InvoiceBookingController::class, 'store'])->name('invoices.bookings.store');
         Route::post('/invoices/{invoice}/series', [InvoiceController::class, 'extendSeries'])->name('invoices.series.store');
         Route::put('/invoices/{invoice}/tags', [TagController::class, 'updateInvoice'])->name('invoices.tags.update');
+        Route::apiResource('invoice-series', InvoiceSeriesController::class)->parameters(['invoice-series' => 'invoiceSeries']);
 
         Route::get('/tags', [TagController::class, 'index'])->name('tags.index');
         Route::get('/tags/{tag}', [TagController::class, 'show'])->name('tags.show');

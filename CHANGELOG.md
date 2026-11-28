@@ -20,6 +20,14 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   Belegen, Buchungen und Prognose künftiger Beträge. Die Betragsintervalle werden an der
   Rechnung gespeichert. Auch beim Bearbeiten steht der Beleg deutlich mit „Öffnen“ und
   „Herunterladen“; das Rechnungsdatum auf der Mietvertragsseite führt zur Detailseite.
+- **Serien:** Eine wiederkehrende Ausgabe mit eigener Rechnung je Termin (z. B. ein
+  Jahresabo oder eine Kartengebühr) wird als Serie geführt. Jede einmalige Rechnung kann
+  zu einer Serie gehören und erfüllt einen ihrer Termine; für die übrigen Termine
+  berechnet die Anwendung eine Prognose nach dem Prognosemodus der Verwaltungsgruppe. In
+  Weboberfläche („Serien“), API (`/api/invoice-series`, `invoice_series_id` an
+  Rechnungen), Seeder (Block `Serien`, `Serie: Serie-N`), Python-Client (`series()`)
+  und Backup. Der Prognosehorizont ist über `INVOICE_FORECAST_HORIZON_YEARS`
+  einstellbar.
 - **Über die Betriebskostenabrechnung verrechnet:** Rechnungen an einem Mietvertrag haben
   den Schalter „Wird über die Betriebskostenabrechnung verrechnet“ (vorbelegt, vorhandene
   übernimmt die Migration; an anderen Zuordnungen abgelehnt). Solche Rechnungen gelten in

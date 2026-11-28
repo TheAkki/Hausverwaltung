@@ -27,6 +27,8 @@ class OpenPaymentFinder
 
         return Cost::query()
             ->whereNull('booking_date')
+            // Die Prognose einer Serie wird nie gebucht (Konzept.md "#### Serie").
+            ->whereNull('invoice_series_id')
             ->whereDate('period_date', '<=', now())
             // Kostenzeilen an einem Mietvertrag fehlen hier bewusst – nur sie können über die
             // Betriebskostenabrechnung verrechnet werden (Invoice::allowsSettlingViaBilling()).

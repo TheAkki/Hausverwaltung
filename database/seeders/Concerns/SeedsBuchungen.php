@@ -256,6 +256,11 @@ trait SeedsBuchungen
     {
         [$a, $b, $mergedBuchungFamily] = $this->mergeKeyFamily($a, $b, 'Buchung');
         [$a, $b, $mergedForderungFamily] = $this->mergeKeyFamily($a, $b, 'Forderung');
+        // Ebenso "Umbuchung-*" und "Saldo-*" (unter "Umbuchungen"/"Salden"): Jede
+        // Jahresdatei nummeriert sie wieder ab 0/1 – ohne das überschrieben z. B. die
+        // Salden vom 1.1.2022 die vom 1.1.2021 und die Umbuchungen 2021 die von 2020.
+        [$a, $b, $mergedUmbuchungFamily] = $this->mergeKeyFamily($a, $b, 'Umbuchung');
+        [$a, $b, $mergedSaldoFamily] = $this->mergeKeyFamily($a, $b, 'Saldo');
         [$a, $b] = $this->separateSelfContainedRechnungCollisions($a, $b);
 
         foreach ($b as $key => $value) {
@@ -287,7 +292,7 @@ trait SeedsBuchungen
             $a[$key] = $value;
         }
 
-        return array_merge($a, $mergedBuchungFamily ?? [], $mergedForderungFamily ?? []);
+        return array_merge($a, $mergedBuchungFamily ?? [], $mergedForderungFamily ?? [], $mergedUmbuchungFamily ?? [], $mergedSaldoFamily ?? []);
     }
 
     /**

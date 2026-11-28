@@ -200,4 +200,50 @@ class TestDataSeederKontensystemTest extends TestDataSeederTestCase
         $this->assertSeedFails('Saldo-1: Zu Beginn des Startdatums gilt die Initialbuchung', $saldo("Konto: Konto-1\nDatum: 2026-01-01\nBetrag: 1\nTime: Anfang"));
         $this->assertSeedFails('Buchungen: "Salden" muss Einträge enthalten.', 'Salden: "kaputt"');
     }
+
+    // KI-generiert
+    public function test_equally_numbered_transfers_and_balances_of_several_year_files_are_all_kept(): void
+    {
+        foreach (['2026-02-01' => '100,00', '2026-03-01' => '200,00'] as $date => $amount) {
+            file_put_contents($this->fixturePath("jahr-{$date}.yaml"), <<<YAML
+            Buchungen:
+                Verwaltungsgruppe-1:
+                    Umbuchungen:
+                        Umbuchung-1:
+                            Von: Konto-1
+                            Nach: Konto-2
+                            Datum: {$date}
+                            Betrag: {$amount}
+                    Salden:
+                        Saldo-0:
+                            Konto: Konto-1
+                            Datum: {$date}
+                            Betrag: {$amount}
+                            Time: Ende
+            YAML);
+        }
+
+        $konten = self::KONTEN;
+        $files = "    Buchungen:\n        from-File:\n            - \"".$this->fixturePath('jahr-2026-02-01.yaml')."\"\n            - \"".$this->fixturePath('jahr-2026-03-01.yaml').'"';
+        file_put_contents($this->path, <<<YAML
+        lang: "de"
+
+        Account-1:
+            Name: "Konto User"
+            Passwort: "geheim123"
+
+            Verwaltungsgruppe-1:
+                Beschreibung: "Konten"
+                Kontosystem: true
+
+        {$konten}
+
+        {$files}
+        YAML);
+
+        $this->seed(TestDataSeeder::class);
+
+        $this->assertSame(['2026-02-01', '2026-03-01'], AccountTransfer::orderBy('transfer_date')->get()->map(fn ($t) => $t->transfer_date->toDateString())->all());
+        $this->assertSame(['2026-02-01', '2026-03-01'], AccountBalanceBooking::orderBy('booking_date')->get()->map(fn ($b) => $b->booking_date->toDateString())->all());
+    }
 }

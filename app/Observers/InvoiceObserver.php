@@ -5,8 +5,12 @@ namespace App\Observers;
 use App\Exceptions\SettlementNotAllowedException;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
+use App\Models\InvoiceSeries;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ReferenceIntegrity;
+use App\Services\InvoiceSeries\SeriesForecast;
+use App\Services\InvoiceSeries\SeriesMembership;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Der Rechnungssteller einer Rechnung gehört zur Benutzergruppe der
@@ -14,6 +18,10 @@ use App\Services\GroupOwnership\ReferenceIntegrity;
  * Kundenaccount zu diesem Rechnungssteller (ReferenceIntegrity). Geprüft wird nur, wenn
  * sich Rechnungssteller, Kundenaccount oder Zuordnung ändern – bestehende Rechnungen
  * bleiben sonst bearbeitbar.
+ *
+ * Gehört die Rechnung zu einer Serie (Konzept.md "#### Serie"), muss sie zu ihr passen
+ * (SeriesMembership); ändert sich etwas, das die Erfüllung oder die Prognose der Serie
+ * betrifft, wird deren Prognose neu berechnet.
  */
 class InvoiceObserver
 {
@@ -43,10 +51,14 @@ class InvoiceObserver
         }
     }
 
+    /** Attribute, deren Änderung die Prognose der Serie beeinflusst. */
+    private const FORECAST_ATTRIBUTES = [InvoiceSeries::FIELD_SERIES, 'amount', 'effective_amount'];
+
     public function saving(Invoice $invoice): void
     {
         // Gilt immer, auch beim Backup-Import (GroupOwnership ausgesetzt).
         $this->assertSettlingAllowed($invoice);
+        $this->assertFitsSeries($invoice);
 
         if (GroupOwnership::isSuspended()) {
             return;
@@ -66,5 +78,41 @@ class InvoiceObserver
         if ($managementGroup !== null && $issuer !== null) {
             GroupOwnership::assertIssuerFits($issuer, $managementGroup);
         }
+    }
+
+    public function saved(Invoice $invoice): void
+    {
+        if (! $invoice->wasChanged(self::FORECAST_ATTRIBUTES) && ! $invoice->wasRecentlyCreated) {
+            return;
+        }
+
+        $forecast = app(SeriesForecast::class);
+        $previous = $invoice->getPrevious()[InvoiceSeries::FIELD_SERIES] ?? null;
+
+        if ($previous !== null && (int) $previous !== (int) $invoice->invoice_series_id) {
+            $forecast->refreshById((int) $previous);
+        }
+
+        $forecast->refreshById($invoice->invoice_series_id);
+    }
+
+    public function deleted(Invoice $invoice): void
+    {
+        app(SeriesForecast::class)->refreshById($invoice->invoice_series_id);
+    }
+
+    private function assertFitsSeries(Invoice $invoice): void
+    {
+        if ($invoice->invoice_series_id === null || ! $invoice->isDirty(SeriesMembership::RELEVANT_ATTRIBUTES)) {
+            return;
+        }
+
+        $series = InvoiceSeries::find($invoice->invoice_series_id);
+
+        if ($series === null) {
+            throw ValidationException::withMessages([SeriesMembership::FIELD => __('Die Serie gibt es nicht.')]);
+        }
+
+        SeriesMembership::assertFits($invoice, $series);
     }
 }

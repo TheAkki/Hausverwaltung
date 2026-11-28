@@ -27,6 +27,9 @@
                     <x-nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                         {{ __('Rechnungen') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('invoice-series.index')" :active="request()->routeIs('invoice-series.*')">
+                        {{ __('Serien') }}
+                    </x-nav-link>
                     <x-nav-link :href="route('open-payments.index')" :active="request()->routeIs('open-payments.*')">
                         {{ __('Offene Zahlungen') }}
                     </x-nav-link>
@@ -128,6 +131,9 @@
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('invoices.index')" :active="request()->routeIs('invoices.*')">
                 {{ __('Rechnungen') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('invoice-series.index')" :active="request()->routeIs('invoice-series.*')">
+                {{ __('Serien') }}
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('open-payments.index')" :active="request()->routeIs('open-payments.*')">
                 {{ __('Offene Zahlungen') }}

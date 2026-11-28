@@ -29,7 +29,10 @@ use Illuminate\Support\Collection;
  */
 class ForecastRefresher
 {
-    public function __construct(private readonly InvoiceForecastWriter $writer) {}
+    public function __construct(
+        private readonly InvoiceForecastWriter $writer,
+        private readonly SeriesForecast $seriesForecast,
+    ) {}
 
     /**
      * Alle Kategorien einer Rechnung.
@@ -43,7 +46,8 @@ class ForecastRefresher
 
     /**
      * Alle wiederkehrenden Rechnungen einer Verwaltungsgruppe (samt Verwaltungs- und
-     * Mieteinheiten und Mietverträgen) – nach einem Wechsel ihres Prognosemodus.
+     * Mieteinheiten und Mietverträgen) und ihre Serien – nach einem Wechsel ihres
+     * Prognosemodus.
      */
     public function refreshManagementGroup(ManagementGroup $managementGroup): void
     {
@@ -58,6 +62,8 @@ class ForecastRefresher
                 ->get()
                 ->each(fn (Invoice $invoice) => $this->refreshInvoice($invoice));
         }
+
+        $this->seriesForecast->refreshManagementGroup($managementGroup);
     }
 
     /**

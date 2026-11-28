@@ -20,7 +20,9 @@
                             @if ($row['description'])
                                 <span class="text-gray-500">({{ $row['description'] }})</span>
                             @endif
-                            @if ($row['open'])
+                            @if ($row['forecast'] ?? false)
+                                <span class="text-xs text-gray-400">({{ __('Prognose') }})</span>
+                            @elseif ($row['open'])
                                 <span class="text-xs text-gray-400">({{ __('offen') }})</span>
                             @elseif ($row['settled_via_billing'] ?? false)
                                 <span class="text-xs text-gray-400">({{ __('verrechnet') }})</span>

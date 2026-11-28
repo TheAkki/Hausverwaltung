@@ -4,6 +4,7 @@ namespace App\Services\GroupOwnership;
 
 use App\Models\Cost;
 use App\Models\Invoice;
+use App\Models\InvoiceSeries;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
@@ -85,5 +86,16 @@ final class ManagementGroupCostables
             fn (Builder $q) => self::constrain($q, $idsByType)
                 ->orWhereHas('costs', fn (Builder $costs) => self::constrain($costs, $idsByType))
         );
+    }
+
+    /**
+     * Serien, die einer der Kostenstellen zugeordnet sind (Konzept.md "#### Serie").
+     *
+     * @param  array<string, list<int>>  $idsByType
+     * @return Builder<InvoiceSeries>
+     */
+    public static function series(array $idsByType): Builder
+    {
+        return self::constrain(InvoiceSeries::query(), $idsByType);
     }
 }

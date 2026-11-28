@@ -41,6 +41,16 @@ class InvoiceIssuerAccount extends Model
     }
 
     /**
+     * Serien dieses Kundenaccounts (Konzept.md "#### Serie").
+     *
+     * @return HasMany<InvoiceSeries, $this>
+     */
+    public function series(): HasMany
+    {
+        return $this->hasMany(InvoiceSeries::class);
+    }
+
+    /**
      * Anzeigename in Auswahllisten: Kundennummer, mit Beschreibung in Klammern – so
      * bleiben Accounts mit gleicher (z. B. Platzhalter-)Kundennummer unterscheidbar.
      */

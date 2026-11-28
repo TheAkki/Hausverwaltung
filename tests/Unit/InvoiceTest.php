@@ -251,7 +251,7 @@ class InvoiceTest extends TestCase
             'periodicity' => 'monthly',
             'recurrence_start' => '2026-11-01',
             // No recurrence_end – open-ended, so the forecast runs through the end of
-            // the following year (OccurrenceSchedule::OPEN_ENDED_HORIZON_YEARS; today is
+            // the following year (config invoices.forecast_horizon_years, default 1; today is
             // frozen above at 15.1.2027).
         ]);
 

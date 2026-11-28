@@ -27,12 +27,23 @@
         const accountsByIssuer = @json($accountsByIssuer);
         const issuerSelect = document.getElementById('invoice_issuer_id');
         const accountSelect = document.getElementById('invoice_issuer_account_id');
-        const selectedAccountId = '{{ old('invoice_issuer_account_id', $invoice?->invoice_issuer_account_id) }}';
+        const selectedAccountId = @json((string) old('invoice_issuer_account_id', $invoice?->invoice_issuer_account_id));
+
+        // Optionen per DOM statt innerHTML: Bezeichnungen (Kundenaccounts, Kategorien,
+        // Konten) sind Benutzereingaben und dürfen nicht als HTML ausgewertet werden.
+        function setOptions(select, options, placeholder = null) {
+            select.replaceChildren();
+            if (placeholder !== null) {
+                select.add(new Option(placeholder, ''));
+            }
+            for (const o of options) {
+                select.add(new Option(o.label, o.id));
+            }
+        }
 
         function refreshAccounts() {
             const options = accountsByIssuer[issuerSelect.value] ?? [];
-            accountSelect.innerHTML = '<option value="">{{ __('Kein Kundenaccount') }}</option>'
-                + options.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+            setOptions(accountSelect, options, @json(__('Kein Kundenaccount')));
             if (options.some(o => String(o.id) === selectedAccountId)) {
                 accountSelect.value = selectedAccountId;
             }
@@ -42,6 +53,8 @@
         refreshAccounts();
     })();
 </script>
+
+@include('invoices._series-select')
 
 <div class="grid grid-cols-2 gap-4">
     <div>
@@ -232,14 +245,24 @@
             const costCategorySelect = document.getElementById('cost_category_id');
             const costCategoryHint = document.getElementById('cost_category_id_hint');
 
+            // Optionen per DOM statt innerHTML: Bezeichnungen (Kundenaccounts, Kategorien,
+            // Konten) sind Benutzereingaben und dürfen nicht als HTML ausgewertet werden.
+            function setOptions(select, options, placeholder = null) {
+                select.replaceChildren();
+                if (placeholder !== null) {
+                    select.add(new Option(placeholder, ''));
+                }
+                for (const o of options) {
+                    select.add(new Option(o.label, o.id));
+                }
+            }
+
             function refreshBillingIntervals() {
-                const options = billingIntervalsByCostable[costableSelect.value] ?? [];
-                billingIntervalSelect.innerHTML = options.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+                setOptions(billingIntervalSelect, billingIntervalsByCostable[costableSelect.value] ?? []);
             }
 
             function refreshCostCategories() {
-                const options = costCategoriesByCostable[costableSelect.value] ?? [];
-                costCategorySelect.innerHTML = options.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+                setOptions(costCategorySelect, costCategoriesByCostable[costableSelect.value] ?? []);
                 costCategoryHint.classList.toggle('hidden', !costableSelect.value.startsWith('lease:'));
             }
 

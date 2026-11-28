@@ -33,6 +33,16 @@ class InvoiceIssuer extends Model
     }
 
     /**
+     * Serien dieses Rechnungsstellers (Konzept.md "#### Serie").
+     *
+     * @return HasMany<InvoiceSeries, $this>
+     */
+    public function series(): HasMany
+    {
+        return $this->hasMany(InvoiceSeries::class);
+    }
+
+    /**
      * @return HasMany<InvoiceIssuerAccount, $this>
      */
     public function accounts(): HasMany

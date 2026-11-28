@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Account;
 use App\Models\Cost;
 use App\Models\Invoice;
+use App\Models\InvoiceSeries;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
@@ -919,13 +920,16 @@ class FinancialOverviewService
             $categories[$categoryId]['total'] += (float) $cost->amount;
             $totals[$month] += (float) $cost->amount;
 
-            $groupKey = $cost->invoice === null
+            // Die Prognose einer Serie (Konzept.md "#### Serie") steht in derselben Zeile wie
+            // die Rechnungen desselben Rechnungsstellers und Kundenaccounts.
+            $source = $this->sourceOf($cost);
+            $groupKey = $source === null
                 ? 'none'
-                : $cost->invoice->invoice_issuer_id.':'.($cost->invoice->invoice_issuer_account_id ?? 0);
+                : $source->invoice_issuer_id.':'.($source->invoice_issuer_account_id ?? 0);
 
             if (! isset($categories[$categoryId]['invoices'][$groupKey])) {
                 $categories[$categoryId]['invoices'][$groupKey] = [
-                    'label' => $this->issuerAccountLabel($cost->invoice),
+                    'label' => $this->issuerAccountLabel($source),
                     'months' => array_fill(1, 12, 0.0),
                     'total' => 0.0,
                 ];
@@ -978,14 +982,16 @@ class FinancialOverviewService
                 'total' => (float) $categoryCosts->sum('amount'),
                 'rows' => $categoryCosts->sortBy('period_date')->values()->map(fn (Cost $cost) => [
                     'date' => $cost->period_date->toDateString(),
-                    'label' => $this->issuerAccountLabel($cost->invoice),
+                    'label' => $this->issuerAccountLabel($this->sourceOf($cost)),
                     // Nutzerfeedback: die Beschreibung der Rechnung mit anzeigen, damit
                     // z. B. zwei Buchungen desselben Rechnungsstellers/Kontos (oder ein
                     // falsch zugeordnetes Konto) trotzdem unterscheidbar bleiben.
-                    'description' => $cost->invoice?->description,
+                    'description' => $this->sourceOf($cost)?->description,
+                    // Prognose einer Serie: wird nie gebucht, ist also nicht "offen".
+                    'forecast' => $cost->isSeriesForecast(),
                     'amount' => (float) $cost->amount,
                     // Über die Betriebskostenabrechnung verrechnet: nie "offen".
-                    'open' => $cost->isOpen() && ! $cost->invoice?->settled_via_billing,
+                    'open' => $cost->isOpen() && ! $cost->isSeriesForecast() && ! $cost->invoice?->settled_via_billing,
                     'settled_via_billing' => (bool) $cost->invoice?->settled_via_billing,
                 ])->all(),
             ])
@@ -999,6 +1005,14 @@ class FinancialOverviewService
     }
 
     /**
+     * Herkunft einer Kostenzeile: ihre Rechnung oder – bei einer Prognosezeile – ihre Serie.
+     */
+    private function sourceOf(Cost $cost): Invoice|InvoiceSeries|null
+    {
+        return $cost->invoice ?? $cost->invoiceSeries;
+    }
+
+    /**
      * Display label for a Cost's Rechnungssteller + Kundenaccount when a category's
      * monthly breakdown is expanded: "Rechnungssteller – Account", falling back to just
      * the Rechnungssteller when the Invoice has no Account, or a generic fallback when it
@@ -1006,7 +1020,7 @@ class FinancialOverviewService
      * Invoice was since deleted (invoice_id is nulled, not cascaded, to keep the Cost as a
      * historical record).
      */
-    private function issuerAccountLabel(?Invoice $invoice): string
+    private function issuerAccountLabel(Invoice|InvoiceSeries|null $invoice): string
     {
         if ($invoice === null) {
             return __('Ohne Rechnung');
@@ -1016,7 +1030,7 @@ class FinancialOverviewService
         $accountLabel = $invoice->invoiceIssuerAccount?->description;
 
         if ($issuerName === null || $issuerName === '') {
-            return __('Rechnung').' #'.$invoice->id;
+            return ($invoice instanceof InvoiceSeries ? __('Serie') : __('Rechnung')).' #'.$invoice->id;
         }
 
         return $accountLabel ? "{$issuerName} – {$accountLabel}" : $issuerName;

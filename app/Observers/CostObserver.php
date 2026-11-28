@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Services\Accounts\AccountBookingRules;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ReferenceIntegrity;
+use App\Services\InvoiceSeries\SeriesForecast;
 
 /**
  * Kategorie und Rechnungssteller einer Kostenzeile gehören zur Benutzergruppe der
@@ -15,6 +16,10 @@ use App\Services\GroupOwnership\ReferenceIntegrity;
  * Abrechnungsintervall zu dieser Verwaltungsgruppe (ReferenceIntegrity). Geprüft wird
  * nur, wenn sich Kategorie, Zuordnung, Rechnung oder Abrechnungsintervall ändern.
  * Ein geändertes Buchungsdatum darf nicht vor dem Startdatum ihrer Konten liegen.
+ *
+ * Gehört die Rechnung der Zeile zu einer Serie, entscheidet die erste Kostenzeile über
+ * den erfüllten Termin (Konzept.md "#### Serie") – ändert sie sich, wird die Prognose
+ * der Serie neu berechnet.
  */
 class CostObserver
 {
@@ -45,6 +50,43 @@ class CostObserver
         $issuer = $cost->invoice_id === null ? null : Invoice::find($cost->invoice_id)?->invoiceIssuer;
         if ($issuer !== null) {
             GroupOwnership::assertIssuerFits($issuer, $managementGroup, self::FIELD_COSTABLE);
+        }
+    }
+
+    /** Attribute einer Kostenzeile, die den erfüllten Termin einer Serie bestimmen. */
+    private const SERIES_ATTRIBUTES = ['invoice_id', 'billing_interval_id', 'period_date'];
+
+    public function saved(Cost $cost): void
+    {
+        if ($cost->wasRecentlyCreated || $cost->wasChanged(self::SERIES_ATTRIBUTES)) {
+            $this->refreshSeriesOf($cost->invoice_id);
+
+            $previous = $cost->getPrevious()['invoice_id'] ?? null;
+            if ($previous !== null && (int) $previous !== (int) $cost->invoice_id) {
+                $this->refreshSeriesOf((int) $previous);
+            }
+        }
+    }
+
+    public function deleted(Cost $cost): void
+    {
+        $this->refreshSeriesOf($cost->invoice_id);
+    }
+
+    /**
+     * Prognose der Serie der Rechnung neu berechnen – nicht für die Prognosezeilen
+     * selbst (die haben keine Rechnung) und nicht während einer Neuberechnung.
+     */
+    private function refreshSeriesOf(?int $invoiceId): void
+    {
+        if ($invoiceId === null || SeriesForecast::isRunning()) {
+            return;
+        }
+
+        $seriesId = Invoice::whereKey($invoiceId)->value('invoice_series_id');
+
+        if ($seriesId !== null) {
+            app(SeriesForecast::class)->refreshById((int) $seriesId);
         }
     }
 

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ProvidesInvoiceFormData;
 use App\Models\CostCategory;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
+use App\Models\InvoiceSeries;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
@@ -36,6 +38,8 @@ use Illuminate\View\View;
  */
 class InvoiceController extends Controller
 {
+    use ProvidesInvoiceFormData;
+
     /** Höchstzahl der Forderungen, die die Suche nach einem Tag zusätzlich zeigt. */
     private const TAGGED_CLAIMS_LIMIT = 200;
 
@@ -241,7 +245,7 @@ class InvoiceController extends Controller
         }
 
         return view('invoices.create', [
-            ...$this->formData($request),
+            ...$this->invoiceFormData($request),
             'selectedCostable' => $selectedCostable,
             'backTo' => $backTo,
         ]);
@@ -267,6 +271,7 @@ class InvoiceController extends Controller
         $costCategory = CostCategory::findOrFail($validated['cost_category_id']);
         $this->authorize('view', $costCategory);
         $this->assertFitsManagementGroup($validated['invoice_issuer_id'], $costCategory, $costable);
+        $this->assertSeriesVisible($request, $validated);
 
         $invoice = Invoice::create([
             ...$validated,
@@ -301,9 +306,9 @@ class InvoiceController extends Controller
      */
     public function show(Request $request, Invoice $invoice): View
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
-        return view('invoices.show', [...$this->formData($request), 'invoice' => $invoice]);
+        return view('invoices.show', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
     }
 
     /**
@@ -313,7 +318,7 @@ class InvoiceController extends Controller
     {
         $invoice->load('occurrences', 'costable', 'tags', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
 
-        return view('invoices.edit', [...$this->formData($request), 'invoice' => $invoice]);
+        return view('invoices.edit', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
     }
 
     /**
@@ -332,9 +337,11 @@ class InvoiceController extends Controller
             'file' => ['nullable', ...InvoiceReceipt::rules()],
             'recurrence_start' => ['nullable', 'date'],
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
+            InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
         ]);
 
         $tags = app(RecordTags::class)->fromRequest($request);
+        $this->assertSeriesVisible($request, $validated);
 
         abort_unless(
             InvoiceIssuer::visibleTo($request->user())->whereKey($validated['invoice_issuer_id'])->exists(),
@@ -404,6 +411,21 @@ class InvoiceController extends Controller
     }
 
     /**
+     * "Gehört zu Serie": nur eine Serie, die der Benutzer sehen darf. Ob die Rechnung zu
+     * ihr passt, prüft InvoiceObserver (SeriesMembership).
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function assertSeriesVisible(Request $request, array $validated): void
+    {
+        $seriesId = $validated[InvoiceSeries::FIELD_SERIES] ?? null;
+
+        if ($seriesId !== null && ! InvoiceSeries::visibleTo($request->user())->whereKey($seriesId)->exists()) {
+            throw ValidationException::withMessages([InvoiceSeries::FIELD_SERIES => __('Die Serie gibt es nicht.')]);
+        }
+    }
+
+    /**
      * Hochgeladenen Beleg (Feld "file") an die Rechnung hängen; ersetzt einen vorhandenen.
      */
     private function attachUpload(Request $request, Invoice $invoice): void
@@ -427,96 +449,6 @@ class InvoiceController extends Controller
         return $costable instanceof Lease
             ? redirect()->route('leases.show', $costable)->withFragment('rechnungen')
             : redirect()->route('invoices.index');
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formData(Request $request): array
-    {
-        $user = $request->user();
-
-        $managementGroups = ManagementGroup::visibleTo($user)->with('managementUnits.rentalUnits.leases.tenants')->get();
-
-        $allCostCategories = CostCategory::visibleTo($user)->orderBy('name')->get()->map(fn ($c) => ['id' => $c->id, 'label' => $c->name])->values();
-
-        $costables = [];
-        $billingIntervalsByCostable = [];
-        $kontenByCostable = [];
-        $costCategoriesByCostable = [];
-
-        foreach ($managementGroups as $managementGroup) {
-            $key = "management_group:{$managementGroup->id}";
-            $costables[$key] = $managementGroup->description ?: "Verwaltungsgruppe #{$managementGroup->id}";
-            $billingIntervalsByCostable[$key] = $managementGroup->billingIntervals()->orderBy('start_date')->get()
-                ->map(fn ($bi) => ['id' => $bi->id, 'label' => $bi->start_date->format('d.m.Y').' – '.$bi->end_date->format('d.m.Y')]);
-            $kontenByCostable[$key] = $managementGroup->kontosystemEnabled()
-                ? $managementGroup->accounts()->orderBy('name')->get()->map(fn ($a) => ['id' => $a->id, 'label' => $a->name])
-                : [];
-            $costCategoriesByCostable[$key] = $allCostCategories;
-
-            // Kosten, die einem Mietvertrag direkt zugewiesen werden, zählen in der
-            // Betriebskostenabrechnung nur, wenn ihre Kategorie für diese Verwaltungsgruppe
-            // die Abrechnungsart "Individuell" hat (siehe BillingCostAllocationService: alle
-            // anderen Abrechnungsarten werden auf Mietvertragsebene ignoriert). Andere
-            // Kategorien würden sonst zwar gespeichert, aber lautlos nie in die Abrechnung
-            // einfließen – deshalb hier von vornherein nur "Individuell"-Kategorien anbieten
-            // (siehe auch CostCategoryAllowsLeaseCostable, das dies serverseitig erzwingt).
-            $individualCostCategories = $managementGroup->costCategories()
-                ->wherePivot('allocation_key', 'individual')
-                ->orderBy('name')
-                ->get()
-                ->map(fn ($c) => ['id' => $c->id, 'label' => $c->name])
-                ->values();
-
-            foreach ($managementGroup->managementUnits as $managementUnit) {
-                $key = "management_unit:{$managementUnit->id}";
-                $costables[$key] = '– '.$managementUnit->street.', '.$managementUnit->city;
-                $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
-                $kontenByCostable[$key] = $kontenByCostable["management_group:{$managementGroup->id}"];
-                $costCategoriesByCostable[$key] = $allCostCategories;
-
-                foreach ($managementUnit->rentalUnits as $rentalUnit) {
-                    $key = "rental_unit:{$rentalUnit->id}";
-                    $costables[$key] = '–– '.$rentalUnit->label().' ('.$managementUnit->street.')';
-                    $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
-                    $kontenByCostable[$key] = $kontenByCostable["management_group:{$managementGroup->id}"];
-                    $costCategoriesByCostable[$key] = $allCostCategories;
-
-                    // Nur für Kategorien mit Abrechnungsart "Individuell" nutzbar (siehe
-                    // CostCategoryAllowsLeaseCostable) und geht nie in die Kontensystem-
-                    // Bilanzierung ein, daher hier immer ein leeres Konten-Angebot.
-                    foreach ($rentalUnit->leases as $lease) {
-                        $key = "lease:{$lease->id}";
-                        $costables[$key] = '––– '.$lease->tenantNames().' ('.$rentalUnit->label().')';
-                        $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
-                        $kontenByCostable[$key] = [];
-                        $costCategoriesByCostable[$key] = $individualCostCategories;
-                    }
-                }
-            }
-        }
-
-        // Nur Kundenkonten sichtbarer Rechnungssteller – die Kundennummern fremder
-        // Gruppen gehen den Benutzer nichts an.
-        $accountsByIssuer = InvoiceIssuerAccount::whereIn('invoice_issuer_id', InvoiceIssuer::visibleTo($user)->select('id'))
-            ->orderBy('customer_number')->get()
-            ->groupBy('invoice_issuer_id')
-            ->map(fn ($accounts) => $accounts->map(fn (InvoiceIssuerAccount $a) => [
-                'id' => $a->id,
-                'label' => $a->label(),
-            ])->values());
-
-        return [
-            'invoiceIssuers' => InvoiceIssuer::visibleTo($user)->orderBy('name')->get(),
-            'costCategories' => CostCategory::visibleTo($user)->orderBy('name')->get(),
-            'costables' => $costables,
-            'billingIntervalsByCostable' => $billingIntervalsByCostable,
-            'accountsByIssuer' => $accountsByIssuer,
-            'kontenByCostable' => $kontenByCostable,
-            'costCategoriesByCostable' => $costCategoriesByCostable,
-            'tagSuggestions' => app(RecordTags::class)->suggestions($user),
-        ];
     }
 
     /**
@@ -547,6 +479,7 @@ class InvoiceController extends Controller
             'costable' => ['required', 'string'],
             'billing_interval_id' => ['required', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required', 'exists:cost_categories,id'],
+            InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
         ]);
 
         if ($validated['periodicity'] === Invoice::PERIODICITY_MANUAL && empty($validated['occurrences'])) {

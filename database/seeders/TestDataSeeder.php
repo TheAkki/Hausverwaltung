@@ -25,6 +25,7 @@ use Database\Seeders\Concerns\SeedsDocuments;
 use Database\Seeders\Concerns\SeedsDocumentSlots;
 use Database\Seeders\Concerns\SeedsInvoicesAndCosts;
 use Database\Seeders\Concerns\SeedsLeases;
+use Database\Seeders\Concerns\SeedsSeries;
 use Database\Seeders\Concerns\SeedsTags;
 use Database\Seeders\Concerns\TracksSeedContext;
 use Illuminate\Database\Seeder;
@@ -54,6 +55,7 @@ class TestDataSeeder extends Seeder
     use SeedsDocumentSlots;
     use SeedsInvoicesAndCosts;
     use SeedsLeases;
+    use SeedsSeries;
     use SeedsTags;
     use TracksSeedContext;
 
@@ -315,6 +317,19 @@ class TestDataSeeder extends Seeder
                 $entries = $this->categoryEntries($sharegroupData['Kategorien'], $groupKey === '' ? 'Group' : "Group-{$groupKey}");
                 $this->seedCategories($entries, $ownManagementGroups, $sharegroup->id);
             }
+        }
+
+        // Serien vor Rechnungen und Buchungen: deren "Serie: Serie-N" verweist darauf.
+        if (array_key_exists(self::SERIES_BLOCK, $account)) {
+            $this->seedSerien(
+                $account[self::SERIES_BLOCK],
+                $managementGroupsByKey,
+                $managementUnitsByKey,
+                $rentalUnitsByKey,
+                $leasesByKey,
+                $invoiceIssuersByKey,
+                $invoiceIssuerAccountsByKey
+            );
         }
 
         if (isset($account['Rechnungen']) && is_array($account['Rechnungen'])) {

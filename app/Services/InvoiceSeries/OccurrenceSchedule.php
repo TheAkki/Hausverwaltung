@@ -17,11 +17,12 @@ use Carbon\Carbon;
  */
 final class OccurrenceSchedule
 {
-    /**
-     * Eine unbefristete Rechnung (kein Ende) wird bis zum Ende des Folgejahres
-     * prognostiziert, damit die Ausgabenübersicht auch das nächste Jahr schon zeigt.
-     */
-    public const OPEN_ENDED_HORIZON_YEARS = 1;
+    /** Konfiguration des Prognosehorizonts (config/invoices.php). */
+    private const HORIZON_CONFIG = 'invoices.forecast_horizon_years';
+
+    private const HORIZON_MIN_CONFIG = 'invoices.forecast_horizon_years_min';
+
+    private const HORIZON_MAX_CONFIG = 'invoices.forecast_horizon_years_max';
 
     /**
      * Periodizitäten mit einer berechneten Terminfolge.
@@ -58,7 +59,7 @@ final class OccurrenceSchedule
         }
 
         $start = Carbon::parse($first);
-        $limit = $end !== null ? Carbon::parse($end) : now()->addYears(self::OPEN_ENDED_HORIZON_YEARS)->endOfYear();
+        $limit = $end !== null ? Carbon::parse($end) : self::horizonEnd();
         $dates = [];
 
         for ($n = 0; ($date = $step($start, $n))->lte($limit); $n++) {
@@ -66,6 +67,29 @@ final class OccurrenceSchedule
         }
 
         return $dates;
+    }
+
+    /**
+     * Eine unbefristete Rechnung oder Serie (kein Ende) wird bis zum Ende des Jahres
+     * prognostiziert, das horizonYears() nach dem aktuellen liegt – standardmäßig das
+     * Folgejahr, damit die Ausgabenübersicht auch das nächste Jahr schon zeigt.
+     */
+    public static function horizonEnd(): Carbon
+    {
+        return now()->addYears(self::horizonYears())->endOfYear();
+    }
+
+    /**
+     * Prognosehorizont in Jahren aus der Konfiguration, auf die erlaubten Grenzen
+     * gesetzt; ein nicht ganzzahliger Wert gilt als 0 (kein Folgejahr).
+     */
+    public static function horizonYears(): int
+    {
+        $min = (int) config(self::HORIZON_MIN_CONFIG, 0);
+        $max = (int) config(self::HORIZON_MAX_CONFIG, $min);
+        $value = filter_var(config(self::HORIZON_CONFIG), FILTER_VALIDATE_INT);
+
+        return max($min, min($max, $value === false ? $min : $value));
     }
 
     /**

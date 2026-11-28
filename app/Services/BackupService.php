@@ -17,6 +17,7 @@ use App\Models\GroupDocumentWarning;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
+use App\Models\InvoiceSeries;
 use App\Models\Landlord;
 use App\Models\Lease;
 use App\Models\LeaseDocument;
@@ -34,6 +35,8 @@ use App\Models\Theme;
 use App\Models\User;
 use App\Services\Accounts\AccountBookingRules;
 use App\Services\GroupOwnership\GroupOwnership;
+use App\Services\GroupOwnership\ManagementGroupCostables;
+use App\Services\InvoiceSeries\SeriesForecast;
 use App\Services\LeaseDocuments\DocumentWarningSettings;
 use App\Services\LeaseDocuments\LeaseDocumentSlots;
 use App\Services\Tags\RecordTags;
@@ -133,6 +136,9 @@ class BackupService
 
     /** @var array<int|string, int> */
     private array $invoiceMap = [];
+
+    /** @var array<int|string, int> Serien (Konzept.md "#### Serie") */
+    private array $seriesMap = [];
 
     /** @var array<int, string> */
     private array $importedFiles = [];
@@ -517,6 +523,7 @@ class BackupService
                     'end_date' => $contract->end_date?->toDateString(),
                 ])->all(),
             'management_units' => $units->map(fn (ManagementUnit $unit) => $this->exportManagementUnit($unit))->all(),
+            'invoice_series' => $this->exportSeries($managementGroup),
             'invoices' => $this->exportInvoices($managementGroup, $units),
             'costs' => $this->exportCosts($managementGroup, $units),
         ];
@@ -610,12 +617,41 @@ class BackupService
             ]),
             'file' => $this->fileEntry($invoice->file_path, $invoice->file_original_name),
             'tags' => $this->tagNames($invoice),
+            'series_ref' => $invoice->invoice_series_id,
             'occurrences' => $invoice->occurrences()->orderBy('id')->get()
                 ->map(fn ($occurrence) => [
                     'occurrence_date' => $occurrence->occurrence_date?->toDateString(),
                     'amount' => $occurrence->amount,
                 ])->all(),
         ])->all();
+    }
+
+    /**
+     * Serien der Verwaltungsgruppe (Konzept.md "#### Serie") – ohne ihre Prognose, die
+     * beim Import neu berechnet wird.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportSeries(ManagementGroup $managementGroup): array
+    {
+        return ManagementGroupCostables::series(ManagementGroupCostables::idsOf($managementGroup))
+            ->with('allocations.costCategory')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (InvoiceSeries $series) => [
+                'ref' => $series->id,
+                'issuer_ref' => $series->invoice_issuer_id,
+                'issuer_account_ref' => $series->invoice_issuer_account_id,
+                'costable' => ['type' => $series->costable_type, 'ref' => $series->costable_id],
+                'description' => $series->description,
+                'periodicity' => $series->periodicity,
+                'recurrence_start' => $series->recurrence_start?->toDateString(),
+                'recurrence_end' => $series->recurrence_end?->toDateString(),
+                'allocations' => $series->allocations->map(fn ($allocation) => [
+                    'category' => $allocation->costCategory?->name,
+                    'amount' => $allocation->amount,
+                ])->all(),
+            ])->all();
     }
 
     /**
@@ -634,6 +670,8 @@ class BackupService
                     ->orWhere(fn ($q) => $q->where('costable_type', 'rental_unit')->whereIn('costable_id', $rentalUnitIds))
                     ->orWhere(fn ($q) => $q->where('costable_type', 'lease')->whereIn('costable_id', $leaseIds));
             })
+            // Die Prognose einer Serie wird beim Import neu berechnet (SeriesForecast).
+            ->whereNull('invoice_series_id')
             ->with('costCategory')
             ->orderBy('id')
             ->get();
@@ -959,6 +997,10 @@ class BackupService
             ]);
         }
 
+        foreach ($data['invoice_series'] ?? [] as $seriesData) {
+            $this->importSeries($group, $seriesData);
+        }
+
         foreach ($data['invoices'] ?? [] as $invoiceData) {
             $this->importInvoice($invoiceData);
         }
@@ -966,6 +1008,8 @@ class BackupService
         foreach ($data['costs'] ?? [] as $costData) {
             $this->importCost($group, $costData);
         }
+
+        $this->refreshImportedSeries();
 
         $this->completeAccountStartDates($managementGroup);
         $this->importBalanceBookings($data['account_balance_bookings'] ?? []);
@@ -1123,6 +1167,7 @@ class BackupService
                 : null,
             'costable_type' => $costableType,
             'costable_id' => $costableId,
+            InvoiceSeries::FIELD_SERIES => isset($data['series_ref']) ? ($this->seriesMap[$data['series_ref']] ?? null) : null,
             'file_path' => $this->restoreFile($data['file'] ?? null, FileStorage::INVOICES),
             'file_original_name' => $data['file']['original_name'] ?? null,
             ...collect($data)->only([
@@ -1140,6 +1185,52 @@ class BackupService
                 'occurrence_date' => $occurrenceData['occurrence_date'],
                 'amount' => $occurrenceData['amount'],
             ]);
+        }
+    }
+
+    /**
+     * Serie ohne Prognose anlegen; die Prognose folgt nach den Rechnungen und Kostenzeilen
+     * (refreshImportedSeries()). Ohne Rechnungssteller oder Zuordnung entfällt sie.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function importSeries(Group $group, array $data): void
+    {
+        $issuerId = $this->issuerMap[$data['issuer_ref'] ?? null] ?? null;
+        [$costableType, $costableId] = isset($data['costable']['type'], $data['costable']['ref'])
+            ? $this->resolveCostable($data['costable']['type'], $data['costable']['ref'])
+            : [null, null];
+
+        if ($issuerId === null || $costableType === null || ! in_array($data['periodicity'] ?? null, InvoiceSeries::PERIODICITIES, true)) {
+            return;
+        }
+
+        $series = InvoiceSeries::create([
+            'invoice_issuer_id' => $issuerId,
+            'invoice_issuer_account_id' => isset($data['issuer_account_ref']) ? ($this->issuerAccountMap[$data['issuer_account_ref']] ?? null) : null,
+            'costable_type' => $costableType,
+            'costable_id' => $costableId,
+            ...collect($data)->only(['description', 'periodicity', 'recurrence_start', 'recurrence_end'])->all(),
+        ]);
+
+        foreach ($data['allocations'] ?? [] as $allocation) {
+            if (! empty($allocation['category'])) {
+                $series->allocations()->firstOrCreate(
+                    ['cost_category_id' => $this->resolveOrCreateCostCategory($group, $allocation['category'], [])->id],
+                    ['amount' => $allocation['amount'] ?? 0],
+                );
+            }
+        }
+
+        $this->seriesMap[$data['ref']] = $series->id;
+    }
+
+    private function refreshImportedSeries(): void
+    {
+        $forecast = app(SeriesForecast::class);
+
+        foreach (InvoiceSeries::whereIn('id', array_values($this->seriesMap))->get() as $series) {
+            $forecast->refresh($series);
         }
     }
 
@@ -1543,6 +1634,7 @@ class BackupService
         $this->billingIntervalMap = [];
         $this->accountMap = [];
         $this->invoiceMap = [];
+        $this->seriesMap = [];
         $this->leaseMap = [];
         $this->pendingCouplings = [];
         $this->skippedMembers = 0;
