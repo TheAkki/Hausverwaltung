@@ -303,7 +303,7 @@ Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit 
 
 Attribute in eckigen Klammern (z. B. `[Beschreibung]`) sind optional; ein Sternchen im Namen (z. B. `Mieteinheit-*`) bedeutet, dass beliebig viele nummerierte Einträge dieser Art vorkommen können (`Mieteinheit-1`, `Mieteinheit-2`, …). Die vollständige, ausführlich kommentierte Schemabeschreibung findest du im Abschnitt "Testdaten" der `Konzept.md` im Projektverzeichnis.
 
-**Hinweis:** Wird die Datenbank komplett neu aufgebaut (z. B. `php artisan migrate:fresh --seed`), gehen alle Daten verloren, die nicht aus `seeddata.yaml` rekonstruierbar sind (z. B. Buchungsdaten, die du zuvor nur über die Oberfläche bestätigt hast). Für ein reines Nachziehen von Änderungen an `seeddata.yaml` reicht in der Regel `php artisan db:seed --class=TestDataSeeder` – das ergänzt bzw. aktualisiert Daten, ohne Bestehendes zu löschen.
+**Hinweis:** Wird die Datenbank komplett neu aufgebaut (z. B. `php artisan migrate:fresh --seed`), gehen alle Daten verloren, die nicht aus `seeddata.yaml` rekonstruierbar sind (z. B. Buchungsdaten, die du zuvor nur über die Oberfläche bestätigt hast). Für ein reines Nachziehen von Änderungen an `seeddata.yaml` reicht in der Regel `php artisan db:seed --class=TestDataSeeder` – das ergänzt bzw. aktualisiert Daten, ohne Bestehendes zu löschen. Die Kopien der hochgeladenen Dateien aus dem vorigen Stand bleiben nach einem Neuaufbau liegen; `php artisan files:prune` löscht alle Dateien, auf die kein Datensatz mehr verweist (vorher eine Rückfrage, `--pretend` zeigt nur an, `--force` löscht ohne Rückfrage). Dateien, die jünger als 60 Minuten sind, bleiben – ein Upload könnte gerade laufen; `--min-age=<Minuten>` ändert die Grenze.
 
 ## Backup (Export und Import)
 

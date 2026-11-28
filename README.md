@@ -135,6 +135,9 @@ Hochgeladene Dateien (Belege, Mietvertragsdokumente, Kopfbilder) liegen unter
 andere Disk lässt sich mit `HV_FILES_DISK` wählen, aber nie die öffentliche (`public`).
 Dateien einer älteren Installation, die noch unter `storage/app/public` liegen, zieht
 `php artisan migrate` automatisch um.
+Dateien, auf die kein Datensatz mehr verweist (z. B. nach `migrate:fresh --seed`), löscht
+`php artisan files:prune` nach einer Rückfrage; `--pretend` zeigt sie nur an, `--force`
+löscht ohne Rückfrage. Dateien unter 60 Minuten Alter bleiben (`--min-age` ändert das).
 
 ## Entwicklung
 

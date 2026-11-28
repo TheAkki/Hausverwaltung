@@ -43,6 +43,9 @@ final class OrphanedFiles
         RentalUnit::class, Lease::class, Account::class, InvoiceIssuer::class,
     ];
 
+    /** Versteckte Dateien (z. B. .gitignore) gehören nie zu einem Datensatz. */
+    private const HIDDEN_PREFIX = '.';
+
     /** Container-Kennung der vor dem Löschen gemerkten Pfade. */
     private const SNAPSHOT = 'hv.orphaned-files.snapshot';
 
@@ -85,6 +88,28 @@ final class OrphanedFiles
         }
 
         return count($orphaned);
+    }
+
+    /**
+     * Alle Dateien der Disk, auf die keine Zeile verweist und die zuletzt vor
+     * $olderThan geändert wurden (files:prune) – jüngere bleiben, damit ein Upload,
+     * dessen Zeile gerade erst gespeichert wird, nicht verloren geht. Versteckte
+     * Dateien (z. B. .gitignore) zählen nicht.
+     *
+     * @return list<string>
+     */
+    public static function unreferencedFiles(\DateTimeInterface $olderThan): array
+    {
+        $referenced = self::referencedPaths();
+        $disk = FileStorage::disk();
+        $limit = $olderThan->getTimestamp();
+
+        return array_values(array_filter(
+            $disk->allFiles(),
+            fn (string $path) => ! isset($referenced[$path])
+                && ! str_starts_with(basename($path), self::HIDDEN_PREFIX)
+                && $disk->lastModified($path) < $limit,
+        ));
     }
 
     /**
