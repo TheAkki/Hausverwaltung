@@ -2776,7 +2776,7 @@ components:
         city: { type: string, maxLength: 255 }
         email: { type: string, format: email, nullable: true }
         mobile_phone: { type: string, maxLength: 30, nullable: true }
-        iban: { type: string, maxLength: 34, nullable: true, description: Prüfsumme wird validiert }
+        iban: { type: string, nullable: true, description: "Höchstens 34 Zeichen ohne Leerzeichen; Format und Prüfsumme werden validiert" }
         bic: { type: string, maxLength: 11, nullable: true }
         notes: { type: string, nullable: true }
     Tenant:

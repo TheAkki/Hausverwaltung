@@ -71,7 +71,7 @@ class TenantController extends Controller
             'city' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'mobile_phone' => ['nullable', 'string', 'max:30'],
-            'iban' => ['nullable', 'string', 'max:34', new ValidIban],
+            'iban' => ['nullable', 'string', new ValidIban],
             'bic' => ['nullable', 'string', 'max:11'],
             'notes' => ['nullable', 'string'],
         ]);
@@ -125,7 +125,7 @@ class TenantController extends Controller
             'city' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'mobile_phone' => ['nullable', 'string', 'max:30'],
-            'iban' => ['nullable', 'string', 'max:34', new ValidIban],
+            'iban' => ['nullable', 'string', new ValidIban],
             'bic' => ['nullable', 'string', 'max:11'],
             'notes' => ['nullable', 'string'],
         ]);

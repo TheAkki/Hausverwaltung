@@ -87,7 +87,7 @@ class LandlordController extends Controller
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'mobile_phone' => ['nullable', 'string', 'max:30'],
-            'iban' => ['nullable', 'string', 'max:34', new ValidIban],
+            'iban' => ['nullable', 'string', new ValidIban],
             'bic' => ['nullable', 'string', 'max:11'],
             'notes' => ['nullable', 'string'],
         ]);

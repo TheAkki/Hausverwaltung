@@ -36,6 +36,7 @@ use App\Models\Tenant;
 use App\Models\TenantDocument;
 use App\Models\Theme;
 use App\Models\User;
+use App\Rules\ValidIban;
 use App\Services\Accounts\AccountBookingRules;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ManagementGroupCostables;
@@ -110,6 +111,18 @@ class BackupService
      * Benutzer-Import spielt nur schreibbare Daten wieder ein (Konzept.md "## API").
      */
     private int $skippedViewerGroups = 0;
+
+    /** Höchstzahl der Kontakte, die die Warnung zu ungültigen IBANs namentlich nennt. */
+    private const MAX_LISTED_INVALID_IBANS = 5;
+
+    /**
+     * Kontakte, deren IBAN Format oder Prüfsumme nicht erfüllt (ValidIban). Ein Backup
+     * stellt den gesicherten Zustand wieder her – sie werden unverändert übernommen und
+     * nur in der Zusammenfassung als Warnung gemeldet.
+     *
+     * @var list<string>
+     */
+    private array $invalidIbans = [];
 
     /** @var array<int|string, int> */
     private array $leaseMap = [];
@@ -361,7 +374,38 @@ class BackupService
             $summary .= ' '.__(':groups Gruppe(n) mit Rolle „Nur Lesen“ nicht eingespielt.', ['groups' => $this->skippedViewerGroups]);
         }
 
+        if ($this->invalidIbans !== []) {
+            $summary .= ' '.$this->invalidIbanWarning();
+        }
+
         return $summary;
+    }
+
+    /**
+     * Warnung zu übernommenen, aber ungültigen IBANs; nennt höchstens
+     * MAX_LISTED_INVALID_IBANS Kontakte, den Rest nur als Anzahl.
+     */
+    private function invalidIbanWarning(): string
+    {
+        $listed = array_slice($this->invalidIbans, 0, self::MAX_LISTED_INVALID_IBANS);
+        $more = count($this->invalidIbans) - count($listed);
+        $names = implode(', ', $listed).($more > 0 ? ' '.__('und :count weitere', ['count' => $more]) : '');
+
+        return __('Warnung: :count ungültige IBAN(s) unverändert übernommen, bitte prüfen: :names.', [
+            'count' => count($this->invalidIbans), 'names' => $names,
+        ]);
+    }
+
+    /**
+     * Merkt einen Kontakt für die Warnung vor, wenn seine IBAN angegeben, aber ungültig ist.
+     */
+    private function noteInvalidIban(?string $iban, string $kind, ?string $name): void
+    {
+        if ($iban === null || trim($iban) === '' || ValidIban::problem($iban) === null) {
+            return;
+        }
+
+        $this->invalidIbans[] = trim("{$kind} „".trim((string) $name).'“');
     }
 
     /**
@@ -749,6 +793,7 @@ class BackupService
                     'email', 'mobile_phone', 'iban', 'bic', 'notes',
                 ])->all(),
             ]);
+            $this->noteInvalidIban($tenant->iban, __('Mieter'), trim("{$tenant->first_name} {$tenant->last_name}"));
             $this->restoreDocuments($tenant->documents(), $tenantData['documents'] ?? [], FileStorage::TENANT_DOCUMENTS);
             $this->tenantMap[$tenantData['ref']] = $tenant->id;
         }
@@ -762,6 +807,7 @@ class BackupService
                 ])->all(),
             ]);
             $this->issuerMap[$issuerData['ref']] = $issuer->id;
+            $this->noteInvalidIban($issuer->iban, __('Rechnungssteller'), $issuer->name);
 
             foreach ($issuerData['accounts'] ?? [] as $accountData) {
                 $account = InvoiceIssuerAccount::create([
@@ -906,7 +952,8 @@ class BackupService
             return;
         }
 
-        Landlord::updateOrCreate($owner, collect($data)->only(self::LANDLORD_FIELDS)->all());
+        $landlord = Landlord::updateOrCreate($owner, collect($data)->only(self::LANDLORD_FIELDS)->all());
+        $this->noteInvalidIban($landlord->iban, __('Vermieter'), $landlord->name);
     }
 
     /**
@@ -1749,5 +1796,6 @@ class BackupService
         $this->pendingCouplings = [];
         $this->skippedMembers = 0;
         $this->skippedViewerGroups = 0;
+        $this->invalidIbans = [];
     }
 }

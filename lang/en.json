@@ -882,6 +882,8 @@
     "Alle Zahlungen ohne Kategorie": "All payments without category",
     ":date (ohne Kostenzeile)": ":date (no cost line)",
     ":groups Gruppe(n) mit Rolle „Nur Lesen“ nicht eingespielt.": ":groups group(s) with role “Read only” not imported.",
+    "Warnung: :count ungültige IBAN(s) unverändert übernommen, bitte prüfen: :names.": "Warning: :count invalid IBAN(s) imported unchanged, please check: :names.",
+    "und :count weitere": "and :count more",
     "Admin": "Admin",
     "Der Benutzer ist kein Mitglied dieser Gruppe.": "The user is not a member of this group.",
     "Der Besitzer der Gruppe kann nicht auf „Nur Lesen“ gesetzt werden.": "The owner of the group cannot be set to “Read only”.",

@@ -6,6 +6,7 @@ use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
 use App\Models\Landlord;
 use App\Models\Tenant;
+use App\Rules\ValidIban;
 
 /**
  * Seeds the app's three near-identical Kontaktdaten entities (Mieter, Rechnungssteller,
@@ -14,6 +15,8 @@ use App\Models\Tenant;
  * Firma/Vorname/Name/Straße/PLZ/Ort/Anrede/Email/Telefon/Mobilfunk/IBAN/BIC/Notiz shape.
  * Unbekannte Einträge (z. B. ein Tippfehler wie "Datei" statt "Dateien") brechen den Seed
  * mit einem Hinweis auf den ähnlichsten erlaubten Namen ab, statt still übergangen zu werden.
+ * Eine angegebene IBAN wird wie im Web und in der REST-API mit ValidIban geprüft (Format
+ * und Prüfsumme); eine ungültige bricht den Seed ab.
  */
 trait SeedsContacts
 {
@@ -40,6 +43,7 @@ trait SeedsContacts
         $fields = $this->extractContactFields($data);
         $tenantKeys = [...array_values(array_diff(self::CONTACT_KEYS, self::TENANT_EXCLUDED_KEYS)), self::DOCUMENTS_KEY];
         $this->assertKnownContactKeys($data, $tenantKeys, [], 'Mieter', $fields);
+        $this->assertValidIban($fields, 'Mieter');
 
         if ($fields['name'] === '' || $fields['street'] === '' || $fields['city'] === '') {
             throw new \RuntimeException(
@@ -77,6 +81,7 @@ trait SeedsContacts
     {
         $fields = $this->extractContactFields($data);
         $this->assertKnownContactKeys($data, self::CONTACT_KEYS, [self::ISSUER_ACCOUNT_PREFIX], 'Rechnungssteller', $fields);
+        $this->assertValidIban($fields, 'Rechnungssteller');
         $name = $fields['name'] !== '' ? $fields['name'] : $fields['firma'];
 
         if ($name === '') {
@@ -145,6 +150,7 @@ trait SeedsContacts
     {
         $fields = $this->extractContactFields($data);
         $this->assertKnownContactKeys($data, self::CONTACT_KEYS, [], 'Vermieter', $fields);
+        $this->assertValidIban($fields, 'Vermieter');
         $displayName = $fields['name'] !== '' ? $fields['name'] : $fields['firma'];
 
         if ($displayName === '') {
@@ -208,8 +214,40 @@ trait SeedsContacts
      */
     private function assertKnownContactKeys(array $data, array $allowed, array $prefixes, string $kind, array $fields): void
     {
+        $this->assertKnownKeys($data, $allowed, $prefixes, $this->contactLabel($kind, $fields));
+    }
+
+    /**
+     * Prüft eine angegebene IBAN mit derselben Regel wie Web und REST-API (ValidIban:
+     * Format und ISO-7064-Prüfsumme). Fehlt sie oder ist sie leer, gibt es nichts zu prüfen.
+     *
+     * @param  array<string, mixed>  $fields  bereits gelesene Kontaktfelder
+     */
+    private function assertValidIban(array $fields, string $kind): void
+    {
+        $iban = trim((string) ($fields['iban'] ?? ''));
+
+        if ($iban === '') {
+            return;
+        }
+
+        $problem = ValidIban::problem($iban);
+
+        if ($problem !== null) {
+            throw new \RuntimeException("{$this->contactLabel($kind, $fields)}: {$problem} (IBAN \"{$iban}\")");
+        }
+    }
+
+    /**
+     * Bezeichnung eines Kontakts für Fehlermeldungen, z. B. 'Mieter "Erika Musterfrau"'.
+     *
+     * @param  array<string, mixed>  $fields  bereits gelesene Kontaktfelder
+     */
+    private function contactLabel(string $kind, array $fields): string
+    {
         $label = trim("{$fields['firstName']} {$fields['name']}") ?: $fields['firma'];
-        $this->assertKnownKeys($data, $allowed, $prefixes, $label === '' ? $kind : "{$kind} \"{$label}\"");
+
+        return $label === '' ? $kind : "{$kind} \"{$label}\"";
     }
 
     /**

@@ -78,7 +78,7 @@ class TestDataSeederStructureTest extends TestDataSeederTestCase
                 Straße: "Musterweg 3"
                 PLZ: 33333
                 Ort: "Musterhausen"
-                IBAN: "DE00 1234 5678 9012 3456 00"
+                IBAN: "DE89 3704 0044 0532 0130 00"
                 BIC: "TESTBIC1"
         YAML);
 
@@ -113,7 +113,7 @@ class TestDataSeederStructureTest extends TestDataSeederTestCase
         $this->assertSame('Frau', $tenant->salutation);
         $this->assertSame('33333', $tenant->postal_code);
         $this->assertSame('Musterhausen', $tenant->city);
-        $this->assertSame('DE00 1234 5678 9012 3456 00', $tenant->iban);
+        $this->assertSame('DE89 3704 0044 0532 0130 00', $tenant->iban);
         $this->assertSame('TESTBIC1', $tenant->bic);
     }
 

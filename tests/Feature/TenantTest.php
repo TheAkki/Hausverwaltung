@@ -199,6 +199,22 @@ class TenantTest extends TestCase
         $this->assertSame('DE89 3704 0044 0532 0130 00', $tenant->iban);
     }
 
+    // KI-generiert: Die Länge zählt ohne Leerzeichen (39 Zeichen mit, 32 ohne).
+    public function test_a_long_iban_written_in_blocks_is_accepted(): void
+    {
+        $user = User::factory()->create();
+        $spaced = 'LC55 HEMM 0001 0001 0012 0012 0002 3015';
+
+        $this->actingAs($user)->post('/tenants', [
+            'user_group_id' => $user->groups()->first()->id,
+            'last_name' => 'Mustermann',
+            'street' => 'A', 'postal_code' => '1', 'city' => 'B',
+            'iban' => $spaced,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame($spaced, Tenant::first()->iban);
+    }
+
     // KI-generiert
     public function test_the_show_page_grays_out_expired_leases(): void
     {
