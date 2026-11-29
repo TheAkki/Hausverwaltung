@@ -30,7 +30,11 @@ final class FileStorage
     /** Erlaubte Dateitypen für Belege und Dokumente. */
     public const ALLOWED_EXTENSIONS = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
 
-    public const MAX_KILOBYTES = 10240;
+    /**
+     * Größte Datei (32 MB; gescannte Abschlagsrechnungen werden schnell größer als 10 MB).
+     * Muss zu upload_max_filesize in docker/php/hausverwaltung.ini passen.
+     */
+    public const MAX_KILOBYTES = 32768;
 
     private const BYTES_PER_KILOBYTE = 1024;
 

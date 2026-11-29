@@ -185,6 +185,20 @@ class TestDataSeederReceiptsTest extends TestDataSeederTestCase
         $this->seedWithReceipt('notizen.txt');
     }
 
+    // KI-generiert: ein Scan über der früheren 10-MB-Grenze, genau an der neuen Grenze.
+    public function test_a_file_exactly_at_the_upload_limit_is_accepted(): void
+    {
+        $this->receipt('scan.pdf');
+        $handle = fopen($this->fixturePath('scan.pdf'), 'r+');
+        ftruncate($handle, FileStorage::MAX_KILOBYTES * 1024);
+        fclose($handle);
+
+        $this->seedWithReceipt('scan.pdf');
+
+        $receipt = Invoice::sole()->receipts()->sole();
+        $this->assertGreaterThan(10 * 1024 * 1024, FileStorage::disk()->size($receipt->file_path));
+    }
+
     // KI-generiert
     public function test_a_file_above_the_upload_limit_is_rejected(): void
     {
@@ -194,7 +208,8 @@ class TestDataSeederReceiptsTest extends TestDataSeederTestCase
         fclose($handle);
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('ist größer als 10 MB');
+        // KI-generiert: Grenze aus der Konstante, damit sie sich anheben lässt.
+        $this->expectExceptionMessage('ist größer als '.(FileStorage::MAX_KILOBYTES / 1024).' MB');
 
         $this->seedWithReceipt('gross.pdf');
     }

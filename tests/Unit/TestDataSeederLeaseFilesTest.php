@@ -251,7 +251,8 @@ class TestDataSeederLeaseFilesTest extends TestDataSeederTestCase
         fclose($handle);
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Der Beleg "gross.pdf" ist größer als 10 MB');
+        // KI-generiert: Grenze aus der Konstante, damit sie sich anheben lässt.
+        $this->expectExceptionMessage('Der Beleg "gross.pdf" ist größer als '.(FileStorage::MAX_KILOBYTES / 1024).' MB');
 
         $this->seedWith(forderung: '                            Forderung: gross.pdf');
     }

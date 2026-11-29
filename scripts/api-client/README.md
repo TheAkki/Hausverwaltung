@@ -186,7 +186,7 @@ def importieren(hv):
   "2026-07-01", "amount": 110}]`.
 - **Erneute Angabe:** Gibst du eine vorhandene Rechnung erneut mit neuer Laufzeit an,
   etwa nach einer Vertragsverlängerung, ergänzt das Script die fehlenden Termine.
-- **Belege** (`file`): Pfad zu einer PDF-, Word- oder Bilddatei (bis 10 MB), relativ zur
+- **Belege** (`file`): Pfad zu einer PDF-, Word- oder Bilddatei (bis 32 MB), relativ zur
   Datendatei, oder eine Liste solcher Pfade – eine Rechnung kann mehrere Belege haben,
   z. B. `file=["belege/rechnung.pdf", "belege/gutschrift.pdf"]`. Das Script lädt die
   Belege direkt nach dem Anlegen hoch. Ein Beleg mit demselben Dateinamen bleibt, eine

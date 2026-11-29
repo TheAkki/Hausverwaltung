@@ -548,7 +548,7 @@ paths:
                     'files[]':
                       type: array
                       maxItems: 10
-                      description: 'Belege (pdf, doc, docx, jpg, jpeg, png; je max. 10 MB)'
+                      description: 'Belege (pdf, doc, docx, jpg, jpeg, png; je max. 32 MB)'
                       items: { type: string, format: binary }
       responses:
         '201': { $ref: '#/components/responses/Invoice' }
@@ -863,7 +863,7 @@ paths:
               type: object
               required: [file]
               properties:
-                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
       responses:
         '201':
           description: Angelegter Beleg
@@ -1703,7 +1703,7 @@ paths:
               type: object
               required: [file]
               properties:
-                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
       responses:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1892,7 +1892,7 @@ paths:
               type: object
               required: [file]
               properties:
-                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
                 slot:
                   type: string
                   enum: [privacy, contract, handover_move_in, handover_move_out, deposit_receipt, deposit_payout]
@@ -1978,7 +1978,7 @@ paths:
               type: object
               required: [file]
               properties:
-                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
       responses:
         '201': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2157,7 +2157,7 @@ paths:
               type: object
               required: [file]
               properties:
-                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 10 MB' }
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
       responses:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
