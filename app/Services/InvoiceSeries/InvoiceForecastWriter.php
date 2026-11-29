@@ -35,6 +35,7 @@ final class InvoiceForecastWriter
      *                          Vervollständigen einer Serie nicht)
      *
      * @throws InvalidSeriesException wenn das Ende vor dem Beginn liegt
+     * @throws DuplicateCategoryException wenn eine Kategorie mehrfach zugeordnet ist
      */
     public function writeAllocations(
         Invoice $invoice,
@@ -45,6 +46,7 @@ final class InvoiceForecastWriter
         ?BillingInterval $pin = null,
         bool $remember = true,
     ): void {
+        CostAllocation::assertDistinctCategories($allocations);
         $schedule = OccurrenceSchedule::for($invoice);
         $this->assertRange($schedule, $anchor, $end);
 
@@ -76,6 +78,10 @@ final class InvoiceForecastWriter
      */
     public function writeSegments(Invoice $invoice, Model $costable, array $segments, ?BillingInterval $pin = null): void
     {
+        foreach ($segments as $segment) {
+            CostAllocation::assertDistinctCategories($segment->allocations);
+        }
+
         $schedule = OccurrenceSchedule::for($invoice);
         $anchor = $segments[0]->start;
         $end = $segments[array_key_last($segments)]->end;

@@ -21,6 +21,7 @@ use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\CostAllocation;
 use App\Services\InvoiceSeries\CostSegment;
+use App\Services\InvoiceSeries\DuplicateCategoryException;
 use App\Services\InvoiceSeries\ForecastRefresher;
 use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
@@ -636,12 +637,14 @@ trait SeedsInvoicesAndCosts
 
     /**
      * Löst [Betrag, Kategorie(, Abrechnungsintervall)]-Einträge in CostAllocations auf –
-     * nur gegen Kategorien, die diese Verwaltungsgruppe sehen darf.
+     * nur gegen Kategorien, die diese Verwaltungsgruppe sehen darf. Jede Kategorie
+     * höchstens einmal; eine Abbuchung ($perInterval) darf sie auf verschiedene,
+     * angegebene Abrechnungsintervalle aufteilen (CostAllocation::assertDistinctCategories()).
      *
      * @param  array<int, array{0: float, 1: string, 2?: ?BillingInterval}>  $entries
      * @return list<CostAllocation>
      */
-    private function costAllocations(ManagementGroup $managementGroup, array $entries, string $context): array
+    private function costAllocations(ManagementGroup $managementGroup, array $entries, string $context, bool $perInterval = false): array
     {
         $allocations = [];
 
@@ -653,6 +656,12 @@ trait SeedsInvoicesAndCosts
             }
 
             $allocations[] = new CostAllocation((float) $entry[0], $category, $entry[2] ?? null);
+        }
+
+        try {
+            CostAllocation::assertDistinctCategories($allocations, $perInterval);
+        } catch (DuplicateCategoryException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: ".$exception->getMessage(), previous: $exception);
         }
 
         return $allocations;
@@ -970,7 +979,7 @@ trait SeedsInvoicesAndCosts
 
             $this->recordSeededBooking(
                 $invoice, $costable, $anchorDate, $date,
-                $this->costAllocations($managementGroup, $entries, "{$context}, Buchung vom {$date}"),
+                $this->costAllocations($managementGroup, $entries, "{$context}, Buchung vom {$date}", perInterval: true),
                 $invoiceAccount, $checkAmount, $context,
             );
         }
@@ -1076,7 +1085,7 @@ trait SeedsInvoicesAndCosts
             // Ein "Konto" an einer Buchung-* gilt für deren Zahlung statt des Kontos der Rechnung.
             $this->recordSeededBooking(
                 $invoice, $costable, $anchorDate, $date,
-                $this->costAllocations($managementGroup, $entries, "{$context}, 'Buchung-{$suffix}'"),
+                $this->costAllocations($managementGroup, $entries, "{$context}, 'Buchung-{$suffix}'", perInterval: true),
                 $this->kontoForReference($buchungData['Konto'] ?? null, "Rechnung {$context}, 'Buchung-{$suffix}'") ?? $invoiceAccount,
                 $checkAmount, $context,
             );

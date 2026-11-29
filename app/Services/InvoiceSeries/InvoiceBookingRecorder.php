@@ -89,6 +89,7 @@ final class InvoiceBookingRecorder
         array $allocations,
         ?BillingInterval $pin = null,
     ): array {
+        CostAllocation::assertDistinctCategories($allocations, perInterval: true);
         $periodDate = $this->termFor($invoice, $anchor, $bookingDate);
 
         if (! $this->paidOn($invoice, InvoiceTerms::key($invoice, $periodDate), $bookingDate)) {

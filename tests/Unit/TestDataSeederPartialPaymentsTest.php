@@ -400,4 +400,35 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
         ], $terms);
         $this->assertTrue(Invoice::with('costs', 'payments')->sole()->isFullyPaid());
     }
+
+    // KI-generiert: wie Rechnung-3048 – dieselbe Kategorie zweimal unter "Zuordnung"
+    // ginge sonst als zweiter Anteil still verloren.
+    public function test_the_same_category_twice_in_one_allocation_aborts_the_seed(): void
+    {
+        $zuordnung = implode("\n", [
+            'Betrag-1: 3000,00',
+            'Kategorie-1: "'.self::CATEGORY.'"',
+            'Betrag-2: 329,99',
+            'Kategorie-2: "'.self::CATEGORY.'"',
+        ]);
+
+        $this->assertSeedFails(
+            'Die Kategorie "'.self::CATEGORY.'" ist mehrfach zugeordnet',
+            fn () => $this->seedInvoice('Buchungsdatum: 17.6.2021', zuordnung: $zuordnung),
+        );
+        $this->assertSame(0, Cost::count());
+    }
+
+    // KI-generiert: zwei verschiedene Kategorien bleiben erlaubt.
+    public function test_two_different_categories_in_one_allocation_are_seeded(): void
+    {
+        $this->seedInvoice('Buchungsdatum: 17.6.2021', zuordnung: implode("\n", [
+            'Betrag-1: 3000,00',
+            'Kategorie-1: "'.self::CATEGORY.'"',
+            'Betrag-2: 329,99',
+            'Kategorie-2: "'.self::OTHER_CATEGORY.'"',
+        ]));
+
+        $this->assertSame([3000.0, 329.99], Cost::orderBy('id')->pluck('amount')->map(fn ($amount) => (float) $amount)->all());
+    }
 }

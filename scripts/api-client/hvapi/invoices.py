@@ -23,7 +23,6 @@ RECEIPTS = "receipts"
 RECEIPT_NAME = "original_name"
 
 
-
 class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,

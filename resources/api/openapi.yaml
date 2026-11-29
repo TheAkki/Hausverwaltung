@@ -711,7 +711,7 @@ paths:
                       amount: { type: number, description: 'Betrag, wenn die Rechnung genau eine Kategorie hat' }
                       allocations:
                         type: array
-                        description: Beträge je Kategorie
+                        description: Beträge je Kategorie; jede Kategorie höchstens einmal je billing_interval_id (mehrfach nur mit verschiedenen, angegebenen Intervallen)
                         items:
                           type: object
                           required: [cost_category_id, amount]
@@ -3013,7 +3013,7 @@ components:
             als offen (show_completed), bleibt aber buchbar. Nur bei einer Rechnung an einem
             Mietvertrag erlaubt (sonst 422) und dort ohne Angabe beim Anlegen true; beim
             Bearbeiten ohne Angabe unverändert.
-        allocations: { type: array, items: { $ref: '#/components/schemas/AllocationInput' }, description: 'Aufteilung auf Kategorien (z. B. Zins und Tilgung)' }
+        allocations: { type: array, items: { $ref: '#/components/schemas/AllocationInput' }, description: 'Aufteilung auf Kategorien (z. B. Zins und Tilgung); jede Kategorie höchstens einmal, sonst 422' }
         segments:
           type: array
           description: 'Betragsintervalle: lückenlos, nur das letzte ohne Ende; entweder jedes mit eigener Aufteilung oder keines (dann gilt allocations)'

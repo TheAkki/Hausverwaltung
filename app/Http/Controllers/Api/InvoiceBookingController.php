@@ -103,7 +103,7 @@ class InvoiceBookingController extends Controller
         $recorded = collect();
 
         foreach ($validated['bookings'] as $i => $booking) {
-            $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations");
+            $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations", perInterval: true);
             [$term] = $recorder->record($invoice, $invoice->costable, $anchor, $booking['booking_date'], $allocations, $pin);
             $amount = array_sum(array_map(fn ($allocation) => $allocation->amount, $allocations));
             $recorded = $recorded->merge($payments->record($invoice, [new PaymentInput($booking['booking_date'], $amount, $account, $term)], $checkAmount));

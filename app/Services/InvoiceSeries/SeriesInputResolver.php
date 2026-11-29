@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
  * Abrechnungsintervalle) in CostAllocation/CostSegment und prüft dabei die fachlichen
  * Regeln (Konzept.md "### Rechnungen"):
  *
+ * - Jede Kategorie höchstens einmal je Aufteilung, bei einer Abbuchung einmal je
+ *   angegebenem Abrechnungsintervall (CostAllocation::assertDistinctCategories()).
  * - Kategorien müssen für den Benutzer sichtbar sein und systemweit sein oder der
  *   Benutzergruppe der Verwaltungsgruppe gehören (GroupOwnership),
  *   Abrechnungsintervalle zur Verwaltungsgruppe gehören.
@@ -37,9 +39,10 @@ final class SeriesInputResolver
      * @param  list<array{cost_category_id: int|string, amount?: float|int|string|null, billing_interval_id?: int|string|null}>  $rows
      * @param  float  $amount  Betrag eines einzigen Anteils ohne eigenen Betrag
      * @param  float|null  $sumTarget  Sollsumme der Betragsüberprüfung (Standard: $amount), z. B. der wirksame Rechnungsbetrag
+     * @param  bool  $perInterval  Abbuchung: eine Kategorie darf auf verschiedene, angegebene Intervalle aufgeteilt sein
      * @return list<CostAllocation>
      */
-    public function allocations(array $rows, float $amount, string $field, ?float $sumTarget = null): array
+    public function allocations(array $rows, float $amount, string $field, ?float $sumTarget = null, bool $perInterval = false): array
     {
         $allocations = [];
 
@@ -49,6 +52,12 @@ final class SeriesInputResolver
                 $this->category($row['cost_category_id'], "{$field}.{$i}.cost_category_id"),
                 $this->interval($row['billing_interval_id'] ?? null, "{$field}.{$i}.billing_interval_id"),
             );
+        }
+
+        try {
+            CostAllocation::assertDistinctCategories($allocations, $perInterval);
+        } catch (DuplicateCategoryException $exception) {
+            $this->fail("{$field}.{$exception->index}.cost_category_id", $exception->getMessage());
         }
 
         $this->assertSum($rows, $allocations, $sumTarget ?? $amount, $field);
