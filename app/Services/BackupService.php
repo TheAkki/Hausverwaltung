@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DocumentWarningStart;
+use App\Enums\GroupRole;
 use App\Enums\LeaseDocumentSlot;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
@@ -101,15 +102,14 @@ class BackupService
 
     private const TEMPLATE_FIELDS = ['name', 'content', 'css_content', 'header', 'footer', 'is_default'];
 
-    private const ROLE_ADMIN = 'admin';
-
-    private const ROLE_USER = 'user';
-
-    /** @var list<string> */
-    private const ROLES = [self::ROLE_ADMIN, self::ROLE_USER];
-
     /** Mitglieder ohne Konto, die ein Benutzer-Import übersprungen hat. */
     private int $skippedMembers = 0;
+
+    /**
+     * Gruppen, in denen der Importierende laut Backup nur Viewer war: Ein
+     * Benutzer-Import spielt nur schreibbare Daten wieder ein (Konzept.md "## API").
+     */
+    private int $skippedViewerGroups = 0;
 
     /** @var array<int|string, int> */
     private array $leaseMap = [];
@@ -336,6 +336,12 @@ class BackupService
         $groupCount = 0;
 
         foreach ($data['groups'] ?? [] as $groupData) {
+            if (! $isFull && ! $this->backupRole($user, $groupData)->canWrite()) {
+                $this->skippedViewerGroups++;
+
+                continue;
+            }
+
             $this->importGroup($user, $groupData, $isFull);
             $groupCount++;
         }
@@ -349,6 +355,10 @@ class BackupService
 
         if ($this->skippedMembers > 0) {
             $summary .= ' '.__(':members Mitglied(er) ohne Konto auf diesem System übersprungen.', ['members' => $this->skippedMembers]);
+        }
+
+        if ($this->skippedViewerGroups > 0) {
+            $summary .= ' '.__(':groups Gruppe(n) mit Rolle „Nur Lesen“ nicht eingespielt.', ['groups' => $this->skippedViewerGroups]);
         }
 
         return $summary;
@@ -728,7 +738,7 @@ class BackupService
             // Beim Selbst-Import muss der Importierende seine Gruppe auch wieder
             // verwalten können – auch wenn er im Backup nur Mitglied war oder die
             // Mitgliederliste ihn (z. B. nach einer E-Mail-Änderung) nicht enthält.
-            $group->users()->attach($importer->id, ['role' => self::ROLE_ADMIN]);
+            $group->users()->attach($importer->id, ['role' => GroupRole::Admin->value]);
         }
 
         foreach ($groupData['tenants'] ?? [] as $tenantData) {
@@ -824,13 +834,35 @@ class BackupService
 
     private function wasGroupAdmin(User $importer, array $groupData): bool
     {
+        return $this->memberRole($groupData, $importer->email) === GroupRole::Admin;
+    }
+
+    /**
+     * Die Rolle laut Backup: die des Importierenden, sonst die dessen, der das Backup
+     * erstellt hat. Steht keiner von beiden in der Mitgliederliste (z. B. nach einer
+     * E-Mail-Änderung), gilt die Gruppe als schreibbar – wie bisher.
+     *
+     * @param  array<string, mixed>  $groupData
+     */
+    private function backupRole(User $importer, array $groupData): GroupRole
+    {
+        return $this->memberRole($groupData, $importer->email)
+            ?? $this->memberRole($groupData, $this->exporterEmail)
+            ?? GroupRole::Admin;
+    }
+
+    /**
+     * @param  array<string, mixed>  $groupData
+     */
+    private function memberRole(array $groupData, string $email): ?GroupRole
+    {
         foreach ($groupData['members'] ?? [] as $member) {
-            if (strtolower((string) ($member['email'] ?? '')) === $importer->email) {
-                return ($member['role'] ?? null) === self::ROLE_ADMIN;
+            if ($email !== '' && strtolower(trim((string) ($member['email'] ?? ''))) === $email) {
+                return GroupRole::fromPivot($member['role'] ?? null);
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
@@ -859,7 +891,7 @@ class BackupService
                 continue;
             }
 
-            $role = in_array($member['role'] ?? null, self::ROLES, true) ? $member['role'] : self::ROLE_USER;
+            $role = in_array($member['role'] ?? null, GroupRole::values(), true) ? $member['role'] : GroupRole::User->value;
             $group->users()->syncWithoutDetaching([$memberUser->id => ['role' => $role]]);
         }
     }
@@ -1716,5 +1748,6 @@ class BackupService
         $this->leaseMap = [];
         $this->pendingCouplings = [];
         $this->skippedMembers = 0;
+        $this->skippedViewerGroups = 0;
     }
 }

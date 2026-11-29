@@ -21,6 +21,15 @@ class SettlementClaimPolicy
 
     public function update(User $user, SettlementClaim $settlementClaim): bool
     {
-        return $this->view($user, $settlementClaim);
+        return $this->canWrite($user, $settlementClaim);
+    }
+
+    /**
+     * Ändern nur mit Schreibrolle in der Benutzergruppe – ein Viewer liest nur
+     * (Konzept.md "### Benutzergruppen").
+     */
+    private function canWrite(User $user, SettlementClaim $settlementClaim): bool
+    {
+        return $user->canWriteGroup($settlementClaim->managementGroup()?->user_group_id);
     }
 }

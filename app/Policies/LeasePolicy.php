@@ -40,7 +40,7 @@ class LeasePolicy
      */
     public function update(User $user, Lease $lease): bool
     {
-        return $user->groups->contains($lease->rentalUnit->managementUnit->managementGroup->user_group_id);
+        return $user->canWriteGroup($lease->rentalUnit->managementUnit->managementGroup->user_group_id);
     }
 
     /**
@@ -48,6 +48,6 @@ class LeasePolicy
      */
     public function delete(User $user, Lease $lease): bool
     {
-        return $user->groups->contains($lease->rentalUnit->managementUnit->managementGroup->user_group_id);
+        return $user->canWriteGroup($lease->rentalUnit->managementUnit->managementGroup->user_group_id);
     }
 }

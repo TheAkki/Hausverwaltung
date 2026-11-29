@@ -57,7 +57,7 @@ class BillingTemplateController extends Controller
      */
     public function create(Request $request): View
     {
-        $groups = $request->user()->groups;
+        $groups = $request->user()->writableGroups();
 
         return view('billing-templates.create', compact('groups'));
     }
@@ -98,7 +98,7 @@ class BillingTemplateController extends Controller
      */
     public function edit(Request $request, BillingTemplate $billingTemplate): View
     {
-        $groups = $request->user()->groups;
+        $groups = $request->user()->writableGroups();
 
         return view('billing-templates.edit', compact('billingTemplate', 'groups'));
     }
@@ -132,9 +132,14 @@ class BillingTemplateController extends Controller
     {
         $this->authorize('view', $billingTemplate);
 
-        $copy = $billingTemplate->copyWithFiles(function (BillingTemplate $copy) use ($request, $billingTemplate) {
+        // Die Kopie landet in der ersten Gruppe, in der der Benutzer schreiben darf –
+        // ein reiner Viewer kann keine Vorlage anlegen.
+        $targetGroupId = $request->user()->writableGroupIds()->first();
+        abort_if($targetGroupId === null, 403);
+
+        $copy = $billingTemplate->copyWithFiles(function (BillingTemplate $copy) use ($billingTemplate, $targetGroupId) {
             $copy->name = __(':name (Kopie)', ['name' => $billingTemplate->name]);
-            $copy->user_group_id = $request->user()->groups->first()?->id;
+            $copy->user_group_id = $targetGroupId;
         });
 
         return redirect()->route('billing-templates.show', $copy);
@@ -146,7 +151,7 @@ class BillingTemplateController extends Controller
     private function rules(Request $request): array
     {
         return [
-            'user_group_id' => ['required', 'integer', Rule::in($request->user()->groups->pluck('id'))],
+            'user_group_id' => ['required', 'integer', Rule::in($request->user()->writableGroupIds())],
             'name' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string'],
             'css_content' => ['nullable', 'string'],

@@ -30,11 +30,20 @@ class InvoiceSeriesPolicy
 
     public function update(User $user, InvoiceSeries $series): bool
     {
-        return $this->view($user, $series);
+        return $this->canWrite($user, $series);
     }
 
     public function delete(User $user, InvoiceSeries $series): bool
     {
-        return $this->view($user, $series);
+        return $this->canWrite($user, $series);
+    }
+
+    /**
+     * Ändern nur mit Schreibrolle in der Benutzergruppe – ein Viewer liest nur
+     * (Konzept.md "### Benutzergruppen").
+     */
+    private function canWrite(User $user, InvoiceSeries $series): bool
+    {
+        return $user->canWriteGroup($series->managementGroup()?->user_group_id);
     }
 }

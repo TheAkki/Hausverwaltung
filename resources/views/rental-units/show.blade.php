@@ -1,10 +1,15 @@
+@php
+    $canEdit = auth()->user()->can('update', $rentalUnit);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ $rentalUnit->label() }} &mdash; {{ $rentalUnit->managementUnit->street }}
             </h2>
-            <a href="{{ route('rental-units.edit', $rentalUnit) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('rental-units.edit', $rentalUnit) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
@@ -34,9 +39,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Mietverträge') }}</h3>
-                    <a href="{{ route('leases.create', ['rental_unit_id' => $rentalUnit->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neuer Mietvertrag') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('leases.create', ['rental_unit_id' => $rentalUnit->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neuer Mietvertrag') }}
+                        </a>
+                    @endif
                 </div>
                 <div class="border border-gray-200 rounded-lg overflow-hidden">
                     <table class="w-full text-sm text-left">

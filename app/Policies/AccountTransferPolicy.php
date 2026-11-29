@@ -18,6 +18,15 @@ class AccountTransferPolicy
 
     public function update(User $user, AccountTransfer $accountTransfer): bool
     {
-        return $this->view($user, $accountTransfer);
+        return $this->canWrite($user, $accountTransfer);
+    }
+
+    /**
+     * Ändern nur mit Schreibrolle in der Benutzergruppe – ein Viewer liest nur
+     * (Konzept.md "### Benutzergruppen").
+     */
+    private function canWrite(User $user, AccountTransfer $accountTransfer): bool
+    {
+        return $user->canWriteGroup($accountTransfer->fromAccount->managementGroup->user_group_id);
     }
 }

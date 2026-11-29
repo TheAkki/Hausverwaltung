@@ -1,3 +1,6 @@
+@php
+    $canEdit = auth()->user()->can('update', $tenant);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
@@ -7,7 +10,9 @@
                     <span class="text-base font-normal text-gray-500">({{ $tenant->company_name }})</span>
                 @endif
             </h2>
-            <a href="{{ route('tenants.edit', $tenant) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('tenants.edit', $tenant) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
@@ -60,18 +65,21 @@
                     @forelse ($tenant->documents as $document)
                         <li class="py-2 flex justify-between items-center">
                             <a href="{{ route('files.tenant-document', $document) }}" class="hover:underline">{{ $document->original_name }}</a>
+                            @if ($canEdit)
                             <form method="POST" action="{{ route('tenant-documents.destroy', $document) }}" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
                                 @csrf
                                 <x-return-section :name="\App\Support\PageSection::TENANT_DOCUMENTS" />
                                 @method('DELETE')
                                 <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                             </form>
+                            @endif
                         </li>
                     @empty
                         <li class="py-2 text-gray-500">{{ __('Keine Dokumente vorhanden.') }}</li>
                     @endforelse
                 </ul>
 
+                @if ($canEdit)
                 <form method="POST" action="{{ route('tenants.documents.store', $tenant) }}" enctype="multipart/form-data" class="flex items-end gap-3">
                     @csrf
                     <x-return-section :name="\App\Support\PageSection::TENANT_DOCUMENTS" />
@@ -82,6 +90,7 @@
                     </div>
                     <x-primary-button>{{ __('Hochladen') }}</x-primary-button>
                 </form>
+                @endif
             </div>
         </div>
     </div>

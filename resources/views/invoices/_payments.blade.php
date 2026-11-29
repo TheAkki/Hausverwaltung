@@ -16,6 +16,8 @@
     $defaultAmount = $openTerms[$terms::key($invoice, $defaultTerm)] ?? null;
     $totalOpen = array_sum($openTerms);
     $unassignedPayments = $terms::unassignedPayments($invoice);
+    // Ein Viewer (Konzept.md "### Benutzergruppen") sieht die Zahlungen nur.
+    $canEdit = $canEdit ?? true;
 @endphp
 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
     <h3 id="{{ \App\Support\PageSection::INVOICE_PAYMENTS }}" class="font-semibold mb-1">{{ __('Zahlungen') }}</h3>
@@ -54,6 +56,21 @@
                 </thead>
                 <tbody class="divide-y">
                     @foreach ($invoice->payments as $payment)
+                        @if (! $canEdit)
+                            <tr data-payment-readonly>
+                                @if ($recurring)
+                                    <td class="py-2">{{ $payment->period_date->format('d.m.Y') }}</td>
+                                @endif
+                                <td class="py-2">{{ $payment->payment_date->format('d.m.Y') }}</td>
+                                <td class="py-2 whitespace-nowrap">{{ euro($payment->amount) }} €</td>
+                                @if ($paymentAccounts->isNotEmpty())
+                                    <td class="py-2">{{ $paymentAccounts->firstWhere('id', $payment->account_id)?->name }}</td>
+                                @endif
+                                <td class="py-2"></td>
+                                <td class="py-2"></td>
+                            </tr>
+                            @continue
+                        @endif
                         <tr>
                             <td class="py-2" @unless ($recurring) hidden @endunless>
                                 <form id="payment-{{ $payment->id }}" method="POST" action="{{ route('invoice-payments.update', $payment) }}">
@@ -106,7 +123,7 @@
         </div>
     @endif
 
-    @if ($invoice->costs->isNotEmpty())
+    @if ($canEdit && $invoice->costs->isNotEmpty())
         <h4 class="font-medium text-sm mb-2">{{ __('Zahlung hinzufügen') }}</h4>
         <form method="POST" action="{{ route('invoices.payments.store', $invoice) }}" class="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
             @csrf

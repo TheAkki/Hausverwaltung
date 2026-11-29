@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\GroupRole;
 use App\Models\Group;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,7 @@ class GroupController extends Controller
             'owner_id' => $request->user()->id,
         ]);
 
-        $group->users()->attach($request->user()->id, ['role' => 'admin']);
+        $group->users()->attach($request->user()->id, ['role' => GroupRole::Admin->value]);
 
         return redirect()->route('groups.show', $group);
     }

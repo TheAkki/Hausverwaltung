@@ -1,15 +1,23 @@
+@php
+    $canEdit = auth()->user()->can('update', $lease);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ __('Mietvertrag') }}: {{ $lease->tenantNames() }}
             </h2>
-            <a href="{{ route('leases.edit', $lease) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('leases.edit', $lease) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
     <div class="py-12">
         <div class="max-w-[1536px] mx-auto sm:px-6 lg:px-8 space-y-6">
+            @unless ($canEdit)
+                <x-read-only-notice />
+            @endunless
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <dl class="grid grid-cols-2 gap-4 text-sm">
                     <div>
@@ -64,9 +72,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
                     <h3 id="{{ \App\Support\PageSection::LEASE_INTERVALS }}" class="font-semibold">{{ __('Mietintervalle') }}</h3>
-                    <a href="{{ route('lease-intervals.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neues Mietintervall') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('lease-intervals.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neues Mietintervall') }}
+                        </a>
+                    @endif
                 </div>
                 @php
                     $sortedIntervals = $lease->leaseIntervals->sortBy('start_date')->values();
@@ -88,7 +98,11 @@
                         @foreach ($sortedIntervals as $interval)
                             <tr id="interval-{{ $interval->id }}">
                                 <td class="py-2">
-                                    <a href="{{ route('lease-intervals.edit', $interval) }}" class="hover:underline">{{ $interval->start_date->format('d.m.Y') }}</a>
+                                    @if ($canEdit)
+                                        <a href="{{ route('lease-intervals.edit', $interval) }}" class="hover:underline">{{ $interval->start_date->format('d.m.Y') }}</a>
+                                    @else
+                                        {{ $interval->start_date->format('d.m.Y') }}
+                                    @endif
                                 </td>
                                 <td class="py-2">{{ optional($interval->end_date)->format('d.m.Y') }}</td>
                                 <td class="py-2 whitespace-nowrap">{{ euro($interval->rent_amount) }} €</td>
@@ -96,7 +110,7 @@
                                 <td class="py-2 whitespace-nowrap">{{ euro($interval->utility_advance_payment) }} €</td>
                                 <td class="py-2 text-gray-500">{{ $interval->notes }}</td>
                                 <td class="py-2">
-                                    @if ($sortedIntervals->count() > 1 && $interval->is($sortedIntervals->last()))
+                                    @if ($canEdit && $sortedIntervals->count() > 1 && $interval->is($sortedIntervals->last()))
                                         <form method="POST" action="{{ route('lease-intervals.destroy', $interval) }}" onsubmit="return confirm('{{ __('Letztes Mietintervall wirklich löschen?') }}')">
                                             @csrf
                                             <x-return-section :name="\App\Support\PageSection::LEASE_INTERVALS" />
@@ -184,6 +198,18 @@
                                     @if ($managementGroup->kontosystemEnabled())
                                         <td class="py-2"></td>
                                     @endif
+                                @elseif (! $canEdit)
+                                    <td class="py-2">{{ optional($payment->booking_date)->format('d.m.Y') ?? '–' }}</td>
+                                    <td class="py-2">
+                                        @if ($payment->isOpen())
+                                            <span class="text-red-600">{{ __('Offen') }}</span>
+                                        @else
+                                            <span class="text-green-700">{{ __('Gebucht') }}</span>
+                                        @endif
+                                    </td>
+                                    @if ($managementGroup->kontosystemEnabled())
+                                        <td class="py-2">{{ $payment->accounts->pluck('name')->join(', ') }}</td>
+                                    @endif
                                 @else
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('rent-payments.update', $payment) }}" class="flex items-center gap-2">
@@ -225,9 +251,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_CLAIMS }}">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Forderungen') }}</h3>
-                    <a href="{{ route('settlement-claims.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neue Forderung') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('settlement-claims.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neue Forderung') }}
+                        </a>
+                    @endif
                 </div>
                 @php
                     $settlementClaims = $lease->settlementClaims->sortByDesc('date')->values();
@@ -250,10 +278,24 @@
                         @forelse ($settlementClaims as $claim)
                             <tr>
                                 <td class="py-2">
-                                    <a href="{{ route('settlement-claims.edit', $claim) }}" class="hover:underline">{{ $claim->date->format('d.m.Y') }}</a>
+                                    @if ($canEdit)
+                                        <a href="{{ route('settlement-claims.edit', $claim) }}" class="hover:underline">{{ $claim->date->format('d.m.Y') }}</a>
+                                    @else
+                                        {{ $claim->date->format('d.m.Y') }}
+                                    @endif
                                 </td>
                                 <td class="py-2">{{ $claim->billingInterval->start_date->format('d.m.Y') }} &ndash; {{ $claim->billingInterval->end_date->format('d.m.Y') }}</td>
                                 <td class="py-2 whitespace-nowrap {{ $claim->amount < 0 ? 'text-red-600' : '' }}">{{ euro($claim->amount) }} €</td>
+                                @if (! $canEdit)
+                                <td class="py-2">{{ optional($claim->booking_date)->format('d.m.Y') ?? '–' }}</td>
+                                <td class="py-2">
+                                    @if ($claim->isOpen())
+                                        <span class="text-red-600">{{ __('Offen') }}</span>
+                                    @else
+                                        <span class="text-green-700">{{ __('Gebucht') }}</span>
+                                    @endif
+                                </td>
+                                @else
                                 <td class="py-2">
                                     <form method="POST" action="{{ route('settlement-claims.update', $claim) }}" class="flex items-center gap-2">
                                         @csrf
@@ -272,15 +314,18 @@
                                     @endif
                                     </form>
                                 </td>
+                                @endif
                                 <td class="py-2 text-gray-500">{{ $claim->notes }} <x-tag-list :tags="$claim->tags" /></td>
                                 <td class="py-2"><x-receipt-link :record="$claim" route="files.settlement-claim" /></td>
                                 <td class="py-2">
+                                    @if ($canEdit)
                                     <form method="POST" action="{{ route('settlement-claims.destroy', $claim) }}" onsubmit="return confirm('{{ __('Forderung wirklich löschen?') }}')">
                                         @csrf
                                         <x-return-section :name="\App\Support\PageSection::LEASE_CLAIMS" />
                                         @method('DELETE')
                                         <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                     </form>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -296,9 +341,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_INVOICES }}">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Rechnungen') }}</h3>
-                    <a href="{{ route('invoices.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neue Rechnung') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('invoices.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neue Rechnung') }}
+                        </a>
+                    @endif
                 </div>
                 <div class="overflow-x-auto">
                 <table class="w-full text-sm text-left">
@@ -325,12 +372,14 @@
                                 <td class="py-2">{{ optional($invoice->booking_date)->format('d.m.Y') }}</td>
                                 <td class="py-2 text-gray-500">{{ $invoice->description }}</td>
                                 <td class="py-2">
+                                    @if ($canEdit)
                                     <form method="POST" action="{{ route('invoices.destroy', $invoice) }}" onsubmit="return confirm('{{ __('Rechnung wirklich löschen?') }}')">
                                         @csrf
                                         <x-return-section :name="\App\Support\PageSection::LEASE_INVOICES" />
                                         @method('DELETE')
                                         <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                     </form>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
@@ -356,11 +405,13 @@
                 @endif
                 <x-input-error :messages="[...$errors->get('file'), ...$errors->get('slot'), ...$errors->get('description'), ...$errors->get('checks'), ...$errors->get('checks.*')]" class="mb-2" />
 
+                @if ($canEdit)
                 <form id="document-checks-form" method="POST" action="{{ route('leases.document-checks.update', $lease) }}">
                     @csrf
                     <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                     @method('PUT')
                 </form>
+                @endif
 
                 <div class="overflow-x-auto mb-4">
                     <table class="w-full text-sm text-left" data-document-slots>
@@ -380,12 +431,14 @@
                                     <td class="py-2">
                                         @if ($status->document)
                                             <a href="{{ route('files.lease-document', $status->document) }}" class="hover:underline">{{ $status->document->original_name }}</a>
+                                            @if ($canEdit)
                                             <form method="POST" action="{{ route('lease-documents.destroy', $status->document) }}" class="inline" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
                                                 @csrf
                                                 <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                                                 @method('DELETE')
                                                 <button type="submit" class="text-red-600 hover:underline ml-2">{{ __('Entfernen') }}</button>
                                             </form>
+                                            @endif
                                         @else
                                             <span class="text-gray-500">&mdash;</span>
                                         @endif
@@ -393,7 +446,7 @@
                                     <td class="py-2">
                                         <input type="hidden" name="checks[{{ $status->slot->value }}]" value="0" form="document-checks-form">
                                         <input type="checkbox" name="checks[{{ $status->slot->value }}]" value="1" form="document-checks-form"
-                                               aria-label="{{ __('Prüfen') }}: {{ $status->slot->label() }}" @checked($status->checkedByLease)>
+                                               aria-label="{{ __('Prüfen') }}: {{ $status->slot->label() }}" @checked($status->checkedByLease) @disabled(! $canEdit)>
                                     </td>
                                     <td class="py-2">
                                         @switch ($status->state())
@@ -415,6 +468,7 @@
                                         @endswitch
                                     </td>
                                     <td class="py-2">
+                                        @if ($canEdit)
                                         <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex items-center gap-2 justify-end">
                                             @csrf
                                             <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
@@ -423,15 +477,18 @@
                                                    aria-label="{{ __('Datei für :slot', ['slot' => $status->slot->label()]) }}">
                                             <button type="submit" class="text-sm text-indigo-700 hover:underline">{{ $status->document ? __('Ersetzen') : __('Hochladen') }}</button>
                                         </form>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
+                @if ($canEdit)
                 <div class="flex justify-end mb-6">
                     <x-secondary-button type="submit" form="document-checks-form">{{ __('Prüfung speichern') }}</x-secondary-button>
                 </div>
+                @endif
 
                 <h4 class="font-semibold mb-2">{{ __('Weitere Dokumente') }}</h4>
                 <ul class="text-sm divide-y mb-4" data-other-documents>
@@ -443,18 +500,21 @@
                                     <span class="text-gray-600">&mdash; {{ $document->description }}</span>
                                 @endif
                             </span>
+                            @if ($canEdit)
                             <form method="POST" action="{{ route('lease-documents.destroy', $document) }}" onsubmit="return confirm('{{ __('Dokument wirklich löschen?') }}')">
                                 @csrf
                                 <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
                                 @method('DELETE')
                                 <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                             </form>
+                            @endif
                         </li>
                     @empty
                         <li class="py-2 text-gray-500">{{ __('Keine weiteren Dokumente vorhanden.') }}</li>
                     @endforelse
                 </ul>
 
+                @if ($canEdit)
                 <form method="POST" action="{{ route('leases.documents.store', $lease) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
                     @csrf
                     <x-return-section :name="\App\Support\PageSection::LEASE_DOCUMENTS" />
@@ -468,6 +528,7 @@
                     </div>
                     <x-primary-button>{{ __('Hochladen') }}</x-primary-button>
                 </form>
+                @endif
             </div>
         </div>
     </div>

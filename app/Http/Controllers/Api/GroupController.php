@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\GroupRole;
 use App\Http\Controllers\Controller;
 use App\Models\Group;
 use Illuminate\Http\JsonResponse;
@@ -13,8 +14,6 @@ use Illuminate\Http\Request;
  */
 class GroupController extends Controller
 {
-    private const ROLE_ADMIN = 'admin';
-
     public function __construct()
     {
         $this->authorizeResource(Group::class, 'group');
@@ -38,7 +37,7 @@ class GroupController extends Controller
         abort_unless($ownerId === $request->user()->id || $request->user()->isAdministrator(), 403);
 
         $group = Group::create([...$this->validated($request), 'owner_id' => $ownerId]);
-        $group->users()->attach($ownerId, ['role' => self::ROLE_ADMIN]);
+        $group->users()->attach($ownerId, ['role' => GroupRole::Admin->value]);
 
         return response()->json($group->load('users'), 201);
     }

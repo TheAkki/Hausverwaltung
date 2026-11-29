@@ -100,7 +100,7 @@ class BillingTemplateController extends Controller
     private function rules(Request $request): array
     {
         return [
-            'user_group_id' => ['required', 'integer', Rule::in($request->user()->groups->pluck('id'))],
+            'user_group_id' => ['required', 'integer', Rule::in($request->user()->writableGroupIds())],
             'name' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string'],
             'css_content' => ['nullable', 'string'],

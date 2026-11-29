@@ -42,7 +42,7 @@ class AccountStatement
     }
 
     /**
-     * @return array{from: string, to: string, opening: float, entries: list<array<string, mixed>>, closing: float, labels: array<string, array{label: string, detail: ?string, url: ?string}>}
+     * @return array{from: string, to: string, opening: float, entries: list<array<string, mixed>>, closing: float, labels: array<string, array{label: string, detail: ?string, url: ?string, edits: bool}>}
      */
     public function for(Account $account, string $from, string $to): array
     {

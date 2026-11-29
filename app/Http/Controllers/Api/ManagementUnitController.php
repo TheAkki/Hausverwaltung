@@ -41,6 +41,7 @@ class ManagementUnitController extends Controller
         ]);
 
         $managementGroup = ManagementGroup::visibleTo($request->user())->findOrFail($validated['management_group_id']);
+        $this->authorize('update', $managementGroup);
 
         $managementUnit = $managementGroup->managementUnits()->create($validated);
 

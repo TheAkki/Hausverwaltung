@@ -21,6 +21,7 @@ class MaintenanceContractController extends Controller
     {
         $managementGroup = ManagementGroup::visibleTo($request->user())
             ->findOrFail($request->query('management_group_id'));
+        $this->authorize('update', $managementGroup);
 
         return view('maintenance-contracts.create', compact('managementGroup'));
     }
@@ -40,6 +41,7 @@ class MaintenanceContractController extends Controller
         ]);
 
         $managementGroup = ManagementGroup::visibleTo($request->user())->findOrFail($validated['management_group_id']);
+        $this->authorize('update', $managementGroup);
 
         $managementGroup->maintenanceContracts()->create($validated);
 
@@ -51,7 +53,7 @@ class MaintenanceContractController extends Controller
      */
     public function edit(MaintenanceContract $maintenanceContract): View
     {
-        $this->authorize('view', $maintenanceContract->managementGroup);
+        $this->authorize('update', $maintenanceContract->managementGroup);
 
         return view('maintenance-contracts.edit', compact('maintenanceContract'));
     }

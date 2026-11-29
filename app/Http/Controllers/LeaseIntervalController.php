@@ -22,7 +22,7 @@ class LeaseIntervalController extends Controller
     public function create(Request $request): View
     {
         $lease = Lease::findOrFail($request->query('lease_id'));
-        $this->authorize('view', $lease);
+        $this->authorize('update', $lease);
 
         $latest = $lease->currentLeaseInterval();
 
@@ -35,7 +35,7 @@ class LeaseIntervalController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $lease = Lease::findOrFail($request->input('lease_id'));
-        $this->authorize('view', $lease);
+        $this->authorize('update', $lease);
 
         $validated = $request->validate([
             'start_date' => ['required', 'date'],
@@ -70,7 +70,7 @@ class LeaseIntervalController extends Controller
      */
     public function edit(LeaseInterval $leaseInterval): View
     {
-        $this->authorize('view', $leaseInterval->lease);
+        $this->authorize('update', $leaseInterval->lease);
 
         return view('lease-intervals.edit', compact('leaseInterval'));
     }

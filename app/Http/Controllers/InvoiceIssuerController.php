@@ -38,7 +38,7 @@ class InvoiceIssuerController extends Controller
      */
     public function create(Request $request): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
 
         return view('invoice-issuers.create', compact('userGroups'));
     }
@@ -65,7 +65,7 @@ class InvoiceIssuerController extends Controller
             'comment' => ['nullable', 'string'],
         ]);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $invoiceIssuer = InvoiceIssuer::create($validated);
 
@@ -87,7 +87,7 @@ class InvoiceIssuerController extends Controller
             'accounts',
         ]);
 
-        $copyTargets = $request->user()->groups->where('id', '!=', $invoiceIssuer->user_group_id)->values();
+        $copyTargets = $request->user()->writableGroups()->where('id', '!=', $invoiceIssuer->user_group_id)->values();
 
         return view('invoice-issuers.show', compact('invoiceIssuer', 'copyTargets'));
     }
@@ -112,7 +112,7 @@ class InvoiceIssuerController extends Controller
      */
     public function edit(Request $request, InvoiceIssuer $invoiceIssuer): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
 
         return view('invoice-issuers.edit', compact('invoiceIssuer', 'userGroups'));
     }
@@ -139,7 +139,7 @@ class InvoiceIssuerController extends Controller
             'comment' => ['nullable', 'string'],
         ]);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $invoiceIssuer->update($validated);
 

@@ -46,6 +46,6 @@ class CostCategoryPolicy
      */
     public function update(User $user, CostCategory $costCategory): bool
     {
-        return $costCategory->user_group_id !== null && $user->groups->contains($costCategory->user_group_id);
+        return $costCategory->user_group_id !== null && $user->canWriteGroup($costCategory->user_group_id);
     }
 }

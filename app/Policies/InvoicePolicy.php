@@ -43,7 +43,7 @@ class InvoicePolicy
      */
     public function update(User $user, Invoice $invoice): bool
     {
-        return $this->view($user, $invoice);
+        return $this->canWrite($user, $invoice);
     }
 
     /**
@@ -51,6 +51,15 @@ class InvoicePolicy
      */
     public function delete(User $user, Invoice $invoice): bool
     {
-        return $this->view($user, $invoice);
+        return $this->canWrite($user, $invoice);
+    }
+
+    /**
+     * Ändern nur mit Schreibrolle in der Benutzergruppe – ein Viewer liest nur
+     * (Konzept.md "### Benutzergruppen").
+     */
+    private function canWrite(User $user, Invoice $invoice): bool
+    {
+        return $user->canWriteGroup($invoice->managementGroup()?->user_group_id);
     }
 }

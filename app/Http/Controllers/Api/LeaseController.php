@@ -62,12 +62,12 @@ class LeaseController extends Controller
                 'coupled_to_lease_id' => ['required', 'integer', 'exists:leases,id'],
             ] : [
                 'tenant_ids' => ['required', 'array', 'min:1'],
-                'tenant_ids.*' => [Rule::exists('tenants', 'id')->whereIn('user_group_id', $request->user()->groups->pluck('id'))],
+                'tenant_ids.*' => [Rule::exists('tenants', 'id')->whereIn('user_group_id', $request->user()->writableGroupIds())],
             ]),
         ]);
 
         $rentalUnit = RentalUnit::findOrFail($validated['rental_unit_id']);
-        $this->authorize('view', $rentalUnit);
+        $this->authorize('update', $rentalUnit);
 
         $request->validate([
             'start_date' => [new NotOverlappingLease(
@@ -117,7 +117,7 @@ class LeaseController extends Controller
 
         $validated = $request->validate([
             'tenant_ids' => ['required', 'array', 'min:1'],
-            'tenant_ids.*' => [Rule::exists('tenants', 'id')->whereIn('user_group_id', $request->user()->groups->pluck('id'))],
+            'tenant_ids.*' => [Rule::exists('tenants', 'id')->whereIn('user_group_id', $request->user()->writableGroupIds())],
             'start_date' => ['required', 'date'],
             'end_date' => [
                 'nullable', 'date',

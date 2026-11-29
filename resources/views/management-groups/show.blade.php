@@ -1,3 +1,6 @@
+@php
+    $canEdit = auth()->user()->can('update', $managementGroup);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
@@ -6,14 +9,19 @@
             </h2>
             <div class="space-x-3">
                 <a href="{{ route('management-groups.tax-overview', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Steuerübersicht') }}</a>
-                <a href="{{ route('management-groups.landlord.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Vermieter') }}</a>
-                <a href="{{ route('management-groups.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+                @if ($canEdit)
+                    <a href="{{ route('management-groups.landlord.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Vermieter') }}</a>
+                    <a href="{{ route('management-groups.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+                @endif
             </div>
         </div>
     </x-slot>
 
     <div class="py-12">
         <div class="max-w-[1770px] mx-auto sm:px-6 lg:px-8 space-y-6">
+            @unless ($canEdit)
+                <x-read-only-notice />
+            @endunless
             @if ($transferLines = session(\App\Http\Controllers\ManagementGroupController::TRANSFER_REPORT))
                 <div class="bg-green-50 border border-green-200 text-green-900 rounded-lg p-4 text-sm" data-transfer-report>
                     <p class="font-semibold">{{ __('Die Verwaltungsgruppe ist mit ihren Stammdaten in die neue Gruppe umgezogen.') }}</p>
@@ -27,9 +35,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
                     <h3 id="{{ \App\Support\PageSection::MANAGEMENT_UNITS }}" class="font-semibold">{{ __('Verwaltungseinheiten') }}</h3>
-                    <a href="{{ route('management-units.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neue Verwaltungseinheit') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('management-units.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neue Verwaltungseinheit') }}
+                        </a>
+                    @endif
                 </div>
                 <ul class="divide-y text-sm">
                     @forelse ($managementGroup->managementUnits as $managementUnit)
@@ -47,9 +57,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
                     <h3 id="{{ \App\Support\PageSection::BILLING_INTERVALS }}" class="font-semibold">{{ __('Abrechnungsintervalle') }}</h3>
-                    <a href="{{ route('billing-intervals.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neues Abrechnungsintervall') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('billing-intervals.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neues Abrechnungsintervall') }}
+                        </a>
+                    @endif
                 </div>
                 <ul class="divide-y text-sm">
                     @foreach ($billingIntervals as $billingInterval)
@@ -78,7 +90,9 @@
                                 <tr>
                                     <td class="py-2" style="padding-left: {{ $costCategory->depth() * 1.25 }}rem">{{ $costCategory->isSubcategory() ? '└ '.$costCategory->displayName() : $costCategory->name }}</td>
                                     <td class="py-2">
-                                        @if ($costCategory->is_relevant_for_billing)
+                                        @if ($costCategory->is_relevant_for_billing && ! $canEdit)
+                                            <span data-allocation-key>{{ match ($assigned?->pivot?->allocation_key ?? 'area') { 'person_count' => __('Personenzahl'), 'individual' => __('Individuell'), 'rental_unit' => __('Mieteinheit'), default => __('Fläche') } }}</span>
+                                        @elseif ($costCategory->is_relevant_for_billing)
                                             <form method="POST" action="{{ route('management-groups.cost-categories.update', [$managementGroup, $costCategory]) }}">
                                                 @csrf
                                                 <x-return-section :name="\App\Support\PageSection::MANAGEMENT_GROUP_COST_CATEGORIES" />
@@ -107,9 +121,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
                     <h3 id="{{ \App\Support\PageSection::MAINTENANCE_CONTRACTS }}" class="font-semibold">{{ __('Wartungsverträge') }}</h3>
-                    <a href="{{ route('maintenance-contracts.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neuer Wartungsvertrag') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('maintenance-contracts.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neuer Wartungsvertrag') }}
+                        </a>
+                    @endif
                 </div>
                 <table class="w-full text-sm text-left">
                     <thead class="text-gray-600">
@@ -124,7 +140,11 @@
                         @forelse ($managementGroup->maintenanceContracts as $contract)
                             <tr>
                                 <td class="py-2">
-                                    <a href="{{ route('maintenance-contracts.edit', $contract) }}" class="hover:underline">{{ $contract->name }}</a>
+                                    @if ($canEdit)
+                                        <a href="{{ route('maintenance-contracts.edit', $contract) }}" class="hover:underline">{{ $contract->name }}</a>
+                                    @else
+                                        {{ $contract->name }}
+                                    @endif
                                 </td>
                                 <td class="py-2">{{ $contract->type }}</td>
                                 <td class="py-2">{{ $contract->provider }}</td>
@@ -148,9 +168,11 @@
                             <a href="{{ route('balance-bookings.index', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">
                                 {{ __('Saldenbuchungen') }}
                             </a>
-                            <a href="{{ route('accounts.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
-                                {{ __('Neues Konto') }}
-                            </a>
+                            @if ($canEdit)
+                                <a href="{{ route('accounts.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
+                                    {{ __('Neues Konto') }}
+                                </a>
+                            @endif
                         </div>
                     </div>
                     <table class="w-full text-sm text-left mb-6">
@@ -179,6 +201,7 @@
                                     <td class="py-2 whitespace-nowrap font-medium {{ $currentBalance < 0 ? 'text-red-600' : '' }}" data-current-balance="{{ $account->id }}">{{ euro($currentBalance) }} €</td>
                                     <td class="py-2">{{ $account->is_default ? __('Ja') : __('Nein') }}</td>
                                     <td class="py-2">
+                                        @if ($canEdit)
                                         <form method="POST" action="{{ route('accounts.destroy', $account) }}" onsubmit="return confirm('{{ __('Konto wirklich löschen?') }}')" class="flex gap-3">
                                             @csrf
                                             <x-return-section :name="\App\Support\PageSection::ACCOUNTS" />
@@ -186,6 +209,7 @@
                                             <a href="{{ route('accounts.edit', $account) }}" class="text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
                                             <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                         </form>
+                                        @endif
                                     </td>
                                 </tr>
                             @empty
@@ -194,7 +218,7 @@
                         </tbody>
                     </table>
 
-                    @if ($managementGroup->accounts->count() >= 2)
+                    @if ($canEdit && $managementGroup->accounts->count() >= 2)
                         <h4 id="{{ \App\Support\PageSection::NEW_ACCOUNT_TRANSFER }}" class="font-medium text-sm mb-2">{{ __('Geld zwischen Konten verschieben') }}</h4>
                         <form method="POST" action="{{ route('account-transfers.store') }}" class="grid grid-cols-2 gap-3 items-end" enctype="multipart/form-data">
                             @csrf
@@ -262,7 +286,7 @@
                             <tbody class="divide-y">
                                 @foreach ($transfers as $transfer)
                                     <tr>
-                                        <td class="py-2 whitespace-nowrap"><a href="{{ route('account-transfers.edit', $transfer) }}" class="hover:underline">{{ $transfer->transfer_date->format('d.m.Y') }}</a></td>
+                                        <td class="py-2 whitespace-nowrap">@if ($canEdit)<a href="{{ route('account-transfers.edit', $transfer) }}" class="hover:underline">{{ $transfer->transfer_date->format('d.m.Y') }}</a>@else{{ $transfer->transfer_date->format('d.m.Y') }}@endif</td>
                                         <td class="py-2">{{ $transfer->fromAccount->name }}</td>
                                         <td class="py-2">{{ $transfer->toAccount->name }}</td>
                                         <td class="py-2 whitespace-nowrap">{{ euro($transfer->amount) }} €</td>
@@ -271,14 +295,16 @@
                                             @if ($transfer->file_path)
                                                 <div class="flex items-center gap-3">
                                                     <x-receipt-link :record="$transfer" route="files.account-transfer" />
+                                                    @if ($canEdit)
                                                     <form method="POST" action="{{ route('account-transfers.file.destroy', $transfer) }}" onsubmit="return confirm('{{ __('Beleg wirklich entfernen?') }}')">
                                                         @csrf
                                                         <x-return-section :name="\App\Support\PageSection::ACCOUNT_TRANSFERS" />
                                                         @method('DELETE')
                                                         <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                                                     </form>
+                                                    @endif
                                                 </div>
-                                            @else
+                                            @elseif ($canEdit)
                                                 <form method="POST" action="{{ route('account-transfers.file.store', $transfer) }}" enctype="multipart/form-data" class="flex items-center gap-2">
                                                     @csrf
                                                     <x-return-section :name="\App\Support\PageSection::ACCOUNT_TRANSFERS" />

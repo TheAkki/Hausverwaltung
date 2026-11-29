@@ -37,7 +37,7 @@ class InvoiceIssuerController extends Controller
     {
         $validated = $this->validated($request);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         return response()->json(InvoiceIssuer::create($validated), 201);
     }
@@ -63,7 +63,7 @@ class InvoiceIssuerController extends Controller
     {
         $validated = $this->validated($request);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $invoiceIssuer->update($validated);
 

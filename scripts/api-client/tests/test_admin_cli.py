@@ -46,6 +46,31 @@ class AdminTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             admin.member(group, member, "chef")
 
+    def test_a_viewer_is_added_with_its_role_in_one_call(self):
+        admin = Admin(session(self.api), START_PASSWORD)
+        owner, reader = admin.user("A", "a@x.de"), admin.user("L", "l@x.de")
+        group = admin.group("G", owner, [(reader, "viewer")])
+
+        members = next(g for g in self.api.data["groups"] if g["id"] == group.id)["users"]
+        self.assertEqual("viewer", next(u for u in members if u["id"] == reader.id)["pivot"]["role"])
+        self.assertFalse([c for c in self.api.calls if c[0] == "PATCH" and "/members/" in c[1]])
+
+    def test_a_member_can_become_viewer_and_the_second_run_changes_nothing(self):
+        admin = Admin(session(self.api), START_PASSWORD)
+        owner, member = admin.user("A", "a@x.de"), admin.user("B", "b@x.de")
+        group = admin.group("G", owner, [(member, "user")])
+
+        counts = admin.session.report.counts
+        updated = counts[UPDATED]
+        admin.member(group, member, "viewer")
+        self.assertEqual(updated + 1, counts[UPDATED])
+
+        existing = counts[EXISTING]
+        admin.member(group, member, "viewer")
+        self.assertEqual((updated + 1, existing + 1), (counts[UPDATED], counts[EXISTING]))
+        members = next(g for g in self.api.data["groups"] if g["id"] == group.id)["users"]
+        self.assertEqual("viewer", next(u for u in members if u["id"] == member.id)["pivot"]["role"])
+
 
 class CliTest(unittest.TestCase):
     def setUp(self):

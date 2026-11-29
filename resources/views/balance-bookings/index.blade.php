@@ -1,3 +1,6 @@
+@php
+    $canEdit = auth()->user()->can('update', $managementGroup);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
@@ -28,7 +31,9 @@
                         @forelse ($rows as $row)
                             <tr>
                                 <td class="px-4 py-2 whitespace-nowrap">
-                                    @if ($row['booking'])
+                                    @if (! $canEdit)
+                                        {{ \Carbon\Carbon::parse($row['date'])->format($dateFormat) }}
+                                    @elseif ($row['booking'])
                                         <a href="{{ route('balance-bookings.edit', $row['booking']) }}" class="hover:underline">{{ \Carbon\Carbon::parse($row['date'])->format($dateFormat) }}</a>
                                     @else
                                         <a href="{{ route('accounts.edit', $row['account']) }}" class="hover:underline">{{ \Carbon\Carbon::parse($row['date'])->format($dateFormat) }}</a>
@@ -50,7 +55,7 @@
                 </div>
             </div>
 
-            @if ($managementGroup->accounts->isNotEmpty())
+            @if ($canEdit && $managementGroup->accounts->isNotEmpty())
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                     <h3 id="{{ \App\Support\PageSection::NEW_BALANCE_BOOKING }}" class="font-semibold mb-4">{{ __('Neue Saldenbuchung') }}</h3>
                     <form method="POST" action="{{ route('balance-bookings.store', $managementGroup) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">

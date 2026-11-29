@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\GroupRole;
 use App\Models\Pivots\ManagementGroupCostCategory;
 use App\Observers\ManagementGroupObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -182,6 +183,21 @@ class ManagementGroup extends Model
         return $query->whereHas(
             'userGroup.users',
             fn (Builder $q) => $q->where('users.id', $user->id)
+        );
+    }
+
+    /**
+     * Verwaltungsgruppen, deren Daten der Benutzer ändern darf: Benutzergruppen, in
+     * denen er Admin oder Benutzer ist – nicht die, in denen er nur Viewer ist.
+     *
+     * @param  Builder<ManagementGroup>  $query
+     * @return Builder<ManagementGroup>
+     */
+    public function scopeWritableBy(Builder $query, User $user): Builder
+    {
+        return $query->whereHas(
+            'userGroup.users',
+            fn (Builder $q) => $q->where('users.id', $user->id)->whereIn('group_user.role', GroupRole::writingValues())
         );
     }
 }

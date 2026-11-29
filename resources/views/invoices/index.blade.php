@@ -211,7 +211,11 @@
                                     @foreach ($taggedClaims as $claim)
                                         <tr>
                                             <td class="py-2">
-                                                <a href="{{ route('settlement-claims.edit', $claim) }}" class="hover:underline">{{ $claim->date->format('d.m.Y') }}</a>
+                                                @can('update', $claim)
+                                                    <a href="{{ route('settlement-claims.edit', $claim) }}" class="hover:underline">{{ $claim->date->format('d.m.Y') }}</a>
+                                                @else
+                                                    {{ $claim->date->format('d.m.Y') }}
+                                                @endcan
                                             </td>
                                             <td class="py-2 text-gray-600">
                                                 {{ $claim->lease ? $claim->lease->tenantNames().' ('.$claim->lease->rentalUnit->label().')' : __('Leerstand').': '.$claim->rentalUnit->label() }}

@@ -42,7 +42,7 @@ class BillingTemplatePolicy
      */
     public function update(User $user, BillingTemplate $billingTemplate): bool
     {
-        return $billingTemplate->user_group_id !== null && $user->groups->contains($billingTemplate->user_group_id);
+        return $billingTemplate->user_group_id !== null && $user->canWriteGroup($billingTemplate->user_group_id);
     }
 
     /**
@@ -50,6 +50,6 @@ class BillingTemplatePolicy
      */
     public function delete(User $user, BillingTemplate $billingTemplate): bool
     {
-        return $billingTemplate->user_group_id !== null && $user->groups->contains($billingTemplate->user_group_id);
+        return $billingTemplate->user_group_id !== null && $user->canWriteGroup($billingTemplate->user_group_id);
     }
 }

@@ -20,7 +20,7 @@ class AccountBalanceBookingController extends Controller
 {
     public function index(ManagementGroup $managementGroup, AccountLedger $ledger): View
     {
-        $this->authorizeKontosystem($managementGroup);
+        $this->authorizeKontosystem($managementGroup, 'view');
         $managementGroup->load('accounts');
 
         $ledgers = $ledger->forAccounts($managementGroup->accounts);
@@ -82,9 +82,13 @@ class AccountBalanceBookingController extends Controller
         return redirect()->route('balance-bookings.index', $managementGroup);
     }
 
-    private function authorizeKontosystem(ManagementGroup $managementGroup): void
+    /**
+     * Die Übersicht der Saldenbuchungen darf jeder lesen, der die Verwaltungsgruppe
+     * sieht (auch ein Viewer); ändern nur mit Schreibrecht.
+     */
+    private function authorizeKontosystem(ManagementGroup $managementGroup, string $ability = 'update'): void
     {
-        $this->authorize('update', $managementGroup);
+        $this->authorize($ability, $managementGroup);
         abort_unless($managementGroup->kontosystemEnabled(), 404);
     }
 }

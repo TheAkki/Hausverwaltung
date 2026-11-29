@@ -47,6 +47,13 @@ info:
     Feld `required_ability`. Gesetzt werden Berechtigungen im Profil oder mit
     `PUT /tokens/{id}` – über die API nie mehr, als der aufrufende Token selbst hat.
 
+    **Rolle "viewer"** (Konzept.md "### Benutzergruppen"): In einer Gruppe, in der der
+    Benutzer nur Viewer ist, liest er alles, exportiert (`GET /backup`) und erstellt
+    Berichte – jede ändernde Anfrage auf Daten dieser Gruppe beantwortet die API mit 403,
+    auch wenn der Token `write` hat. Als Ziel (z. B. `user_group_id`) ist die Gruppe
+    nicht wählbar (422). Ein Benutzer-Import (`POST /backup`) überspringt Gruppen, in
+    denen der Importierende laut Backup nur Viewer war.
+
     **Sichtbarkeit:** Jeder Endpunkt liefert/ändert nur Daten der Benutzergruppen,
     denen der angemeldete Benutzer angehört (dieselben Policies wie die Web-Oberfläche).
 servers:
@@ -1178,7 +1185,10 @@ paths:
       - $ref: '#/components/parameters/Group'
     post:
       tags: [Gruppen]
-      summary: Mitglied per E-Mail hinzufügen (Rolle "user")
+      summary: Mitglied per E-Mail hinzufügen (Rolle optional, Standard "user")
+      description: |
+        Ist der Benutzer schon Mitglied, bleibt seine Rolle unverändert. Der Besitzer der
+        Gruppe kann nicht "viewer" werden (422).
       requestBody:
         required: true
         content:
@@ -1188,6 +1198,11 @@ paths:
               required: [email]
               properties:
                 email: { type: string, format: email }
+                role:
+                  type: string
+                  enum: [admin, user, viewer]
+                  default: user
+                  description: '"viewer" liest nur, exportiert und erstellt Berichte, ändert aber nichts.'
       responses:
         '201': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1199,6 +1214,8 @@ paths:
     patch:
       tags: [Gruppen]
       summary: Rolle eines Mitglieds ändern
+      description: |
+        Nur für Mitglieder (sonst 422). Der Besitzer der Gruppe kann nicht "viewer" werden (422).
       requestBody:
         required: true
         content:
@@ -1207,10 +1224,11 @@ paths:
               type: object
               required: [role]
               properties:
-                role: { type: string, enum: [admin, user] }
+                role: { type: string, enum: [admin, user, viewer] }
       responses:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     delete:
       tags: [Gruppen]
       summary: Mitglied entfernen

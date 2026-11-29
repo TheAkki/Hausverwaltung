@@ -40,7 +40,7 @@ class TenantPolicy
      */
     public function update(User $user, Tenant $tenant): bool
     {
-        return $this->view($user, $tenant);
+        return $this->canWrite($user, $tenant);
     }
 
     /**
@@ -48,6 +48,15 @@ class TenantPolicy
      */
     public function delete(User $user, Tenant $tenant): bool
     {
-        return $this->view($user, $tenant);
+        return $this->canWrite($user, $tenant);
+    }
+
+    /**
+     * Ändern nur mit Schreibrolle in der Benutzergruppe – ein Viewer liest nur
+     * (Konzept.md "### Benutzergruppen").
+     */
+    private function canWrite(User $user, Tenant $tenant): bool
+    {
+        return $user->canWriteGroup($tenant->user_group_id);
     }
 }

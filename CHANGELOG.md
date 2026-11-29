@@ -39,6 +39,17 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   gewählter Account füllt den Rechnungssteller aus. Gleichnamige Kategorien verschiedener
   Gruppen erscheinen einmal; die Suche findet Rechnungen mit jeder sichtbaren Kategorie
   dieses Namens.
+- **Rolle „Nur Lesen“ (Viewer) in Gruppen:** Ein Viewer sieht alle Daten der Gruppe,
+  öffnet Belege, erstellt Betriebskostenabrechnungen und exportiert sein Backup, kann aber
+  nichts ändern – auch nicht über die API mit einem Token, der „Schreiben“ hat.
+  Bearbeiten-, Löschen-, Neu- und Buchen-Aktionen sind für ihn ausgeblendet, die Seiten
+  zeigen „Nur Lesezugriff“. Admins wählen die Rolle beim Hinzufügen oder ändern sie
+  danach; der Besitzer bleibt schreibberechtigt. Ein Benutzer-Import überspringt Gruppen,
+  in denen der Importierende nur Viewer war. In API (`role` beim Hinzufügen und Ändern
+  eines Mitglieds), Seeder (`Viewer` unter `Group-*`), Python-Client (`"viewer"`) und
+  Backup. Dabei behoben: Beim Anlegen von Verwaltungseinheiten, Wartungsverträgen und
+  Kundenaccounts prüfte die Anwendung nur, ob man die Verwaltungsgruppe bzw. den
+  Rechnungssteller sehen durfte.
 - **Tags** an Rechnungen und Forderungen, je Gruppe sichtbar: Textfeld mit Vorschlägen,
   Anzeige in den Listen, Suchkriterium „Tag“ in „Rechnungen finden“ (zeigt auch die
   Forderungen mit dem Tag), Löschen auf der Administrationsseite der Gruppe (nur Admins).

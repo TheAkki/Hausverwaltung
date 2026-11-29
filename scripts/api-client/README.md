@@ -267,7 +267,10 @@ def einrichten(admin):
   selben Lauf angelegt werden, damit ein wiederholter Lauf keine weiteren Tokens erzeugt;
   `force=True` erzeugt auch für einen vorhandenen Benutzer einen neuen. Anna sieht und
   widerruft ihre Tokens im Profil.
-- **Rollen:** `"admin"` darf die Gruppe verwalten, `"user"` darf in ihr arbeiten.
+- **Rollen:** `"admin"` darf die Gruppe verwalten, `"user"` darf in ihr arbeiten,
+  `"viewer"` darf nur lesen: Er sieht alle Daten der Gruppe, kann exportieren und
+  Abrechnungen erstellen, aber nichts ändern – auch nicht mit einem Token, der `write`
+  hat. Beispiel: `members=[(bert, "user"), (carla, "viewer")]`.
 
 ## Eigene Daten ablegen
 

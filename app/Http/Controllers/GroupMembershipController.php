@@ -4,19 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Models\Group;
 use App\Models\User;
+use App\Services\GroupAdministration\GroupMembers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Manages membership of Users within a Group: adding, role changes, and removal,
- * authorized against the group's own update permission.
+ * Manages membership of Users within a Group: adding, role changes (admin, user,
+ * viewer) and removal, authorized against the group's own update permission.
  */
 class GroupMembershipController extends Controller
 {
     /**
-     * Add a user to the group.
+     * Add a user to the group (optional with a role, default "user").
      */
-    public function store(Request $request, Group $group): RedirectResponse
+    public function store(Request $request, Group $group, GroupMembers $members): RedirectResponse
     {
         $this->authorize('update', $group);
 
@@ -24,29 +25,27 @@ class GroupMembershipController extends Controller
 
         $validated = $request->validate([
             'email' => ['required', 'email', 'exists:users,email'],
+            GroupMembers::FIELD_ROLE => GroupMembers::roleRules(required: false),
         ]);
 
         $user = User::where('email', $validated['email'])->firstOrFail();
-
-        if (! $group->users->contains($user->id)) {
-            $group->users()->attach($user->id, ['role' => 'user']);
-        }
+        $members->add($group, $user, $validated[GroupMembers::FIELD_ROLE] ?? null);
 
         return redirect()->route('groups.show', $group);
     }
 
     /**
-     * Update a member's role (promote/demote admin).
+     * Update a member's role (admin, user or viewer).
      */
-    public function update(Request $request, Group $group, User $user): RedirectResponse
+    public function update(Request $request, Group $group, User $user, GroupMembers $members): RedirectResponse
     {
         $this->authorize('update', $group);
 
         $validated = $request->validate([
-            'role' => ['required', 'in:admin,user'],
+            GroupMembers::FIELD_ROLE => GroupMembers::roleRules(required: true),
         ]);
 
-        $group->users()->updateExistingPivot($user->id, ['role' => $validated['role']]);
+        $members->changeRole($group, $user, $validated[GroupMembers::FIELD_ROLE]);
 
         return redirect()->route('groups.show', $group);
     }

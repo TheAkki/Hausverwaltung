@@ -139,13 +139,13 @@ class SettlementClaimController extends Controller
 
         if ($leaseId !== null) {
             $lease = Lease::findOrFail($leaseId);
-            $this->authorize('view', $lease);
+            $this->authorize('update', $lease);
 
             return [$lease, null, $lease->rentalUnit->managementUnit->managementGroup];
         }
 
         $rentalUnit = RentalUnit::findOrFail($rentalUnitId);
-        $this->authorize('view', $rentalUnit);
+        $this->authorize('update', $rentalUnit);
 
         return [null, $rentalUnit, $rentalUnit->managementUnit->managementGroup];
     }

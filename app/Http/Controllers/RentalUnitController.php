@@ -38,7 +38,7 @@ class RentalUnitController extends Controller
     public function create(Request $request): View
     {
         $managementUnit = ManagementUnit::findOrFail($request->query('management_unit_id'));
-        $this->authorize('view', $managementUnit);
+        $this->authorize('update', $managementUnit);
 
         return view('rental-units.create', compact('managementUnit'));
     }
@@ -58,7 +58,7 @@ class RentalUnitController extends Controller
         ]);
 
         $managementUnit = ManagementUnit::findOrFail($validated['management_unit_id']);
-        $this->authorize('view', $managementUnit);
+        $this->authorize('update', $managementUnit);
 
         $validated['is_relevant_for_billing'] = $request->boolean('is_relevant_for_billing');
 

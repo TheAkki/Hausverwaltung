@@ -63,7 +63,7 @@ class CostCategoryController extends Controller
      */
     public function create(Request $request): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
         // Every category the user can see is offered as a possible Überkategorie – not
         // just Hauptkategorien – since the Schachteltiefe is unbounded (Konzept.md
         // "### Kosten"): a subcategory may itself be nested under further.
@@ -82,7 +82,7 @@ class CostCategoryController extends Controller
     public function store(Request $request, CostCategoryCreator $creator): RedirectResponse
     {
         $validated = $request->validate([
-            'user_group_id' => ['required', 'integer', Rule::in($request->user()->groups->pluck('id'))],
+            'user_group_id' => ['required', 'integer', Rule::in($request->user()->writableGroupIds())],
             'parent_id' => ['nullable', 'integer', 'exists:cost_categories,id'],
             'name' => ['required', 'string', 'max:255', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (str_contains($value, CostCategory::SEPARATOR)) {

@@ -29,7 +29,7 @@ class TenantController extends Controller
     {
         $validated = $this->validated($request);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $tenant = Tenant::create($validated);
 
@@ -53,7 +53,7 @@ class TenantController extends Controller
     {
         $validated = $this->validated($request);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $tenant->update($validated);
 

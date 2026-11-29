@@ -199,7 +199,10 @@ class FakeApi:
 
     def add_member(self, group_id, body, query, files):
         user = next(u for u in self.data["users"] if u["email"] == body["email"])
-        self._get("groups", group_id)["users"].append({"id": user["id"], "pivot": {"role": "user"}})
+        role = body.get("role") or "user"
+        if role not in ("admin", "user", "viewer"):
+            raise AssertionError(f"unbekannte Rolle {role!r}")
+        self._get("groups", group_id)["users"].append({"id": user["id"], "pivot": {"role": role}})
 
     def set_role(self, group_id, user_id, body, query, files):
         member = next(u for u in self._get("groups", group_id)["users"] if u["id"] == int(user_id))

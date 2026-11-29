@@ -57,7 +57,6 @@
     "Abrechnungsschlüssel je Kostenkategorie": "Allocation key per cost category",
     "Account-Vermieter speichern": "Save account landlord",
     "Achtung bei verschachtelten Schleifen (z. B. über": "Careful with nested loops (e.g. over",
-    "Admin entziehen": "Revoke admin",
     "Alle Einstellungen exportieren": "Export all settings",
     "Already registered?": "Already registered?",
     "Als Defaultkonto markieren": "Mark as default account",
@@ -561,7 +560,6 @@
     "Zu Konto": "To account",
     "Ziel-Abrechnungsintervall": "Target billing interval",
     "Zugeordnet zu": "Assigned to",
-    "Zum Admin machen": "Make admin",
     "Zum Mietvertrag": "To the lease",
     "Zuordnung": "Assignment",
     "Zur Rechnung": "To the invoice",
@@ -882,5 +880,13 @@
     "Alle Zahlungen sind einer Kategorie zugeordnet.": "All payments are assigned to a category.",
     "Zahlungen ohne Kategorie: :amount € – ihr Termin hat keine Kostenzeile. Sie fehlen in den Auswertungen nach Kategorie, bis er wieder Kostenzeilen hat.": "Payments without category: :amount € – their due date has no cost line. They are missing from the reports by category until it has cost lines again.",
     "Alle Zahlungen ohne Kategorie": "All payments without category",
-    ":date (ohne Kostenzeile)": ":date (no cost line)"
+    ":date (ohne Kostenzeile)": ":date (no cost line)",
+    ":groups Gruppe(n) mit Rolle „Nur Lesen“ nicht eingespielt.": ":groups group(s) with role “Read only” not imported.",
+    "Admin": "Admin",
+    "Der Benutzer ist kein Mitglied dieser Gruppe.": "The user is not a member of this group.",
+    "Der Besitzer der Gruppe kann nicht auf „Nur Lesen“ gesetzt werden.": "The owner of the group cannot be set to “Read only”.",
+    "Nur Lesen": "Read only",
+    "Rolle ändern": "Change role",
+    "„Nur Lesen“: sieht alle Daten der Gruppe, kann exportieren und Abrechnungen erstellen, aber nichts ändern – auch nicht über einen API-Token mit Schreibrecht.": "“Read only”: sees all data of the group, can export and create statements, but cannot change anything – not even with an API token that has write permission.",
+    "Nur Lesezugriff: Du bist in dieser Gruppe „Nur Lesen“. Du kannst alles ansehen, exportieren und Abrechnungen erstellen, aber nichts ändern.": "Read-only access: your role in this group is “Read only”. You can view and export everything and create statements, but you cannot change anything."
 }

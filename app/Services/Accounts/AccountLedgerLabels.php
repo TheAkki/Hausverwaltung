@@ -10,7 +10,8 @@ use App\Models\RentPayment;
 
 /**
  * Beschriftung und Verweis je Buchung der Feinübersicht. Lädt die beteiligten
- * Datensätze mit je einer Abfrage pro Art.
+ * Datensätze mit je einer Abfrage pro Art. "edits" kennzeichnet einen Verweis auf eine
+ * Bearbeiten-Seite – ein Viewer (Konzept.md "### Benutzergruppen") bekommt ihn nicht.
  */
 final class AccountLedgerLabels
 {
@@ -18,7 +19,7 @@ final class AccountLedgerLabels
 
     /**
      * @param  list<array<string, mixed>>  $entries  aus AccountLedger
-     * @return array<string, array{label: string, detail: ?string, url: ?string}> je "type:id"
+     * @return array<string, array{label: string, detail: ?string, url: ?string, edits: bool}> je "type:id"
      */
     public function for(array $entries, Account $account): array
     {
@@ -41,7 +42,7 @@ final class AccountLedgerLabels
                 AccountLedger::TYPE_TRANSFER_IN => $this->transfer($transfers->get($entry['id']), incoming: true),
                 AccountLedger::TYPE_TRANSFER_OUT => $this->transfer($transfers->get($entry['id']), incoming: false),
                 AccountLedger::TYPE_BALANCE => $this->balance($balances->get($entry['id'])),
-                default => ['label' => __('Initialbuchung'), 'detail' => null, 'url' => route('accounts.edit', $account)],
+                default => ['label' => __('Initialbuchung'), 'detail' => null, 'url' => route('accounts.edit', $account), 'edits' => true],
             };
         }
 
@@ -57,7 +58,7 @@ final class AccountLedgerLabels
     }
 
     /**
-     * @return array{label: string, detail: ?string, url: ?string}
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
      */
     private function invoicePayment(?InvoicePayment $payment): array
     {
@@ -67,11 +68,12 @@ final class AccountLedgerLabels
             'label' => $invoice?->invoiceIssuer?->fullName() ?? __('Ausgabe'),
             'detail' => $invoice?->description ?: null,
             'url' => $invoice === null ? null : route('invoices.show', $invoice),
+            'edits' => false,
         ];
     }
 
     /**
-     * @return array{label: string, detail: ?string, url: ?string}
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
      */
     private function rent(?RentPayment $payment): array
     {
@@ -81,11 +83,12 @@ final class AccountLedgerLabels
             'label' => $lease?->tenantNames() ?: __('Mietzahlung'),
             'detail' => $payment === null ? null : __('Miete :period', ['period' => $payment->period_date->format(self::PERIOD_FORMAT)]),
             'url' => $lease === null ? null : route('leases.show', $lease),
+            'edits' => false,
         ];
     }
 
     /**
-     * @return array{label: string, detail: ?string, url: ?string}
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
      */
     private function transfer(?AccountTransfer $transfer, bool $incoming): array
     {
@@ -97,11 +100,12 @@ final class AccountLedgerLabels
                 : __('Umbuchung nach :account', ['account' => $other?->name]),
             'detail' => $transfer?->comment,
             'url' => $transfer === null ? null : route('account-transfers.edit', $transfer),
+            'edits' => true,
         ];
     }
 
     /**
-     * @return array{label: string, detail: ?string, url: ?string}
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
      */
     private function balance(?AccountBalanceBooking $booking): array
     {
@@ -111,6 +115,7 @@ final class AccountLedgerLabels
             ]),
             'detail' => $booking?->comment,
             'url' => $booking === null ? null : route('balance-bookings.edit', $booking),
+            'edits' => true,
         ];
     }
 }

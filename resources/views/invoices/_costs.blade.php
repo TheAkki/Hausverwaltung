@@ -5,6 +5,8 @@
         // Zuordnung, bezahlt wird ihr Termin.
         $openTerms = \App\Services\Payments\InvoiceTerms::openByTerm($invoice);
         $paidTerms = \App\Services\Payments\InvoiceTerms::paidByTerm($invoice);
+        // Ein Viewer (Konzept.md "### Benutzergruppen") sieht die Kosten nur.
+        $canEdit = $canEdit ?? true;
     @endphp
     <div class="overflow-x-auto mb-4">
     <table class="w-full text-sm text-left">
@@ -41,14 +43,21 @@
                     <td class="py-2">{{ $cost->costableLabel() }}</td>
                     <td class="py-2">{{ $cost->billingInterval->start_date->format('d.m.Y') }}&ndash;{{ $cost->billingInterval->end_date->format('d.m.Y') }}</td>
                     <td class="py-2">
+                        @if (! $canEdit)
+                            {{ optional($cost->period_date)->format('d.m.Y') }}
+                        @else
                         <form method="POST" action="{{ route('costs.update', $cost) }}" class="flex items-center gap-2">
                             @csrf
                             <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                             @method('PUT')
                             <input type="hidden" name="billing_interval_id" value="{{ $cost->billing_interval_id }}">
                             <input type="date" name="period_date" value="{{ optional($cost->period_date)->toDateString() }}" class="w-36 border-gray-300 rounded-md shadow-sm text-sm" onchange="this.form.submit()">
+                        @endif
                     </td>
                     <td class="py-2">
+                        @if (! $canEdit)
+                            {{ $cost->costCategory?->name }}
+                        @else
                             <select name="cost_category_id" class="border-gray-300 rounded-md shadow-sm text-sm" onchange="this.form.submit()">
                                 @foreach ($selectableCategories as $category)
                                     <option value="{{ $category->id }}" @selected($category->id === $cost->cost_category_id)>{{ $category->name }}</option>
@@ -57,10 +66,15 @@
                             @if ($costableIsLease)
                                 <p class="text-xs text-gray-500 mt-1">{{ __('Nur Kategorien mit Abrechnungsart "Individuell".') }}</p>
                             @endif
+                        @endif
                     </td>
                     <td class="py-2">
+                        @if (! $canEdit)
+                            <span class="whitespace-nowrap">{{ euro($cost->amount) }} €</span>
+                        @else
                             <x-money-input name="amount" :value="$cost->amount" wrapper="w-32" class="text-sm" aria-label="{{ __('Betrag') }}" onblur="this.form.submit()" />
                         </form>
+                        @endif
                     </td>
                     <td class="py-2 whitespace-nowrap">
                         @php
@@ -79,7 +93,7 @@
                             $otherIntervals = ($billingIntervalsByCostable[$cost->costable_type.':'.$cost->costable_id] ?? [])
                                 ->reject(fn ($bi) => $bi['id'] === $cost->billing_interval_id);
                         @endphp
-                        @if ($otherIntervals->isNotEmpty())
+                        @if ($canEdit && $otherIntervals->isNotEmpty())
                             <details>
                                 <summary class="text-indigo-600 hover:underline cursor-pointer">{{ __('Teilen') }}</summary>
                                 <form method="POST" action="{{ route('costs.split', $cost) }}" class="mt-2 flex flex-col gap-2 w-48">
@@ -104,12 +118,14 @@
                         @endif
                     </td>
                     <td class="py-2">
+                        @if ($canEdit)
                         <form method="POST" action="{{ route('costs.destroy', $cost) }}" onsubmit="return confirm('{{ __('Kostenzeile wirklich löschen?') }}')">
                             @csrf
                             <x-return-section :name="\App\Support\PageSection::INVOICE_COSTS" />
                             @method('DELETE')
                             <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
                         </form>
+                        @endif
                     </td>
                 </tr>
             @endforeach
@@ -117,7 +133,7 @@
     </table>
     </div>
 
-    @if ($invoice->costable && in_array($invoice->periodicity, ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'], true))
+    @if ($canEdit && $invoice->costable && in_array($invoice->periodicity, ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'], true))
         <div class="mb-6 p-4 bg-gray-50 rounded-lg">
             <h4 class="font-medium text-sm mb-2">{{ __('Serie vervollständigen') }}</h4>
             <p class="text-xs text-gray-500 mb-2">{{ __('Erzeugt die fehlenden Kostenzeilen für alle Perioden seit Beginn dieser wiederkehrenden Rechnung bis zum gewählten Datum (bereits vorhandene Perioden werden übersprungen).') }}</p>
@@ -143,6 +159,7 @@
         </div>
     @endif
 
+    @if ($canEdit)
     <h4 class="font-medium text-sm mb-2">{{ __('Kostenzeile hinzufügen') }}</h4>
     <form method="POST" action="{{ route('costs.store') }}" class="grid grid-cols-2 gap-3 items-end">
         @csrf
@@ -230,4 +247,5 @@
             refresh();
         })();
     </script>
+    @endif
 </div>

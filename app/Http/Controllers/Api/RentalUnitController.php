@@ -41,7 +41,7 @@ class RentalUnitController extends Controller
         ]);
 
         $managementUnit = ManagementUnit::findOrFail($validated['management_unit_id']);
-        $this->authorize('view', $managementUnit);
+        $this->authorize('update', $managementUnit);
 
         $validated['is_relevant_for_billing'] = $request->boolean('is_relevant_for_billing');
 

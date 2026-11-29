@@ -41,7 +41,7 @@ class ManagementGroupController extends Controller
     {
         $validated = $this->validated($request);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $validated['kontosystem_enabled'] = $request->boolean('kontosystem_enabled');
         $validated['variable_cost_forecast_mode'] ??= ManagementGroup::VARIABLE_FORECAST_LAST_BOOKING;
@@ -62,7 +62,7 @@ class ManagementGroupController extends Controller
     {
         $validated = $this->validated($request, withBillingTemplate: true);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $validated['kontosystem_enabled'] = $request->boolean('kontosystem_enabled');
         $validated['variable_cost_forecast_mode'] ??= $managementGroup->variable_cost_forecast_mode;

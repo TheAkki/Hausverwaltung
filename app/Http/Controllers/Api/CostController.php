@@ -68,7 +68,7 @@ class CostController extends Controller
 
         // Nur auf eine Zuordnung, die der Benutzer sehen darf – sonst ließen sich
         // Kosten in die Verwaltungsgruppe einer fremden Gruppe buchen.
-        $this->authorize('view', $this->costable($validated['costable_type'], $validated['costable_id']));
+        $this->authorize('update', $this->costable($validated['costable_type'], $validated['costable_id']));
 
         $cost = $invoice->costs()->create([...$validated, 'period_date' => $periodDate]);
 

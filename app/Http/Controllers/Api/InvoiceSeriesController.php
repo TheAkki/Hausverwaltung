@@ -106,7 +106,7 @@ class InvoiceSeriesController extends Controller
     private function authorizedCostable(string $value): Model
     {
         $costable = $this->costableFromFormValue($value);
-        $this->authorize('view', $costable);
+        $this->authorize('update', $costable);
 
         return $costable;
     }

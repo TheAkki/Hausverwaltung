@@ -1,8 +1,13 @@
+@php
+    $canEdit = auth()->user()->can('update', $account->managementGroup);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ __('Feinübersicht') }}: {{ $account->name }}</h2>
-            <a href="{{ route('accounts.edit', $account) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('accounts.edit', $account) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
@@ -56,7 +61,7 @@
                             <tr>
                                 <td class="px-4 py-2 whitespace-nowrap">{{ \Carbon\Carbon::parse($entry['date'])->format($dateFormat) }}</td>
                                 <td class="px-4 py-2">
-                                    @if ($label['url'])
+                                    @if ($label['url'] && ($canEdit || ! $label['edits']))
                                         <a href="{{ $label['url'] }}" class="hover:underline">{{ $label['label'] }}</a>
                                     @else
                                         {{ $label['label'] }}

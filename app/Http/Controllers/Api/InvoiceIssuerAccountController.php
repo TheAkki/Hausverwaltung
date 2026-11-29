@@ -22,6 +22,7 @@ class InvoiceIssuerAccountController extends Controller
         ]);
 
         $invoiceIssuer = InvoiceIssuer::visibleTo($request->user())->findOrFail($validated['invoice_issuer_id']);
+        $this->authorize('update', $invoiceIssuer);
         $validated['direct_debit'] = $request->boolean('direct_debit');
 
         $account = $invoiceIssuer->accounts()->create(collect($validated)->except('invoice_issuer_id')->all());

@@ -12,7 +12,10 @@ from .session import Record, Session
 
 ROLE_ADMIN = "admin"
 ROLE_USER = "user"
-ROLES = (ROLE_ADMIN, ROLE_USER)
+# Nur lesen (Konzept.md "### Benutzergruppen"): sieht alles, exportiert und erstellt
+# Abrechnungen, ändert aber nichts – auch nicht mit einem Token, der "write" hat.
+ROLE_VIEWER = "viewer"
+ROLES = (ROLE_ADMIN, ROLE_USER, ROLE_VIEWER)
 PASSWORD_BYTES = 12
 DEFAULT_TOKEN_NAME = "Import"
 TOKEN_KIND = "API-Token"
@@ -82,7 +85,8 @@ class Admin:
     def group(self, name: str, owner: Record, members=(), description: str | None = None) -> Record:
         """Gruppe von ``owner`` (Eigentümer und Admin) mit weiteren Mitgliedern.
 
-        ``members`` ist eine Liste von (Benutzer, Rolle) mit Rolle "admin" oder "user".
+        ``members`` ist eine Liste von (Benutzer, Rolle) mit Rolle "admin", "user" oder
+        "viewer" (nur lesen).
         Die persönliche Gruppe "Gruppe von <Name>" existiert bereits und wird nur ergänzt.
         """
         group = self.session.ensure(
@@ -111,8 +115,8 @@ class Admin:
         current = {u["id"]: (u.get("pivot") or {}).get("role") for u in members}
         outcome = EXISTING
         if user.id not in current:
-            self.session.client.post(f"/groups/{group.id}/members", {"email": user.label})
-            current[user.id], outcome = ROLE_USER, CREATED
+            self.session.client.post(f"/groups/{group.id}/members", {"email": user.label, "role": role})
+            current[user.id], outcome = role, CREATED
         if current[user.id] != role:
             self.session.client.patch(f"/groups/{group.id}/members/{user.id}", {"role": role})
             outcome = UPDATED if outcome == EXISTING else outcome

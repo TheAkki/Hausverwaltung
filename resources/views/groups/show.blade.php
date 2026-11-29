@@ -40,17 +40,20 @@
                             <tr>
                                 <td class="py-2">{{ $member->name }}</td>
                                 <td class="py-2">{{ $member->email }}</td>
-                                <td class="py-2">{{ $member->pivot->role }}</td>
+                                <td class="py-2" data-member-role="{{ $member->pivot->role }}">{{ \App\Enums\GroupRole::fromPivot($member->pivot->role)->label() }}</td>
                                 @if ($canManage)
                                     <td class="py-2 text-right space-x-2">
-                                        <form method="POST" action="{{ route('groups.members.update', [$group, $member]) }}" class="inline">
+                                        <form method="POST" action="{{ route('groups.members.update', [$group, $member]) }}" class="inline" data-member-role-form>
                                             @csrf
                                             <x-return-section :name="\App\Support\PageSection::GROUP_MEMBERS" />
                                             @method('PATCH')
-                                            <input type="hidden" name="role" value="{{ $member->pivot->role === 'admin' ? 'user' : 'admin' }}">
-                                            <button type="submit" class="text-gray-600 hover:underline">
-                                                {{ $member->pivot->role === 'admin' ? __('Admin entziehen') : __('Zum Admin machen') }}
-                                            </button>
+                                            <select name="role" class="border-gray-300 rounded-md shadow-sm text-sm py-1" aria-label="{{ __('Rolle') }}">
+                                                @foreach (\App\Enums\GroupRole::cases() as $role)
+                                                    @continue($member->id === $group->owner_id && ! $role->canWrite())
+                                                    <option value="{{ $role->value }}" @selected($member->pivot->role === $role->value)>{{ $role->label() }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="text-gray-600 hover:underline">{{ __('Rolle ändern') }}</button>
                                         </form>
                                         @unless ($member->id === $group->owner_id)
                                             <form method="POST" action="{{ route('groups.members.destroy', [$group, $member]) }}" class="inline">
@@ -67,6 +70,9 @@
                     </tbody>
                 </table>
 
+                <p class="text-xs text-gray-500 mb-4">{{ __('„Nur Lesen“: sieht alle Daten der Gruppe, kann exportieren und Abrechnungen erstellen, aber nichts ändern – auch nicht über einen API-Token mit Schreibrecht.') }}</p>
+                <x-input-error :messages="$errors->get('role')" class="mb-4" />
+
                 @if ($canManage)
                     <form method="POST" action="{{ route('groups.members.store', $group) }}" class="flex items-end gap-4">
                         @csrf
@@ -75,6 +81,14 @@
                             <x-input-label for="email" :value="__('Email des Benutzers')" />
                             <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" required />
                             <x-input-error :messages="$errors->get('email')" class="mt-2" />
+                        </div>
+                        <div>
+                            <x-input-label for="role" :value="__('Rolle')" />
+                            <select id="role" name="role" class="mt-1 block border-gray-300 rounded-md shadow-sm">
+                                @foreach (\App\Enums\GroupRole::cases() as $role)
+                                    <option value="{{ $role->value }}" @selected($role === \App\Services\GroupAdministration\GroupMembers::DEFAULT_ROLE)>{{ $role->label() }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <x-primary-button>{{ __('Hinzufügen') }}</x-primary-button>
                     </form>

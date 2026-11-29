@@ -1,3 +1,6 @@
+@php
+    $canEdit = auth()->user()->can('update', $invoiceIssuer);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
@@ -7,7 +10,9 @@
                     <span class="text-base font-normal text-gray-500">({{ $invoiceIssuer->company_name }})</span>
                 @endif
             </h2>
-            <a href="{{ route('invoice-issuers.edit', $invoiceIssuer) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('invoice-issuers.edit', $invoiceIssuer) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
@@ -42,9 +47,11 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-3">
                     <h3 id="{{ \App\Support\PageSection::ISSUER_ACCOUNTS }}" class="font-semibold">{{ __('Kundenaccounts') }}</h3>
-                    <a href="{{ route('invoice-issuer-accounts.create', ['invoice_issuer_id' => $invoiceIssuer->id]) }}" class="text-sm text-gray-600 hover:underline">
-                        {{ __('Neuer Kundenaccount') }}
-                    </a>
+                    @if ($canEdit)
+                        <a href="{{ route('invoice-issuer-accounts.create', ['invoice_issuer_id' => $invoiceIssuer->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neuer Kundenaccount') }}
+                        </a>
+                    @endif
                 </div>
                 <ul class="text-sm divide-y">
                     @forelse ($invoiceIssuer->accounts as $account)
@@ -55,7 +62,9 @@
                                 @if ($account->direct_debit) <span class="text-gray-500">({{ __('Lastschrift') }})</span> @endif
                                 @if ($account->notes) <span class="block text-xs text-gray-500">{{ $account->notes }}</span> @endif
                             </span>
-                            <a href="{{ route('invoice-issuer-accounts.edit', $account) }}" class="text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+                            @if ($canEdit)
+                                <a href="{{ route('invoice-issuer-accounts.edit', $account) }}" class="text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+                            @endif
                         </li>
                     @empty
                         <li class="py-2 text-gray-500">{{ __('Keine Kundenaccounts vorhanden.') }}</li>

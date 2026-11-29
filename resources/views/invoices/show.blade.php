@@ -1,15 +1,23 @@
+@php
+    $canEdit = auth()->user()->can('update', $invoice);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ __('Rechnung') }}: {{ $invoice->invoiceIssuer->fullName() }}
             </h2>
-            <a href="{{ route('invoices.edit', $invoice) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('invoices.edit', $invoice) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
     <div class="py-12">
         <div class="max-w-[1536px] mx-auto sm:px-6 lg:px-8 space-y-6">
+            @unless ($canEdit)
+                <x-read-only-notice />
+            @endunless
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <dl class="grid grid-cols-2 gap-4 text-sm">
                     <div>

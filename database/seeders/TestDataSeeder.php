@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\GroupRole;
 use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Models\Account;
@@ -74,7 +75,14 @@ class TestDataSeeder extends Seeder
     /** Einträge unter "Kategorien". */
     private const CATEGORY_PREFIX = 'Kategorie';
 
-    private const SHAREGROUP_KEYS = ['Name', 'Admins', 'Users', 'Groups', 'Templates', 'Kategorien', self::DOCUMENT_WARNINGS_KEY];
+    private const SHAREGROUP_KEYS = ['Name', self::SHAREGROUP_ADMINS, self::SHAREGROUP_USERS, self::SHAREGROUP_VIEWERS, 'Groups', 'Templates', 'Kategorien', self::DOCUMENT_WARNINGS_KEY];
+
+    /** Mitgliederlisten unter Group-*: Accounts mit Rolle Admin, Benutzer bzw. Viewer (nur Lesen). */
+    private const SHAREGROUP_ADMINS = 'Admins';
+
+    private const SHAREGROUP_USERS = 'Users';
+
+    private const SHAREGROUP_VIEWERS = 'Viewer';
 
     /** Schlüssel, die unter Group-* als Block ("Mieter:") oder einzeln ("Mieter-3:") stehen dürfen. */
     private const SHAREGROUP_KEY_PREFIXES = ['Mieter', 'Rechnungssteller'];
@@ -483,7 +491,7 @@ class TestDataSeeder extends Seeder
             $this->assertKnownSharegroupKeys($sharegroupData, $key === '' ? 'Group' : "Group-{$key}");
 
             $sharegroup = Group::firstOrCreate(['name' => $name], ['owner_id' => $creator->id]);
-            $sharegroup->users()->syncWithoutDetaching([$creator->id => ['role' => 'admin']]);
+            $sharegroup->users()->syncWithoutDetaching([$creator->id => ['role' => GroupRole::Admin->value]]);
             $creator->unsetRelation('groups');
             $sharegroups[(string) $key] = [$sharegroup, $sharegroupData];
         }
@@ -625,14 +633,19 @@ class TestDataSeeder extends Seeder
             }
 
             $sharegroup = Group::firstOrCreate(['name' => $name], ['owner_id' => $creator->id]);
-            $sharegroup->users()->syncWithoutDetaching([$creator->id => ['role' => 'admin']]);
+            $sharegroup->users()->syncWithoutDetaching([$creator->id => ['role' => GroupRole::Admin->value]]);
+            $this->assertViewersOnlyViewers($sharegroupData, $usersByAccountKey, $creator, $name);
 
-            foreach ((array) ($sharegroupData['Admins'] ?? []) as $accountRef) {
-                $this->attachSharegroupMember($sharegroup, $accountRef, $usersByAccountKey, 'admin');
+            foreach ((array) ($sharegroupData[self::SHAREGROUP_ADMINS] ?? []) as $accountRef) {
+                $this->attachSharegroupMember($sharegroup, $accountRef, $usersByAccountKey, GroupRole::Admin);
             }
 
-            foreach ((array) ($sharegroupData['Users'] ?? []) as $accountRef) {
-                $this->attachSharegroupMember($sharegroup, $accountRef, $usersByAccountKey, 'user');
+            foreach ((array) ($sharegroupData[self::SHAREGROUP_USERS] ?? []) as $accountRef) {
+                $this->attachSharegroupMember($sharegroup, $accountRef, $usersByAccountKey, GroupRole::User);
+            }
+
+            foreach ((array) ($sharegroupData[self::SHAREGROUP_VIEWERS] ?? []) as $accountRef) {
+                $this->attachSharegroupMember($sharegroup, $accountRef, $usersByAccountKey, GroupRole::Viewer);
             }
 
             foreach ((array) ($sharegroupData['Groups'] ?? []) as $vgRef) {
@@ -656,16 +669,46 @@ class TestDataSeeder extends Seeder
     /**
      * @param  array<string, User>  $usersByAccountKey
      */
-    private function attachSharegroupMember(Group $group, mixed $accountRef, array $usersByAccountKey, string $role): void
+    private function attachSharegroupMember(Group $group, mixed $accountRef, array $usersByAccountKey, GroupRole $role): void
+    {
+        $group->users()->syncWithoutDetaching([
+            $this->sharegroupMember($group->name, $accountRef, $usersByAccountKey)->id => ['role' => $role->value],
+        ]);
+    }
+
+    /**
+     * @param  array<string, User>  $usersByAccountKey
+     */
+    private function sharegroupMember(string $groupName, mixed $accountRef, array $usersByAccountKey): User
     {
         $key = $this->normalizeReferenceKey((string) $accountRef, 'Account-');
-        $user = $usersByAccountKey[$key] ?? null;
 
-        if ($user === null) {
-            throw new \RuntimeException("Sharegroup \"{$group->name}\": \"{$accountRef}\" referenziert keinen bestehenden Account.");
+        return $usersByAccountKey[$key]
+            ?? throw new \RuntimeException("Sharegroup \"{$groupName}\": \"{$accountRef}\" referenziert keinen bestehenden Account.");
+    }
+
+    /**
+     * Ein Viewer liest nur – er darf nicht zugleich Admin, Benutzer oder der Ersteller
+     * der Gruppe sein (der ist immer Admin). Sonst wäre unklar, welche Rolle gilt.
+     *
+     * @param  array<string, mixed>  $sharegroupData
+     * @param  array<string, User>  $usersByAccountKey
+     */
+    private function assertViewersOnlyViewers(array $sharegroupData, array $usersByAccountKey, User $creator, string $groupName): void
+    {
+        $writerIds = [$creator->id];
+
+        foreach ([self::SHAREGROUP_ADMINS, self::SHAREGROUP_USERS] as $listKey) {
+            foreach ((array) ($sharegroupData[$listKey] ?? []) as $accountRef) {
+                $writerIds[] = $this->sharegroupMember($groupName, $accountRef, $usersByAccountKey)->id;
+            }
         }
 
-        $group->users()->syncWithoutDetaching([$user->id => ['role' => $role]]);
+        foreach ((array) ($sharegroupData[self::SHAREGROUP_VIEWERS] ?? []) as $accountRef) {
+            if (in_array($this->sharegroupMember($groupName, $accountRef, $usersByAccountKey)->id, $writerIds, true)) {
+                throw new \RuntimeException("Sharegroup \"{$groupName}\": \"{$accountRef}\" steht unter Viewer, ist aber schon Admin, User oder Ersteller der Gruppe.");
+            }
+        }
     }
 
     /**

@@ -248,7 +248,7 @@ class TestDataSeederSharegroupMasterDataTest extends TestDataSeederTestCase
             $this->seed(TestDataSeeder::class);
             $this->fail('Der Seed hätte abbrechen müssen.');
         } catch (\RuntimeException $e) {
-            $this->assertStringStartsWith('Group-0: unbekannte Einträge "Buchungen", "Rechnungen". Erlaubt sind: Name, Admins, Users, Groups, Templates, Kategorien, Dokumenten-Warnung, Mieter, Rechnungssteller.', $e->getMessage());
+            $this->assertStringStartsWith('Group-0: unbekannte Einträge "Buchungen", "Rechnungen". Erlaubt sind: Name, Admins, Users, Viewer, Groups, Templates, Kategorien, Dokumenten-Warnung, Mieter, Rechnungssteller.', $e->getMessage());
             $this->assertStringContainsString('Buchungen stehen auf Account-Ebene', $e->getMessage());
         }
 

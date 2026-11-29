@@ -18,18 +18,20 @@ use Illuminate\Http\Request;
 /**
  * Auswahllisten der Formulare für Rechnungen und Serien: Rechnungssteller und ihre
  * Kundenaccounts, Zuordnungen samt Abrechnungsintervallen und Kategorien –
- * jeweils nur, was der Benutzer sehen darf.
+ * jeweils nur, was der Benutzer sehen darf. Zuordnungen zum Anlegen und Bearbeiten
+ * nur aus Gruppen, in denen er schreiben darf (ein Viewer liest nur).
  */
 trait ProvidesInvoiceFormData
 {
     /**
      * @return array<string, mixed>
      */
-    protected function invoiceFormData(Request $request): array
+    protected function invoiceFormData(Request $request, bool $writableOnly = true): array
     {
         $user = $request->user();
 
-        $managementGroups = ManagementGroup::visibleTo($user)->with('managementUnits.rentalUnits.leases.tenants')->get();
+        $managementGroups = ($writableOnly ? ManagementGroup::writableBy($user) : ManagementGroup::visibleTo($user))
+            ->with('managementUnits.rentalUnits.leases.tenants')->get();
 
         $allCostCategories = CostCategory::visibleTo($user)->orderBy('name')->get()->map(fn ($c) => ['id' => $c->id, 'label' => $c->name])->values();
 

@@ -50,7 +50,7 @@ class TenantController extends Controller
      */
     public function create(Request $request): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
 
         return view('tenants.create', compact('userGroups'));
     }
@@ -76,7 +76,7 @@ class TenantController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $tenant = Tenant::create($validated);
 
@@ -104,7 +104,7 @@ class TenantController extends Controller
      */
     public function edit(Request $request, Tenant $tenant): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
 
         return view('tenants.edit', compact('tenant', 'userGroups'));
     }
@@ -130,7 +130,7 @@ class TenantController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $tenant->update($validated);
 

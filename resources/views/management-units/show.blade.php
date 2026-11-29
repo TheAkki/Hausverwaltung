@@ -1,15 +1,23 @@
+@php
+    $canEdit = auth()->user()->can('update', $managementUnit);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ $managementUnit->street }}, {{ $managementUnit->postal_code }} {{ $managementUnit->city }}
             </h2>
-            <a href="{{ route('management-units.edit', $managementUnit) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('management-units.edit', $managementUnit) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
     <div class="py-12">
         <div class="max-w-[1770px] mx-auto sm:px-6 lg:px-8 space-y-6">
+            @unless ($canEdit)
+                <x-read-only-notice />
+            @endunless
             @if ($managementUnit->description)
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                     <p class="text-sm text-gray-700">{{ $managementUnit->description }}</p>
@@ -19,14 +27,16 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Mieteinheiten') }}</h3>
-                    <div class="space-x-3">
-                        <a href="{{ route('leases.create', ['management_unit_id' => $managementUnit->id]) }}" class="text-sm text-gray-600 hover:underline">
-                            {{ __('Neuer Mietvertrag') }}
-                        </a>
-                        <a href="{{ route('rental-units.create', ['management_unit_id' => $managementUnit->id]) }}" class="text-sm text-gray-600 hover:underline">
-                            {{ __('Neue Mieteinheit') }}
-                        </a>
-                    </div>
+                    @if ($canEdit)
+                        <div class="space-x-3">
+                            <a href="{{ route('leases.create', ['management_unit_id' => $managementUnit->id]) }}" class="text-sm text-gray-600 hover:underline">
+                                {{ __('Neuer Mietvertrag') }}
+                            </a>
+                            <a href="{{ route('rental-units.create', ['management_unit_id' => $managementUnit->id]) }}" class="text-sm text-gray-600 hover:underline">
+                                {{ __('Neue Mieteinheit') }}
+                            </a>
+                        </div>
+                    @endif
                 </div>
                 <div class="border border-gray-200 rounded-lg overflow-hidden">
                     <table class="w-full text-sm text-left">

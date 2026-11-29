@@ -268,7 +268,7 @@ class InvoiceController extends Controller
 
         if ($request->filled('lease_id')) {
             $lease = Lease::findOrFail($request->query('lease_id'));
-            $this->authorize('view', $lease);
+            $this->authorize('update', $lease);
             $selectedCostable = "{$lease->getMorphClass()}:{$lease->id}";
             $backTo = route('leases.show', $lease).'#rechnungen';
         }
@@ -295,7 +295,7 @@ class InvoiceController extends Controller
 
         [$costableType, $costableId] = explode(':', $validated['costable']);
         $costable = $this->resolveCostable($costableType, $costableId);
-        $this->authorize('view', $costable);
+        $this->authorize('update', $costable);
 
         $costCategory = CostCategory::findOrFail($validated['cost_category_id']);
         $this->authorize('view', $costCategory);
@@ -337,7 +337,7 @@ class InvoiceController extends Controller
     {
         $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'payments.account');
 
-        return view('invoices.show', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
+        return view('invoices.show', [...$this->invoiceFormData($request, $request->user()->can('update', $invoice)), 'invoice' => $invoice]);
     }
 
     /**
@@ -402,12 +402,11 @@ class InvoiceController extends Controller
     public function completeSeries(Request $request, Invoice $invoice, InvoiceSeriesService $series): RedirectResponse
     {
         abort_if($invoice->costable === null, 422, 'Die Rechnung hat keine Zuordnung.');
+        $this->authorize('update', $invoice);
         abort_unless(in_array($invoice->periodicity, [
             Invoice::PERIODICITY_WEEKLY, Invoice::PERIODICITY_BIWEEKLY, Invoice::PERIODICITY_MONTHLY,
             Invoice::PERIODICITY_QUARTERLY, Invoice::PERIODICITY_YEARLY,
         ], true), 422, 'Serie kann nur bei wiederkehrenden Rechnungen vervollständigt werden.');
-
-        $this->authorize('view', $invoice->costable);
 
         $validated = $request->validate([
             'cost_category_id' => ['required', 'exists:cost_categories,id'],

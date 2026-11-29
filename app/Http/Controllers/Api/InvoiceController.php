@@ -180,7 +180,7 @@ class InvoiceController extends Controller
 
         [$costableType, $costableId] = explode(':', $validated['costable']);
         $costable = $this->resolveCostable($costableType, $costableId);
-        $this->authorize('view', $costable);
+        $this->authorize('update', $costable);
 
         $generateCosts = $request->boolean(self::GENERATE_COSTS, true);
         $costCategory = $generateCosts ? CostCategory::findOrFail($validated['cost_category_id']) : null;
@@ -238,7 +238,7 @@ class InvoiceController extends Controller
 
         [$costableType, $costableId] = explode(':', $validated['costable']);
         $costable = $this->resolveCostable($costableType, $costableId);
-        $this->authorize('view', $costable);
+        $this->authorize('update', $costable);
 
         $resolver = new SeriesInputResolver(CostableManagementGroup::of($costable), $request->user(), ! $request->boolean('disable_amount_cap'));
         $segments = isset($validated['segments']) ? $resolver->segments($validated['segments'], $validated['allocations'] ?? [], 'segments') : [];

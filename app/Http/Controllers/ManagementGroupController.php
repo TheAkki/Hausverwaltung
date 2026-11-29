@@ -49,7 +49,7 @@ class ManagementGroupController extends Controller
      */
     public function create(Request $request): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
 
         return view('management-groups.create', compact('userGroups'));
     }
@@ -66,7 +66,7 @@ class ManagementGroupController extends Controller
             'variable_cost_forecast_mode' => ['nullable', Rule::in(ManagementGroup::VARIABLE_FORECAST_MODES)],
         ]);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $validated['kontosystem_enabled'] = $request->boolean('kontosystem_enabled');
         $validated['variable_cost_forecast_mode'] ??= ManagementGroup::VARIABLE_FORECAST_LAST_BOOKING;
@@ -170,7 +170,7 @@ class ManagementGroupController extends Controller
      */
     public function edit(Request $request, ManagementGroup $managementGroup): View
     {
-        $userGroups = $request->user()->groups;
+        $userGroups = $request->user()->writableGroups();
         $billingTemplates = BillingTemplate::visibleTo($request->user())->orderBy('name')->get();
 
         return view('management-groups.edit', compact('managementGroup', 'userGroups', 'billingTemplates'));
@@ -189,7 +189,7 @@ class ManagementGroupController extends Controller
             'variable_cost_forecast_mode' => ['nullable', Rule::in(ManagementGroup::VARIABLE_FORECAST_MODES)],
         ]);
 
-        abort_unless($request->user()->groups->contains($validated['user_group_id']), 403);
+        abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
         $validated['kontosystem_enabled'] = $request->boolean('kontosystem_enabled');
         $validated['variable_cost_forecast_mode'] ??= $managementGroup->variable_cost_forecast_mode;

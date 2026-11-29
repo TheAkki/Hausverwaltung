@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\GroupRole;
 use App\Observers\UserObserver;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
@@ -80,9 +82,54 @@ class User extends Authenticatable
 
     public function isAdminOf(Group $group): bool
     {
-        $membership = $this->groups->firstWhere('id', $group->id);
+        return $this->roleIn($group->id) === GroupRole::Admin;
+    }
 
-        return $membership !== null && $membership->pivot->role === 'admin';
+    /**
+     * Die Rolle in der Gruppe, null ohne Mitgliedschaft.
+     */
+    public function roleIn(mixed $groupId): ?GroupRole
+    {
+        $membership = $groupId === null ? null : $this->groups->firstWhere('id', (int) $groupId);
+
+        return $membership === null ? null : GroupRole::fromPivot($membership->pivot->role);
+    }
+
+    /**
+     * Die Gruppen, deren Daten der Benutzer ändern darf (Admin oder Benutzer, nicht
+     * Viewer – Konzept.md "### Benutzergruppen"). Aus der schon geladenen Relation
+     * groups, ohne weitere Abfrage.
+     *
+     * @return Collection<int, Group>
+     */
+    public function writableGroups(): Collection
+    {
+        return $this->groups
+            ->filter(fn (Group $group) => GroupRole::fromPivot($group->pivot->role)->canWrite())
+            ->values();
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    public function writableGroupIds(): Collection
+    {
+        return $this->writableGroups()->pluck('id');
+    }
+
+    /**
+     * Ob der Benutzer die Daten der Gruppe ändern darf. Ein Viewer darf das nie,
+     * auch nicht mit einem API-Token, der "Schreiben" hat.
+     */
+    public function canWriteGroup(mixed $groupId): bool
+    {
+        return $this->roleIn($groupId)?->canWrite() ?? false;
+    }
+
+    /** Ob der Benutzer in mindestens einer Gruppe schreiben darf. */
+    public function canWriteAnyGroup(): bool
+    {
+        return $this->writableGroupIds()->isNotEmpty();
     }
 
     /**

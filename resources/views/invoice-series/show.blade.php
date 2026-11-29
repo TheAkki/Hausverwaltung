@@ -1,10 +1,15 @@
+@php
+    $canEdit = auth()->user()->can('update', $invoiceSeries);
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ __('Serie') }}: {{ $invoiceSeries->label() }}
             </h2>
-            <a href="{{ route('invoice-series.edit', $invoiceSeries) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @if ($canEdit)
+                <a href="{{ route('invoice-series.edit', $invoiceSeries) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+            @endif
         </div>
     </x-slot>
 
@@ -89,7 +94,9 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="flex justify-between items-center mb-3">
                     <h3 class="font-semibold">{{ __('Rechnungen der Serie') }}</h3>
-                    <a href="{{ route('invoices.create') }}" class="text-sm text-gray-600 hover:underline">{{ __('Neue Rechnung') }}</a>
+                    @if ($canEdit)
+                        <a href="{{ route('invoices.create') }}" class="text-sm text-gray-600 hover:underline">{{ __('Neue Rechnung') }}</a>
+                    @endif
                 </div>
                 @if ($invoices->isEmpty())
                     <p class="text-sm text-gray-500">{{ __('Noch keine Rechnung gehört zu dieser Serie.') }}</p>

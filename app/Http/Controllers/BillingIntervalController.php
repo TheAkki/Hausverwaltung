@@ -22,7 +22,7 @@ class BillingIntervalController extends Controller
     public function create(Request $request): View
     {
         $managementGroup = ManagementGroup::findOrFail($request->query('management_group_id'));
-        $this->authorize('view', $managementGroup);
+        $this->authorize('update', $managementGroup);
 
         $earliest = $managementGroup->billingIntervals()->orderBy('start_date')->first();
         $latest = $managementGroup->billingIntervals()->orderBy('end_date', 'desc')->first();
@@ -36,7 +36,7 @@ class BillingIntervalController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $managementGroup = ManagementGroup::findOrFail($request->input('management_group_id'));
-        $this->authorize('view', $managementGroup);
+        $this->authorize('update', $managementGroup);
 
         $validated = $request->validate([
             'start_date' => ['required', 'date'],

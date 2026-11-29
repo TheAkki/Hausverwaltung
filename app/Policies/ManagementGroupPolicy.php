@@ -40,7 +40,7 @@ class ManagementGroupPolicy
      */
     public function update(User $user, ManagementGroup $managementGroup): bool
     {
-        return $user->groups->contains($managementGroup->user_group_id);
+        return $user->canWriteGroup($managementGroup->user_group_id);
     }
 
     /**
@@ -48,6 +48,6 @@ class ManagementGroupPolicy
      */
     public function delete(User $user, ManagementGroup $managementGroup): bool
     {
-        return $user->groups->contains($managementGroup->user_group_id);
+        return $user->canWriteGroup($managementGroup->user_group_id);
     }
 }

@@ -21,6 +21,7 @@ class InvoiceIssuerAccountController extends Controller
     {
         $invoiceIssuer = InvoiceIssuer::visibleTo($request->user())
             ->findOrFail($request->query('invoice_issuer_id'));
+        $this->authorize('update', $invoiceIssuer);
 
         return view('invoice-issuer-accounts.create', compact('invoiceIssuer'));
     }
@@ -39,6 +40,7 @@ class InvoiceIssuerAccountController extends Controller
         ]);
 
         $invoiceIssuer = InvoiceIssuer::visibleTo($request->user())->findOrFail($validated['invoice_issuer_id']);
+        $this->authorize('update', $invoiceIssuer);
 
         $validated['direct_debit'] = $request->boolean('direct_debit');
 

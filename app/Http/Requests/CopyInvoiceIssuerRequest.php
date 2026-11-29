@@ -27,7 +27,7 @@ class CopyInvoiceIssuerRequest extends FormRequest
         return [
             self::FIELD_GROUP => [
                 'required', 'integer',
-                Rule::in($this->user()->groups->pluck('id')),
+                Rule::in($this->user()->writableGroupIds()),
                 Rule::notIn([$this->issuer()->user_group_id]),
             ],
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Enums\GroupRole;
 use App\Models\Group;
 use App\Models\User;
 
@@ -21,6 +22,6 @@ class UserObserver
             'owner_id' => $user->id,
         ]);
 
-        $group->users()->attach($user->id, ['role' => 'admin']);
+        $group->users()->attach($user->id, ['role' => GroupRole::Admin->value]);
     }
 }
