@@ -10,6 +10,8 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
 use App\Services\Accounts\AccountLedger;
+use App\Services\Payments\InvoiceTerms;
+use App\Services\Payments\PaymentShares;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -891,13 +893,14 @@ class FinancialOverviewService
         foreach ($costs as $cost) {
             // "Prognostizierte Ausgaben" bucket by period_date: a regular cadence, one
             // value per period, per Wiederholung – unaffected by which exact calendar
-            // day a booking actually happened on. "Gebuchte Ausgaben" bucket by
-            // booking_date instead: the real month the money actually moved, so e.g. two
+            // day a booking actually happened on. "Gebuchte Ausgaben" bucket by the
+            // payment date (PaymentShares::PAID_ON, Zahlungen anteilig auf die Kategorien
+            // umgelegt) instead: the real month the money actually moved, so e.g. two
             // real bookings landing in the same calendar month (a bank booking an
             // installment a few days early/late) correctly sum into that one month,
             // leaving the neighboring month at 0 rather than showing the regular-cadence
             // placeholder amount there.
-            $date = ($dateField === 'booking_date' ? $cost->booking_date : $cost->period_date)
+            $date = ($dateField === PaymentShares::PAID_ON ? $cost->getAttribute(PaymentShares::PAID_ON) : $cost->period_date)
                 ?? $cost->period_date ?? $cost->billingInterval->start_date;
 
             if ($date->year !== $year) {
@@ -973,6 +976,19 @@ class FinancialOverviewService
      */
     public function bookingsByCategory(Collection $costs, int $billingIntervalId): array
     {
+        $paidTerms = [];
+        $isOpen = function (Cost $cost) use (&$paidTerms): bool {
+            $invoice = $cost->invoice;
+
+            if ($invoice === null) {
+                return false;
+            }
+
+            $paidTerms[$invoice->id] ??= InvoiceTerms::openByTerm($invoice);
+
+            return array_key_exists(InvoiceTerms::key($invoice, $cost->period_date), $paidTerms[$invoice->id]);
+        };
+
         $categories = $costs
             ->where('billing_interval_id', $billingIntervalId)
             ->filter(fn (Cost $cost) => $cost->costCategory->is_relevant_for_billing)
@@ -991,7 +1007,7 @@ class FinancialOverviewService
                     'forecast' => $cost->isSeriesForecast(),
                     'amount' => (float) $cost->amount,
                     // Über die Betriebskostenabrechnung verrechnet: nie "offen".
-                    'open' => $cost->isOpen() && ! $cost->isSeriesForecast() && ! $cost->invoice?->settled_via_billing,
+                    'open' => ! $cost->isSeriesForecast() && ! $cost->invoice?->settled_via_billing && $isOpen($cost),
                     'settled_via_billing' => (bool) $cost->invoice?->settled_via_billing,
                 ])->all(),
             ])

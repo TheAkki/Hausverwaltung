@@ -5,7 +5,7 @@ namespace App\Services\Accounts;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
-use App\Models\Cost;
+use App\Models\InvoicePayment;
 use App\Models\RentPayment;
 
 /**
@@ -27,7 +27,7 @@ final class AccountLedgerLabels
             $ids[$entry['type']][] = $entry['id'];
         }
 
-        $costs = Cost::with('invoice.invoiceIssuer', 'costCategory')->findMany($ids[AccountLedger::TYPE_COST] ?? [])->keyBy('id');
+        $invoicePayments = InvoicePayment::with('invoice.invoiceIssuer')->findMany($ids[AccountLedger::TYPE_INVOICE_PAYMENT] ?? [])->keyBy('id');
         $payments = RentPayment::with('leaseInterval.lease.tenants')->findMany($ids[AccountLedger::TYPE_RENT] ?? [])->keyBy('id');
         $transfers = AccountTransfer::with('fromAccount', 'toAccount')
             ->findMany([...($ids[AccountLedger::TYPE_TRANSFER_IN] ?? []), ...($ids[AccountLedger::TYPE_TRANSFER_OUT] ?? [])])->keyBy('id');
@@ -36,7 +36,7 @@ final class AccountLedgerLabels
         $labels = [];
         foreach ($entries as $entry) {
             $labels[self::key($entry)] = match ($entry['type']) {
-                AccountLedger::TYPE_COST => $this->cost($costs->get($entry['id'])),
+                AccountLedger::TYPE_INVOICE_PAYMENT => $this->invoicePayment($invoicePayments->get($entry['id'])),
                 AccountLedger::TYPE_RENT => $this->rent($payments->get($entry['id'])),
                 AccountLedger::TYPE_TRANSFER_IN => $this->transfer($transfers->get($entry['id']), incoming: true),
                 AccountLedger::TYPE_TRANSFER_OUT => $this->transfer($transfers->get($entry['id']), incoming: false),
@@ -59,13 +59,13 @@ final class AccountLedgerLabels
     /**
      * @return array{label: string, detail: ?string, url: ?string}
      */
-    private function cost(?Cost $cost): array
+    private function invoicePayment(?InvoicePayment $payment): array
     {
-        $invoice = $cost?->invoice;
+        $invoice = $payment?->invoice;
 
         return [
             'label' => $invoice?->invoiceIssuer?->fullName() ?? __('Ausgabe'),
-            'detail' => collect([$invoice?->description, $cost?->costCategory?->name])->filter()->implode(' · ') ?: null,
+            'detail' => $invoice?->description ?: null,
             'url' => $invoice === null ? null : route('invoices.show', $invoice),
         ];
     }

@@ -5,8 +5,10 @@
 namespace Tests\Feature\Accounts;
 
 use App\Models\Account;
-use App\Models\Cost;
 use App\Models\CostCategory;
+use App\Models\Invoice;
+use App\Models\InvoiceIssuer;
+use App\Models\InvoicePayment;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\RentPayment;
@@ -55,18 +57,35 @@ trait AccountFixtures
         ]);
     }
 
-    protected function bookedCost(Account $account, float $amount, ?string $bookingDate): Cost
+    /**
+     * KI-generiert: Rechnung mit einer Kostenzeile über $amount; mit $paymentDate bezahlt
+     * vom $account (Konzept.md "#### Zahlungen"). Liefert die Zahlung, ohne Datum null.
+     */
+    protected function bookedCost(Account $account, float $amount, ?string $paymentDate): ?InvoicePayment
     {
-        $cost = $this->managementGroup->costs()->create([
+        $invoice = Invoice::create([
+            'invoice_issuer_id' => InvoiceIssuer::firstOrCreate(
+                ['name' => 'Versorger', 'user_group_id' => $this->managementGroup->user_group_id],
+                ['street' => 'A', 'postal_code' => '1', 'city' => 'B'],
+            )->id,
+            'costable_type' => $this->managementGroup->getMorphClass(),
+            'costable_id' => $this->managementGroup->id,
+            'invoice_date' => self::START,
+            'amount' => $amount,
+            'periodicity' => Invoice::PERIODICITY_ONCE,
+        ]);
+        $invoice->costs()->create([
+            'costable_type' => $this->managementGroup->getMorphClass(),
+            'costable_id' => $this->managementGroup->id,
             'billing_interval_id' => $this->managementGroup->billingIntervals()->first()->id,
             'cost_category_id' => CostCategory::firstOrCreate(['name' => 'Sonstiges'], ['is_relevant_for_billing' => false])->id,
             'amount' => $amount,
             'period_date' => self::START,
-            'booking_date' => $bookingDate,
         ]);
-        $cost->accounts()->attach($account->id, ['amount' => $amount]);
 
-        return $cost;
+        return $paymentDate === null ? null : $invoice->payments()->create([
+            'period_date' => self::START, 'payment_date' => $paymentDate, 'amount' => $amount, 'account_id' => $account->id,
+        ]);
     }
 
     protected function makeLease(): Lease

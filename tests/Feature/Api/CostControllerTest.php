@@ -74,30 +74,6 @@ class CostControllerTest extends TestCase
         $this->assertSame('2026-01-01', Cost::first()->period_date->toDateString());
     }
 
-    public function test_a_booked_cost_row_with_kontosystem_is_linked_to_its_account(): void
-    {
-        $user = $this->apiUser();
-        $managementGroup = $this->makeManagementGroup($user, kontosystem: true);
-        $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
-        $invoice = $this->makeInvoice($user, $managementGroup);
-
-        $this->postJson(route('api.costs.store'), $this->payload($invoice, $managementGroup, [
-            'booking_date' => '2026-01-05', 'account_id' => $account->id, 'period_date' => '2026-01-01',
-        ]))->assertCreated();
-
-        $this->assertSame([$account->id], Cost::first()->accounts->pluck('id')->all());
-    }
-
-    public function test_booking_with_kontosystem_requires_an_account(): void
-    {
-        $user = $this->apiUser();
-        $managementGroup = $this->makeManagementGroup($user, kontosystem: true);
-        $invoice = $this->makeInvoice($user, $managementGroup);
-
-        $this->postJson(route('api.costs.store'), $this->payload($invoice, $managementGroup, ['booking_date' => '2026-01-05']))
-            ->assertUnprocessable()->assertJsonValidationErrors('account_id');
-    }
-
     public function test_the_cost_rows_may_not_exceed_the_invoice_amount(): void
     {
         $user = $this->apiUser();
@@ -140,19 +116,6 @@ class CostControllerTest extends TestCase
         ]))->assertCreated();
     }
 
-    public function test_a_lease_cost_row_may_not_book_on_an_account(): void
-    {
-        $user = $this->apiUser();
-        $lease = $this->makeLease($user);
-        $managementGroup = $lease->rentalUnit->managementUnit->managementGroup;
-        $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
-        $invoice = $this->makeInvoice($user, $managementGroup);
-
-        $this->postJson(route('api.costs.store'), $this->payload($invoice, $managementGroup, [
-            'costable_type' => 'lease', 'costable_id' => $lease->id, 'account_id' => $account->id,
-        ]))->assertUnprocessable()->assertJsonValidationErrors('account_id');
-    }
-
     public function test_a_missing_costable_fails_validation(): void
     {
         $user = $this->apiUser();
@@ -184,41 +147,6 @@ class CostControllerTest extends TestCase
         $this->mock(ForecastRefresher::class, fn (MockInterface $mock) => $mock->shouldReceive('refresh')->once());
 
         $this->postJson(route('api.costs.store'), $this->payload($invoice, $managementGroup))->assertCreated();
-    }
-
-    public function test_a_cost_row_can_be_updated_and_booked_on_an_account(): void
-    {
-        $user = $this->apiUser();
-        $managementGroup = $this->makeManagementGroup($user, kontosystem: true);
-        $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
-        $invoice = $this->makeInvoice($user, $managementGroup);
-        $cost = $this->makeCost($invoice, $managementGroup);
-
-        $this->putJson(route('api.costs.update', $cost), [
-            'billing_interval_id' => $cost->billing_interval_id, 'cost_category_id' => $cost->cost_category_id,
-            'amount' => 90, 'booking_date' => '2026-01-05', 'account_id' => $account->id, 'confirm_booking' => 1,
-        ])->assertOk();
-
-        $cost->refresh();
-        $this->assertEquals(90, $cost->amount);
-        $this->assertSame([$account->id], $cost->accounts->pluck('id')->all());
-    }
-
-    public function test_updating_without_an_account_detaches_it(): void
-    {
-        $user = $this->apiUser();
-        $managementGroup = $this->makeManagementGroup($user, kontosystem: true);
-        $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
-        $invoice = $this->makeInvoice($user, $managementGroup);
-        $cost = $this->makeCost($invoice, $managementGroup);
-        $cost->accounts()->attach($account->id, ['amount' => $cost->amount]);
-
-        $this->putJson(route('api.costs.update', $cost), [
-            'billing_interval_id' => $cost->billing_interval_id, 'cost_category_id' => $cost->cost_category_id,
-            'amount' => 60, 'period_date' => '2026-01-01',
-        ])->assertOk();
-
-        $this->assertCount(0, $cost->fresh()->accounts);
     }
 
     public function test_an_update_may_not_exceed_the_invoice_amount(): void
@@ -306,5 +234,22 @@ class CostControllerTest extends TestCase
             'billing_interval_id' => $managementGroup->billingIntervals()->first()->id,
             'cost_category_id' => CostCategory::first()->id, 'amount' => 50, 'note' => 'Geändert', 'refresh_forecast' => false,
         ])->assertOk()->assertJsonPath('note', 'Geändert');
+    }
+
+    // KI-generiert: Eine Kostenzeile ist reine Zuordnung – Buchungsdatum und Konto gibt es
+    // dort nicht mehr; bezahlt wird über /invoices/{invoice}/payments.
+    public function test_a_cost_row_is_pure_allocation_and_creates_no_payment(): void
+    {
+        $user = $this->apiUser();
+        $managementGroup = $this->makeManagementGroup($user, kontosystem: true);
+        $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
+        $invoice = $this->makeInvoice($user, $managementGroup);
+
+        $this->postJson(route('api.costs.store'), $this->payload($invoice, $managementGroup, [
+            'booking_date' => '2026-01-05', 'account_id' => $account->id, 'period_date' => '2026-01-01',
+        ]))->assertCreated()->assertJsonMissingPath('booking_date');
+
+        $this->assertSame(0, $invoice->payments()->count());
+        $this->assertSame(1, Cost::count());
     }
 }

@@ -9,15 +9,16 @@ use App\Models\InvoiceIssuer;
 use App\Models\ManagementGroup;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\PaysInvoices;
 use Tests\TestCase;
 
 /**
  * Covers Invoice's small presentation helpers (periodicityLabel, managementGroup,
- * costableLabel, isFullyBooked) across all periodicities and costable types.
+ * costableLabel, isFullyPaid) across all periodicities and costable types.
  */
 class InvoiceModelTest extends TestCase
 {
-    use RefreshDatabase;
+    use PaysInvoices, RefreshDatabase;
 
     private function makeInvoice(string $periodicity): Invoice
     {
@@ -29,18 +30,26 @@ class InvoiceModelTest extends TestCase
         ]);
     }
 
-    private function addCostTo(Invoice $invoice, ManagementGroup $managementGroup, ?string $bookingDate): Cost
+    /**
+     * KI-generiert: Kostenzeile eines eigenen Termins; mit $bookingDate bezahlt.
+     */
+    private function addCostTo(Invoice $invoice, ManagementGroup $managementGroup, ?string $bookingDate, string $periodDate = '2026-01-01'): Cost
     {
-        return Cost::create([
+        $cost = Cost::create([
             'invoice_id' => $invoice->id,
             'costable_type' => $managementGroup->getMorphClass(),
             'costable_id' => $managementGroup->id,
             'billing_interval_id' => $managementGroup->billingIntervals()->first()->id,
             'cost_category_id' => CostCategory::firstOrCreate(['name' => 'Test'])->id,
             'amount' => 10,
-            'period_date' => '2026-01-01',
-            'booking_date' => $bookingDate,
+            'period_date' => $periodDate,
         ]);
+
+        if ($bookingDate !== null) {
+            $this->payCost($cost, $bookingDate);
+        }
+
+        return $cost;
     }
 
     public function test_periodicity_labels_are_translated_to_german(): void
@@ -68,39 +77,39 @@ class InvoiceModelTest extends TestCase
         $this->assertSame('Verwaltungseinheit: Teststr 1', $invoice->costableLabel());
     }
 
-    public function test_an_invoice_with_no_cost_rows_at_all_is_not_fully_booked(): void
+    public function test_an_invoice_with_no_cost_rows_at_all_is_not_fully_paid(): void
     {
         $invoice = $this->makeInvoice('once');
 
-        $this->assertFalse($invoice->isFullyBooked());
+        $this->assertFalse($invoice->isFullyPaid());
     }
 
-    public function test_an_invoice_is_fully_booked_once_every_cost_row_has_a_booking_date(): void
+    public function test_an_invoice_is_fully_paid_once_every_term_is_paid(): void
     {
         $user = User::factory()->create();
         $group = $user->groups()->first();
         $managementGroup = ManagementGroup::create(['description' => 'MG', 'user_group_id' => $group->id]);
         $invoice = $this->makeInvoice('monthly');
 
-        $this->addCostTo($invoice, $managementGroup, '2026-01-05');
-        $this->addCostTo($invoice, $managementGroup, '2026-02-05');
+        $this->addCostTo($invoice, $managementGroup, '2026-01-05', '2026-01-01');
+        $this->addCostTo($invoice, $managementGroup, '2026-02-05', '2026-02-01');
         $invoice->refresh();
 
-        $this->assertTrue($invoice->isFullyBooked());
+        $this->assertTrue($invoice->isFullyPaid());
     }
 
-    public function test_an_invoice_with_at_least_one_open_cost_row_is_not_fully_booked(): void
+    public function test_an_invoice_with_at_least_one_open_term_is_not_fully_paid(): void
     {
         $user = User::factory()->create();
         $group = $user->groups()->first();
         $managementGroup = ManagementGroup::create(['description' => 'MG', 'user_group_id' => $group->id]);
         $invoice = $this->makeInvoice('monthly');
 
-        $this->addCostTo($invoice, $managementGroup, '2026-01-05');
-        $this->addCostTo($invoice, $managementGroup, null);
+        $this->addCostTo($invoice, $managementGroup, '2026-01-05', '2026-01-01');
+        $this->addCostTo($invoice, $managementGroup, null, '2026-02-01');
         $invoice->refresh();
 
-        $this->assertFalse($invoice->isFullyBooked());
+        $this->assertFalse($invoice->isFullyPaid());
     }
 
     public function test_a_once_off_invoice_uses_its_own_booking_date_as_range_start_and_has_no_range_end(): void
@@ -120,16 +129,16 @@ class InvoiceModelTest extends TestCase
         $this->assertNull($invoice->bookingRangeEnd());
     }
 
-    public function test_a_recurring_invoices_range_spans_the_earliest_to_latest_booked_cost_ignoring_open_ones(): void
+    public function test_a_recurring_invoices_range_spans_the_earliest_to_latest_payment(): void
     {
         $user = User::factory()->create();
         $group = $user->groups()->first();
         $managementGroup = ManagementGroup::create(['description' => 'MG', 'user_group_id' => $group->id]);
         $invoice = $this->makeInvoice('monthly');
 
-        $this->addCostTo($invoice, $managementGroup, '2026-02-05');
-        $this->addCostTo($invoice, $managementGroup, '2026-01-05');
-        $this->addCostTo($invoice, $managementGroup, null);
+        $this->addCostTo($invoice, $managementGroup, '2026-02-05', '2026-02-01');
+        $this->addCostTo($invoice, $managementGroup, '2026-01-05', '2026-01-01');
+        $this->addCostTo($invoice, $managementGroup, null, '2026-03-01');
         $invoice->refresh();
 
         $this->assertSame('2026-01-05', $invoice->bookingRangeStart()->toDateString());

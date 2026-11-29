@@ -104,7 +104,8 @@ class BackupTest extends TestCase
             'from_account_id' => $accountA->id, 'to_account_id' => $accountB->id,
             'amount' => 50, 'transfer_date' => '2026-03-01', 'comment' => 'Rücklage',
         ]);
-        $invoice->costs()->first()->accounts()->attach($accountA->id, ['amount' => 100]);
+        // KI-generiert: die automatische Zahlung aus dem Buchungsdatum geht auf Girokonto.
+        $invoice->payments()->update(['account_id' => $accountA->id]);
         $lease->leaseIntervals()->first()->rentPayments()->first()->accounts()->attach($accountA->id, ['amount' => 500]);
 
         // Eine manuelle Rechnung mit expliziten Vorkommen.
@@ -223,7 +224,8 @@ class BackupTest extends TestCase
         $giro = $imported->accounts()->where('name', 'Girokonto')->first();
         $this->assertTrue($giro->is_default);
         $this->assertSame(1, AccountTransfer::where('from_account_id', $giro->id)->count());
-        $this->assertSame(100.0, (float) $invoice->costs()->first()->accounts()->first()->pivot->amount);
+        $payment = $invoice->payments()->sole();
+        $this->assertSame([100.0, '2026-02-01', $giro->id], [(float) $payment->amount, $payment->payment_date->toDateString(), $payment->account_id]);
         $this->assertSame(500.0, (float) $lease->leaseIntervals()->first()->rentPayments()->first()->accounts()->first()->pivot->amount);
 
         // Manuelle Rechnung mit Vorkommen, Wartungsvertrag und Kategorien-Zuordnung.

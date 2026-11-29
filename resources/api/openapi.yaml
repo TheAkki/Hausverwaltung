@@ -667,21 +667,25 @@ paths:
       - { name: invoice, in: path, required: true, schema: { type: integer } }
     post:
       tags: [Rechnungen]
-      summary: Tatsächlich erfolgte Abbuchungen buchen (z. B. vom Kontoauszug)
+      summary: Tatsächlich erfolgte Abbuchungen als Zahlungen erfassen (z. B. vom Kontoauszug)
       description: |
-        Jede Abbuchung wird dem kalendarisch nächstgelegenen Termin der Rechnung zugeordnet;
-        dessen offene Prognosezeile wird zur Buchung (echter Betrag, echtes Datum). Fehlt sie,
-        wird eine angelegt. Dieselbe Abbuchung erneut zu senden ändert nichts. Danach werden
-        die offenen Termine nach der letzten Buchung angepasst (`refresh_forecast`, Standard
-        true) – nur bei schwankenden Beträgen (Betragsüberprüfung aus oder mindestens zwei
-        verschiedene gebuchte Beträge einer Kategorie), nach dem Prognosemodus der
-        Verwaltungsgruppe (letzter Betrag, Regression oder keine Prognose).
+        Zahlung und Zuordnung sind getrennt (Konzept.md "#### Zahlungen"): Jede Abbuchung wird
+        eine Zahlung (Datum, Betrag, Konto) eines Termins.
 
-        Bei einer einmaligen Rechnung sind die Abbuchungen Teilzahlungen: Sie ersetzen die
-        automatische Buchung des vollen Betrags am Buchungsdatum, ein nicht bezahlter Rest
-        bleibt als offene Kostenzeile stehen, und mehr als der Rechnungsbetrag je Kategorie
-        wird abgelehnt (422, außer mit `disable_amount_cap`). Teilzahlungen von
-        verschiedenen Konten gehen in getrennten Aufrufen (je ein `account_id`).
+        Einmalige Rechnung: Jede Abbuchung ist eine Zahlung ohne Kategorie (nur `amount`,
+        `allocations` sind hier ein Fehler). Sie ersetzt die automatische Zahlung aus dem
+        Buchungsdatum, ein nicht bezahlter Rest bleibt offen, und mehr als der fällige Betrag
+        wird abgelehnt (422, außer mit `disable_amount_cap`).
+
+        Wiederkehrende Rechnung: Jede Abbuchung gehört zum nächstgelegenen noch offenen Termin
+        (ein an genau diesem Tag schon bezahlter Termin bleibt ihr Termin). Sie setzt dessen
+        Kostenzeilen auf die echten Beträge (`amount` bei genau einer Kategorie, sonst
+        `allocations`) und bezahlt ihn mit der Summe. Danach werden die offenen Termine nach
+        der letzten Zahlung angepasst (`refresh_forecast`, Standard true) – nur bei
+        schwankenden Beträgen, nach dem Prognosemodus der Verwaltungsgruppe.
+
+        Dieselbe Abbuchung erneut zu senden ändert nichts. Zahlungen von verschiedenen Konten
+        gehen in getrennten Aufrufen (je ein `account_id`).
       requestBody:
         required: true
         content:
@@ -709,19 +713,82 @@ paths:
                             amount: { type: number }
                             billing_interval_id: { type: integer, nullable: true, description: 'Nur diesen Anteil an ein Abrechnungsintervall heften' }
                 billing_interval_id: { type: integer, nullable: true, description: 'Alle Anteile an dieses Abrechnungsintervall heften' }
-                account_id: { type: integer, nullable: true, description: 'Konto der hier gebuchten Kostenzeilen (Kontensystem); ohne Angabe das Defaultkonto. Frühere Buchungen behalten ihr Konto' }
+                account_id: { type: integer, nullable: true, description: 'Konto dieser Zahlungen (Kontensystem); ohne Angabe das Defaultkonto. Frühere Zahlungen behalten ihr Konto' }
                 refresh_forecast: { type: boolean, default: true, description: 'false = offene Termine unverändert lassen (z. B. bei Betragsintervallen)' }
       responses:
         '200':
-          description: Die gebuchten Kostenzeilen
+          description: Die erfassten Zahlungen und alle Kostenzeilen der Rechnung
           content:
             application/json:
               schema:
                 type: object
                 properties:
+                  payments: { type: array, items: { $ref: '#/components/schemas/InvoicePayment' } }
                   costs: { type: array, items: { $ref: '#/components/schemas/Cost' } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+
+  /invoices/{invoice}/payments:
+    parameters:
+      - { name: invoice, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Rechnungen]
+      summary: Zahlungen einer Rechnung
+      responses:
+        '200':
+          description: Zahlungen nach Zahlungsdatum
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/InvoicePayment' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Rechnungen]
+      summary: Zahlung erfassen
+      description: |
+        Eine Zahlung (Zahlungsdatum, Betrag, optional Konto) eines Termins. Ohne `period_date`
+        bei einer einmaligen Rechnung ihr einziger Termin, sonst der dem Zahlungsdatum
+        nächstgelegene noch offene. Mehr als der fällige Betrag eines Termins ergibt 422
+        (außer mit `disable_amount_cap`); dieselbe Zahlung erneut zu senden ändert nichts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoicePaymentInput' }
+      responses:
+        '201':
+          description: Die Zahlung
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoicePayment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /invoice-payments/{invoicePayment}:
+    parameters:
+      - { name: invoicePayment, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Rechnungen]
+      summary: Zahlung ändern
+      description: Ohne period_date bleibt die Zahlung bei ihrem Termin – auch wenn er keine Kostenzeile mehr hat (Zahlung ohne Kategorie).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoicePaymentInput' }
+      responses:
+        '200':
+          description: Die geänderte Zahlung
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoicePayment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Rechnungen]
+      summary: Zahlung löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /invoices/{invoice}/tags:
     parameters:
@@ -823,7 +890,7 @@ paths:
     get:
       tags: [Offene Buchungen]
       summary: Offene Buchungen anzeigen
-      description: Noch nicht gebuchte Kostenzeilen und Mietzahlungen, deren Periode bereits begonnen hat (wie die Web-Übersicht "Offene Zahlungen").
+      description: Kostenzeilen von Terminen, die noch nicht vollständig bezahlt sind (`open_amount` ist ihr Anteil am offenen Rest), und noch nicht gebuchte Mietzahlungen, deren Periode bereits begonnen hat (wie die Web-Übersicht "Offene Zahlungen").
       responses:
         '200':
           description: Offene Buchungen
@@ -866,7 +933,7 @@ paths:
     post:
       tags: [Kosten]
       summary: Kostenzeile zu einer Rechnung erstellen
-      description: Die Summe der Kostenzeilen je Periode muss zwischen 0 und dem Rechnungsbetrag liegen – bei einer Rückzahlung (negativer Betrag) also ebenfalls negativ sein (außer bei `disable_amount_cap`). Zuordnung, Abrechnungsintervall und Konto gehören zu einer sichtbaren Verwaltungsgruppe und zueinander; sonst 403 bzw. 422.
+      description: Eine Kostenzeile ist reine Zuordnung (Kategorie, Betrag, Periode, Abrechnungsintervall); Zahlungen stehen unter `/invoices/{invoice}/payments`. Die Summe der Kostenzeilen je Periode muss zwischen 0 und dem Rechnungsbetrag liegen – bei einer Rückzahlung (negativer Betrag) also ebenfalls negativ sein (außer bei `disable_amount_cap`). Zuordnung und Abrechnungsintervall gehören zu einer sichtbaren Verwaltungsgruppe und zueinander; sonst 403 bzw. 422.
       requestBody:
         required: true
         content:
@@ -895,12 +962,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              allOf:
-                - $ref: '#/components/schemas/CostInput'
-                - type: object
-                  properties:
-                    confirm_booking: { type: boolean, description: 'Buchungsabsicht; bei aktivem Kontensystem ist dann account_id Pflicht' }
+            schema: { $ref: '#/components/schemas/CostInput' }
       responses:
         '200': { $ref: '#/components/responses/Cost' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2346,7 +2408,7 @@ paths:
                       type: object
                       properties:
                         date: { type: string, format: date }
-                        type: { type: string, enum: [initial, balance, cost, rent, transfer_in, transfer_out] }
+                        type: { type: string, enum: [initial, balance, invoice_payment, rent, transfer_in, transfer_out] }
                         id: { type: integer }
                         amount: { type: number }
                         balance: { type: number }
@@ -2374,6 +2436,30 @@ paths:
                     expected: { type: number }
                     assigned: { type: number }
                     difference: { type: number }
+  /unassigned-payments:
+    get:
+      tags: [Berichte]
+      summary: Zahlungen ohne Kategorie (Termin ohne Kostenzeile – fehlen in den Auswertungen nach Kategorie)
+      responses:
+        '200':
+          description: Liste, sortiert nach Zahlungsdatum
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    invoice: { type: object, additionalProperties: true }
+                    payment:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        period_date: { type: string, format: date }
+                        payment_date: { type: string, format: date }
+                        amount: { type: number }
+                        account_id: { type: integer, nullable: true }
+                        account: { type: string, nullable: true }
   /management-units/{managementUnit}/billing-intervals/{billingInterval}/statement.pdf:
     get:
       tags: [Berichte]
@@ -2861,7 +2947,7 @@ components:
         costable: { type: string, example: 'management_unit:3', description: 'Zuordnung "<typ>:<id>", typ = management_group | management_unit | rental_unit | lease' }
         billing_interval_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
         cost_category_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
-        account_id: { type: integer, nullable: true, description: 'Konto der gebuchten Kostenzeilen bei aktivem Kontensystem; ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
+        account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
         settled_via_billing:
@@ -2899,7 +2985,7 @@ components:
         recurrence_end: { type: string, format: date, nullable: true, description: 'Letzter möglicher Termin; ohne: bis Ende des Folgejahres. Verboten mit segments' }
         costable: { type: string, example: 'lease:7' }
         billing_interval_id: { type: integer, nullable: true, description: Alle Termine an dieses Abrechnungsintervall heften }
-        account_id: { type: integer, nullable: true, description: 'Konto der gebuchten Kostenzeilen bei aktivem Kontensystem; ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
+        account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
         settled_via_billing:
@@ -2960,6 +3046,7 @@ components:
                   end_date: { type: string, format: date, nullable: true }
                   amount: { type: number }
             costs: { type: array, items: { $ref: '#/components/schemas/Cost' } }
+            payments: { type: array, readOnly: true, description: 'Zahlungen (nur in der Einzelansicht)', items: { $ref: '#/components/schemas/InvoicePayment' } }
             tags: { type: array, readOnly: true, items: { $ref: '#/components/schemas/Tag' } }
 
     CostInput:
@@ -2970,8 +3057,6 @@ components:
         cost_category_id: { type: integer, description: 'Bei Zuordnung "lease" nur Kategorien mit Abrechnungsart "Individuell"' }
         amount: { type: number, description: Vorzeichen wie die Rechnung (negativ bei Rückzahlungen) }
         period_date: { type: string, format: date, nullable: true }
-        booking_date: { type: string, format: date, nullable: true }
-        account_id: { type: integer, nullable: true, description: 'Konto (Kontensystem); verboten bei Zuordnung "lease"' }
         note: { type: string, nullable: true }
         refresh_forecast: { type: boolean, default: true, description: 'false = bei wiederkehrenden Rechnungen keine Prognose-Kostenzeilen ergänzen (Import)' }
     Cost:
@@ -2985,8 +3070,26 @@ components:
             billing_interval_id: { type: integer }
             cost_category_id: { type: integer }
             amount: { type: number }
-            period_date: { type: string, format: date-time }
-            booking_date: { type: string, format: date-time, nullable: true }
+            period_date: { type: string, format: date-time, description: Termin }
+            open_amount: { type: number, readOnly: true, description: 'Nur bei /open-bookings: Anteil am offenen Rest des Termins' }
+    InvoicePayment:
+      allOf:
+        - $ref: '#/components/schemas/Timestamps'
+        - type: object
+          properties:
+            invoice_id: { type: integer }
+            period_date: { type: string, format: date-time, description: Termin }
+            payment_date: { type: string, format: date-time }
+            amount: { type: number }
+            account_id: { type: integer, nullable: true, description: Konto (Kontensystem) }
+    InvoicePaymentInput:
+      type: object
+      required: [payment_date, amount]
+      properties:
+        payment_date: { type: string, format: date }
+        amount: { type: number, description: Vorzeichen wie die Rechnung (negativ bei Rückzahlungen) }
+        account_id: { type: integer, nullable: true, description: 'Konto (Kontensystem); ohne Angabe das Defaultkonto. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
+        period_date: { type: string, format: date, nullable: true, description: 'Termin; nur bei wiederkehrenden Rechnungen, ohne Angabe der nächstgelegene offene' }
     RentPayment:
       allOf:
         - $ref: '#/components/schemas/Timestamps'

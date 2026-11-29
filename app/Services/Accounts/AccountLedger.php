@@ -25,7 +25,8 @@ final class AccountLedger
 
     public const TYPE_BALANCE = 'balance';
 
-    public const TYPE_COST = 'cost';
+    /** Zahlung einer Rechnung (Konzept.md "#### Zahlungen"). */
+    public const TYPE_INVOICE_PAYMENT = 'invoice_payment';
 
     public const TYPE_RENT = 'rent';
 
@@ -49,7 +50,7 @@ final class AccountLedger
     private const TYPE_RANK = [
         self::TYPE_RENT => 0,
         self::TYPE_TRANSFER_IN => 1,
-        self::TYPE_COST => 2,
+        self::TYPE_INVOICE_PAYMENT => 2,
         self::TYPE_TRANSFER_OUT => 3,
     ];
 
@@ -68,7 +69,7 @@ final class AccountLedger
         $ids = $accounts->pluck('id')->all();
         $raw = array_fill_keys($ids, []);
 
-        $this->collectCosts($ids, $raw);
+        $this->collectInvoicePayments($ids, $raw);
         $this->collectRentPayments($ids, $raw);
         $this->collectTransfers($ids, $raw);
         $this->collectBalanceBookings($ids, $raw);
@@ -154,16 +155,14 @@ final class AccountLedger
      * @param  list<int>  $ids
      * @param  array<int, list<array<string, mixed>>>  $raw
      */
-    private function collectCosts(array $ids, array &$raw): void
+    private function collectInvoicePayments(array $ids, array &$raw): void
     {
-        $rows = DB::table('account_cost')
-            ->join('costs', 'costs.id', '=', 'account_cost.cost_id')
-            ->whereIn('account_cost.account_id', $ids)
-            ->whereNotNull('costs.booking_date')
-            ->get(['account_cost.account_id', 'costs.id', 'costs.booking_date', 'account_cost.amount']);
+        $rows = DB::table('invoice_payments')
+            ->whereIn('account_id', $ids)
+            ->get(['account_id', 'id', 'payment_date', 'amount']);
 
         foreach ($rows as $row) {
-            $raw[$row->account_id][] = $this->regular($row->booking_date, self::TYPE_COST, $row->id, -(float) $row->amount);
+            $raw[$row->account_id][] = $this->regular($row->payment_date, self::TYPE_INVOICE_PAYMENT, $row->id, -(float) $row->amount);
         }
     }
 

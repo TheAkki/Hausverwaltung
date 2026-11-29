@@ -56,8 +56,9 @@ class CostSplitTest extends TestCase
             'cost_category_id' => $category->id,
             'amount' => $amount,
             'period_date' => $intervalA->end_date->toDateString(),
-            'booking_date' => $intervalA->end_date->toDateString(),
         ]);
+        // KI-generiert: bezahlt am Periodendatum (Konzept.md "#### Zahlungen").
+        $invoice->payments()->create(['period_date' => $intervalA->end_date->toDateString(), 'payment_date' => $intervalA->end_date->toDateString(), 'amount' => $amount]);
 
         return [$user, $invoice, $cost, $intervalA, $intervalB, $managementGroup, $category];
     }
@@ -83,7 +84,8 @@ class CostSplitTest extends TestCase
         $this->assertSame($intervalB->id, $split->billing_interval_id);
         $this->assertSame($cost->cost_category_id, $split->cost_category_id);
         $this->assertSame($cost->period_date->toDateString(), $split->period_date->toDateString());
-        $this->assertSame($cost->booking_date->toDateString(), $split->booking_date->toDateString());
+        // KI-generiert: Der Termin bleibt bezahlt – die Zahlung gehört zum Termin, nicht zur Zeile.
+        $this->assertTrue($invoice->fresh()->isFullyPaid());
 
         // The total stays exactly the invoice amount – the amount cap is satisfied by
         // construction, regardless of the two rows landing in different intervals.
@@ -117,24 +119,22 @@ class CostSplitTest extends TestCase
         $this->assertSame(1, Cost::where('invoice_id', $invoice->id)->count());
     }
 
-    public function test_splitting_a_cost_line_linked_to_a_konto_carries_the_konto_over_with_its_own_amount(): void
+    // KI-generiert: Zahlungen (samt Konto) bleiben beim Teilen unverändert.
+    public function test_splitting_a_cost_line_leaves_the_payment_and_its_konto_untouched(): void
     {
         [$user, $invoice, $cost, $intervalA, $intervalB, $managementGroup] = $this->makeInvoiceWithCost(1000);
+        $managementGroup->update(['kontosystem_enabled' => true]);
         $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
-        $cost->accounts()->attach($account->id, ['amount' => $cost->amount]);
+        $invoice->payments()->update(['account_id' => $account->id]);
 
         $this->actingAs($user)->post(route('costs.split', $cost), [
             'billing_interval_id' => $intervalB->id,
             'amount' => 400,
         ]);
 
-        $cost->refresh();
-        $this->assertTrue($cost->accounts->contains($account->id));
-        $this->assertSame(600.0, (float) $cost->accounts->first()->pivot->amount);
-
-        $split = Cost::where('invoice_id', $invoice->id)->where('id', '!=', $cost->id)->first();
-        $this->assertTrue($split->accounts->contains($account->id));
-        $this->assertSame(400.0, (float) $split->accounts->first()->pivot->amount);
+        $payment = $invoice->payments()->sole();
+        $this->assertSame([$account->id, 1000.0], [$payment->account_id, (float) $payment->amount]);
+        $this->assertSame(2, $invoice->costs()->count());
     }
 
     // KI-generiert

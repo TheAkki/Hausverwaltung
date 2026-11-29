@@ -17,11 +17,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * REST-API-CRUD für Kostenzeilen (Konzept.md "## API"), gespiegelt von
- * CostController. "split()" (Rechnung splitten) ist bewusst nicht Teil des
+ * CostController. Eine Kostenzeile ist reine Zuordnung; Zahlungen stehen unter
+ * /invoices/{invoice}/payments bzw. /invoices/{invoice}/bookings. "split()" (Rechnung splitten) ist bewusst nicht Teil des
  * API-Minimums und daher hier nicht mit abgedeckt.
  */
 class CostController extends Controller
@@ -48,7 +48,6 @@ class CostController extends Controller
         $managementGroup = $this->managementGroupForCostable(
             $request->input('costable_type'), $request->input('costable_id')
         );
-        $kontosystemEnabled = ! $costableIsLease && ($managementGroup?->kontosystemEnabled() ?? false);
 
         $validated = $request->validate([
             'costable_type' => ['required', 'in:management_group,management_unit,rental_unit,lease'],
@@ -64,30 +63,14 @@ class CostController extends Controller
                 ...($invoice->disable_amount_cap ? [] : [new CostSumWithinInvoiceAmount($existingSum, $invoice->effectiveAmount())]),
             ],
             'period_date' => ['nullable', 'date'],
-            'booking_date' => ['nullable', 'date'],
             'note' => ['nullable', 'string'],
-            'account_id' => [
-                'nullable', 'exists:accounts,id',
-                Rule::prohibitedIf($costableIsLease),
-                Rule::requiredIf($kontosystemEnabled && $request->filled('booking_date')),
-            ],
-        ], [
-            'account_id.required' => 'Bei aktivem Kontensystem muss ein Konto ausgewählt werden, um eine Kostenzeile zu buchen.',
-            'account_id.prohibited' => 'Einem Mietvertrag zugewiesene Kosten gehen nicht in die Kontensystem-Bilanzierung ein und können keinem Konto zugeordnet werden.',
         ]);
 
         // Nur auf eine Zuordnung, die der Benutzer sehen darf – sonst ließen sich
         // Kosten in die Verwaltungsgruppe einer fremden Gruppe buchen.
         $this->authorize('view', $this->costable($validated['costable_type'], $validated['costable_id']));
 
-        $cost = $invoice->costs()->create([
-            ...collect($validated)->except('account_id')->all(),
-            'period_date' => $periodDate,
-        ]);
-
-        if (! empty($validated['account_id'])) {
-            $cost->accounts()->attach($validated['account_id'], ['amount' => $cost->amount]);
-        }
+        $cost = $invoice->costs()->create([...$validated, 'period_date' => $periodDate]);
 
         if ($request->boolean(self::REFRESH_FORECAST, true)) {
             $this->refreshVariableForecast($refresher, $invoice, $cost->costCategory, $cost->id);
@@ -108,7 +91,6 @@ class CostController extends Controller
             ->sum('amount');
 
         $costableIsLease = $cost->costable instanceof Lease;
-        $kontosystemEnabled = ! $costableIsLease && ($cost->managementGroup()?->kontosystemEnabled() ?? false);
 
         $validated = $request->validate([
             'billing_interval_id' => ['required', 'exists:billing_intervals,id'],
@@ -122,27 +104,12 @@ class CostController extends Controller
                 ...($cost->invoice->disable_amount_cap ? [] : [new CostSumWithinInvoiceAmount($existingSum, $cost->invoice->effectiveAmount())]),
             ],
             'period_date' => ['nullable', 'date'],
-            'booking_date' => ['nullable', 'date'],
             'note' => ['nullable', 'string'],
-            'account_id' => [
-                'nullable', 'exists:accounts,id',
-                Rule::prohibitedIf($costableIsLease),
-                Rule::requiredIf($kontosystemEnabled && $request->filled('confirm_booking')),
-            ],
-        ], [
-            'account_id.required' => 'Bei aktivem Kontensystem muss ein Konto ausgewählt werden, um eine Kostenzeile zu buchen.',
-            'account_id.prohibited' => 'Einem Mietvertrag zugewiesene Kosten gehen nicht in die Kontensystem-Bilanzierung ein und können keinem Konto zugeordnet werden.',
         ]);
 
         $invoice = $cost->invoice;
 
-        $cost->update(collect($validated)->except('account_id')->all());
-
-        if (! empty($validated['account_id'])) {
-            $cost->accounts()->sync([$validated['account_id'] => ['amount' => $cost->amount]]);
-        } else {
-            $cost->accounts()->sync([]);
-        }
+        $cost->update($validated);
 
         if ($request->boolean(self::REFRESH_FORECAST, true)) {
             $this->refreshVariableForecast($refresher, $invoice, $cost->costCategory, $cost->id);

@@ -44,7 +44,6 @@ class CostController extends Controller
         $managementGroup = $this->managementGroupForCostable(
             $request->input('costable_type'), $request->input('costable_id')
         );
-        $kontosystemEnabled = ! $costableIsLease && ($managementGroup?->kontosystemEnabled() ?? false);
 
         $validated = $request->validate([
             'costable_type' => ['required', 'in:management_group,management_unit,rental_unit,lease'],
@@ -60,32 +59,13 @@ class CostController extends Controller
                 ...($invoice->disable_amount_cap ? [] : [new CostSumWithinInvoiceAmount($existingSum, $invoice->effectiveAmount())]),
             ],
             'period_date' => ['nullable', 'date'],
-            'booking_date' => ['nullable', 'date'],
-            'account_id' => [
-                'nullable', 'exists:accounts,id',
-                Rule::prohibitedIf($costableIsLease),
-                Rule::requiredIf($kontosystemEnabled && $request->filled('booking_date')),
-            ],
-        ], [
-            'account_id.required' => 'Bei aktivem Kontensystem muss ein Konto ausgewählt werden, um eine Kostenzeile zu buchen.',
-            'account_id.prohibited' => 'Einem Mietvertrag zugewiesene Kosten gehen nicht in die Kontensystem-Bilanzierung ein und können keinem Konto zugeordnet werden.',
         ]);
 
-        // Booked on the Buchungsdatum (booking date) when set, since the Ausgabenübersicht
-        // groups costs by that year and an invoice can be dated in one year but booked/
-        // recognized in the next.
         // Nur auf eine Zuordnung, die der Benutzer sehen darf – sonst ließen sich
         // Kosten in die Verwaltungsgruppe einer fremden Gruppe buchen.
         $this->authorize('view', $this->costable($validated['costable_type'], $validated['costable_id']));
 
-        $cost = $invoice->costs()->create([
-            ...collect($validated)->except('account_id')->all(),
-            'period_date' => $periodDate,
-        ]);
-
-        if (! empty($validated['account_id'])) {
-            $cost->accounts()->attach($validated['account_id'], ['amount' => $cost->amount]);
-        }
+        $cost = $invoice->costs()->create([...$validated, 'period_date' => $periodDate]);
 
         $this->refreshVariableForecast($refresher, $invoice, $cost->costCategory, $cost->id);
 
@@ -107,7 +87,6 @@ class CostController extends Controller
             ->sum('amount');
 
         $costableIsLease = $cost->costable instanceof Lease;
-        $kontosystemEnabled = ! $costableIsLease && ($cost->managementGroup()?->kontosystemEnabled() ?? false);
 
         $validated = $request->validate([
             'billing_interval_id' => ['required', 'exists:billing_intervals,id'],
@@ -121,32 +100,11 @@ class CostController extends Controller
                 ...($cost->invoice->disable_amount_cap ? [] : [new CostSumWithinInvoiceAmount($existingSum, $cost->invoice->effectiveAmount())]),
             ],
             'period_date' => ['nullable', 'date'],
-            'booking_date' => ['nullable', 'date'],
-            // The inline table's Buchungsdatum field always carries a value (the real
-            // booking_date, or a placeholder so the calendar opens to the right month) even
-            // when the user is just editing an unrelated field (Kategorie/Betrag) on a still
-            // open row — so "filled('booking_date')" can't signal booking intent here. The
-            // "Buchen" button instead marks intent explicitly via this field, which is only
-            // present in the submitted data when that specific button triggered the submit.
-            'account_id' => [
-                'nullable', 'exists:accounts,id',
-                Rule::prohibitedIf($costableIsLease),
-                Rule::requiredIf($kontosystemEnabled && $request->filled('confirm_booking')),
-            ],
-        ], [
-            'account_id.required' => 'Bei aktivem Kontensystem muss ein Konto ausgewählt werden, um eine Kostenzeile zu buchen.',
-            'account_id.prohibited' => 'Einem Mietvertrag zugewiesene Kosten gehen nicht in die Kontensystem-Bilanzierung ein und können keinem Konto zugeordnet werden.',
         ]);
 
         $invoice = $cost->invoice;
 
-        $cost->update(collect($validated)->except('account_id')->all());
-
-        if (! empty($validated['account_id'])) {
-            $cost->accounts()->sync([$validated['account_id'] => ['amount' => $cost->amount]]);
-        } else {
-            $cost->accounts()->sync([]);
-        }
+        $cost->update($validated);
 
         $this->refreshVariableForecast($refresher, $invoice, $cost->costCategory, $cost->id);
 
@@ -158,7 +116,7 @@ class CostController extends Controller
      * Rechnung zu splitten. Das Splitten muss auch auf unterschiedliche
      * Abrechnungsintervalle sein."): spaltet einen Teilbetrag der gegebenen Kostenzeile
      * in eine neue, ansonsten identische Kostenzeile ab (gleiche Zuordnung, Kategorie,
-     * Periode, Buchungsdatum), die einem ANDEREN Abrechnungsintervall zugewiesen wird.
+     * Periode), die einem ANDEREN Abrechnungsintervall zugewiesen wird.
      * Bewusst additiv statt über CostSumWithinInvoiceAmount validiert: die ursprüngliche
      * Kostenzeile wird um exakt denselben Betrag reduziert, um den die neue Zeile
      * anwächst – die Summe (und damit der Rechnungsbetrag-Deckel) bleibt dadurch
@@ -187,20 +145,11 @@ class CostController extends Controller
             'amount.lt' => $boundsMessage,
         ]);
 
-        // Ein bereits verknüpftes Konto (Kontensystem) betrifft immer noch dasselbe reale
-        // Bankereignis, nur eben auf zwei Kostenzeilen aufgeteilt – geht daher mit auf die
-        // neue Zeile über, mit dem jeweils eigenen Teilbetrag als Pivot-"amount" (sonst
-        // spiegelt sich die Aufteilung nicht in der Kontensystem-Bilanzierung wider und die
-        // alte Zeile bliebe dort weiter mit ihrem vollen Ursprungsbetrag verbucht).
-        $accountId = $cost->accounts()->value('accounts.id');
-
+        // Zahlungen bleiben unberührt: Sie gehören zum Termin, nicht zur Kostenzeile, und der
+        // Termin behält seine Summe (Konzept.md "#### Zahlungen").
         $cost->update(['amount' => round($cost->amount - $validated['amount'], 2)]);
 
-        if ($accountId !== null) {
-            $cost->accounts()->sync([$accountId => ['amount' => $cost->amount]]);
-        }
-
-        $split = Cost::create([
+        Cost::create([
             'invoice_id' => $cost->invoice_id,
             'costable_type' => $cost->costable_type,
             'costable_id' => $cost->costable_id,
@@ -208,13 +157,8 @@ class CostController extends Controller
             'cost_category_id' => $cost->cost_category_id,
             'amount' => $validated['amount'],
             'period_date' => $cost->period_date,
-            'booking_date' => $cost->booking_date,
             'note' => $cost->note,
         ]);
-
-        if ($accountId !== null) {
-            $split->accounts()->attach($accountId, ['amount' => $split->amount]);
-        }
 
         return redirect()->route('invoices.show', $cost->invoice);
     }

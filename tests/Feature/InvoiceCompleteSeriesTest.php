@@ -77,13 +77,12 @@ class InvoiceCompleteSeriesTest extends TestCase
         );
         $this->assertSame('2027-12-05', $costs->last()->period_date->toDateString());
 
-        // The pre-existing January row is untouched (still has no booking_date change).
+        // The pre-existing January row is untouched.
         $january = $costs->first(fn ($c) => $c->period_date->toDateString() === '2026-01-05');
         $this->assertNotNull($january);
-        $this->assertNull($january->booking_date);
 
-        // Newly generated rows also start unbooked, so each can be confirmed individually.
-        $this->assertTrue($costs->every(fn ($c) => $c->isOpen()));
+        // KI-generiert: Neue Termine starten unbezahlt (keine Zahlung), jeder wird einzeln bezahlt.
+        $this->assertSame(0, $invoice->payments()->count());
 
         Carbon::setTestNow();
     }

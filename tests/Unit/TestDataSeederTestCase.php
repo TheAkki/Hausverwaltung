@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\PaysInvoices;
 use Tests\TestCase;
 
 /**
@@ -14,7 +15,7 @@ use Tests\TestCase;
  */
 abstract class TestDataSeederTestCase extends TestCase
 {
-    use RefreshDatabase;
+    use PaysInvoices, RefreshDatabase;
 
     protected string $path;
 

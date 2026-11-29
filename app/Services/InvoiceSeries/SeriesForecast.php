@@ -250,7 +250,6 @@ final class SeriesForecast
                 'cost_category_id' => $allocation->cost_category_id,
                 'amount' => $part,
                 'period_date' => $term['date'],
-                'booking_date' => null,
             ]);
         }
     }

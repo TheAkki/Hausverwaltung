@@ -8,25 +8,33 @@ use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\RentPayment;
 use App\Models\User;
+use App\Services\Payments\InvoiceTerms;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * "Offene Zahlungen"/"offene Buchungen": every Cost (Ausgabe) and RentPayment
- * (Einnahme) that is still unbooked (booking_date null) and whose period has already
+ * "Offene Zahlungen"/"offene Buchungen": every Cost (Ausgabe) of a not yet fully paid
+ * Termin and every RentPayment (Einnahme) that is still unbooked, whose period has already
  * started, across all management groups visible to the given user. Shared by the web
  * overview (OpenPaymentController) and the REST API.
  */
 class OpenPaymentFinder
 {
+    /** Attribut der Kostenzeilen mit ihrem offenen Anteil. */
+    public const OPEN_AMOUNT = 'open_amount';
+
     /**
+     * Kostenzeilen der Termine bis heute, die noch nicht vollständig bezahlt sind
+     * (Konzept.md "#### Zahlungen"). "open_amount" ist der offene Rest des Termins,
+     * im Verhältnis der Kostenzeilen auf sie verteilt.
+     *
      * @return Collection<int, Cost>
      */
     public function costs(User $user): Collection
     {
         [$managementGroupIds, $managementUnitIds, $rentalUnitIds] = $this->visibleIds($user);
 
-        return Cost::query()
-            ->whereNull('booking_date')
+        $costs = Cost::query()
+            ->whereNotNull('invoice_id')
             // Die Prognose einer Serie wird nie gebucht (Konzept.md "#### Serie").
             ->whereNull('invoice_series_id')
             ->whereDate('period_date', '<=', now())
@@ -37,9 +45,38 @@ class OpenPaymentFinder
                     ->orWhere(fn ($q) => $q->where('costable_type', 'management_unit')->whereIn('costable_id', $managementUnitIds))
                     ->orWhere(fn ($q) => $q->where('costable_type', 'rental_unit')->whereIn('costable_id', $rentalUnitIds));
             })
-            ->with('invoice.invoiceIssuer', 'costCategory', 'costable')
+            ->whereHas('invoice', fn ($invoices) => InvoiceTerms::whereHasOpenTerm($invoices))
+            ->with('invoice.invoiceIssuer', 'invoice.costs', 'invoice.payments', 'costCategory', 'costable')
             ->orderBy('period_date')
+            ->orderBy('id')
             ->get();
+
+        $open = $costs->filter(fn (Cost $cost) => $this->withOpenAmount($cost))->values();
+
+        // Kostenzeilen und Zahlungen der Rechnung wurden nur zum Rechnen gebraucht.
+        $open->each(fn (Cost $cost) => $cost->invoice->unsetRelation('costs')->unsetRelation('payments'));
+
+        return $open;
+    }
+
+    /**
+     * Setzt "open_amount" (Anteil der Zeile am offenen Rest ihres Termins); false, wenn
+     * der Termin bezahlt ist.
+     */
+    private function withOpenAmount(Cost $cost): bool
+    {
+        $invoice = $cost->invoice;
+        $key = InvoiceTerms::key($invoice, $cost->period_date);
+        $open = InvoiceTerms::openByTerm($invoice)[$key] ?? null;
+
+        if ($open === null) {
+            return false;
+        }
+
+        $due = InvoiceTerms::dueByTerm($invoice)[$key];
+        $cost->setAttribute(self::OPEN_AMOUNT, round((float) $cost->amount * $open / $due, InvoiceTerms::DECIMALS));
+
+        return true;
     }
 
     /**

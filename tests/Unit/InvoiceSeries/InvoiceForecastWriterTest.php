@@ -71,13 +71,19 @@ class InvoiceForecastWriterTest extends TestCase
     }
 
     // KI-generiert
-    public function test_a_one_off_row_inherits_the_booking_date_and_keeps_no_recurrence(): void
+    public function test_a_one_off_invoice_is_paid_on_its_booking_date_and_keeps_no_recurrence(): void
     {
         $invoice = $this->invoice(['periodicity' => Invoice::PERIODICITY_ONCE, 'booking_date' => '2026-02-03']);
         $this->writer()->writeAllocations($invoice, $this->managementGroup, '2026-02-03', null, [new CostAllocation(100, $this->interest)]);
 
-        $this->assertSame('2026-02-03', Cost::sole()->booking_date->toDateString());
+        // KI-generiert: automatische Zahlung über den fälligen Betrag (Konzept.md "#### Zahlungen").
+        $payment = $invoice->payments()->sole();
+        $this->assertSame(['2026-02-03', '2026-02-03', 100.0], [$payment->period_date->toDateString(), $payment->payment_date->toDateString(), (float) $payment->amount]);
         $this->assertNull($invoice->fresh()->recurrence_start);
+
+        // Ein zweites Schreiben legt keine zweite Zahlung an.
+        $this->writer()->writeAllocations($invoice, $this->managementGroup, '2026-02-03', null, [new CostAllocation(100, $this->interest)]);
+        $this->assertSame(1, $invoice->payments()->count());
     }
 
     // KI-generiert

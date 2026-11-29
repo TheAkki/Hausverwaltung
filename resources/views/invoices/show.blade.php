@@ -52,6 +52,8 @@
                 @include('invoices._receipt')
             </div>
 
+            @include('invoices._payments')
+
             @include('invoices._costs')
 
             @if ($invoice->periodicity === 'manual' && $invoice->occurrences->isNotEmpty())

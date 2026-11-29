@@ -6,14 +6,16 @@ namespace Tests\Unit;
 
 use App\Models\Cost;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use Database\Seeders\CostCategorySeeder;
 use Database\Seeders\TestDataSeeder;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * "Konto" einer Rechnung in den Seed-Daten (Konzept.md "## Testdaten"): Mit aktivem
- * Kontensystem gehen die gebuchten Kostenzeilen auf dieses Konto, ohne Angabe auf das
- * Defaultkonto; ohne Kontensystem bricht ein "Konto" den Seed ab.
+ * Kontensystem gehen die Zahlungen der Rechnung (hier die automatische aus dem
+ * Buchungsdatum) auf dieses Konto, ohne Angabe auf das Defaultkonto; ohne Kontensystem
+ * bricht ein "Konto" den Seed ab.
  */
 class TestDataSeederCostAccountsTest extends TestDataSeederTestCase
 {
@@ -83,7 +85,8 @@ class TestDataSeederCostAccountsTest extends TestDataSeederTestCase
      */
     private function accountNamesOfTheBookedCost(): array
     {
-        return Cost::whereNotNull('booking_date')->sole()->accounts()->pluck('name')->all();
+        // KI-generiert: Konten der Zahlungen (Konzept.md "#### Zahlungen").
+        return InvoicePayment::with('account')->get()->map(fn (InvoicePayment $payment) => $payment->account?->name)->filter()->values()->all();
     }
 
     private function assertSeedFails(string $message, callable $seed): void
@@ -102,7 +105,7 @@ class TestDataSeederCostAccountsTest extends TestDataSeederTestCase
         $this->seedWith('Konto: Konto-2');
 
         $this->assertSame(['Kasse'], $this->accountNamesOfTheBookedCost());
-        $this->assertEqualsWithDelta(7.0, (float) Cost::sole()->accounts()->sole()->pivot->amount, 0.001);
+        $this->assertEqualsWithDelta(7.0, (float) InvoicePayment::sole()->amount, 0.001);
     }
 
     // KI-generiert
@@ -118,7 +121,8 @@ class TestDataSeederCostAccountsTest extends TestDataSeederTestCase
     {
         $this->seedWith('Konto: Konto-2', buchungsdatum: '');
 
-        $this->assertSame(0, Cost::sole()->accounts()->count());
+        $this->assertSame(0, InvoicePayment::count());
+        $this->assertSame(1, Cost::count());
     }
 
     // KI-generiert

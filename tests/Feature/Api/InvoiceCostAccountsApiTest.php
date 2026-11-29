@@ -5,9 +5,9 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Account;
-use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Models\ManagementGroup;
 use App\Models\User;
 use Database\Seeders\CostCategorySeeder;
@@ -17,9 +17,9 @@ use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
 /**
- * Konto der gebuchten Kostenzeilen beim Anlegen einer Rechnung und beim Buchen von
- * Abbuchungen über die API ("account_id"; ohne Angabe das Defaultkonto) – dieselbe
- * Logik wie der Seeder (CostAccounts).
+ * Konto der Zahlungen beim Anlegen einer Rechnung (automatische Zahlung aus dem
+ * Buchungsdatum) und beim Buchen von Abbuchungen über die API ("account_id"; ohne
+ * Angabe das Defaultkonto) – dieselbe Logik wie der Seeder (PaymentAccounts).
  */
 class InvoiceCostAccountsApiTest extends TestCase
 {
@@ -83,11 +83,13 @@ class InvoiceCostAccountsApiTest extends TestCase
     }
 
     /**
-     * @return list<string>
+     * KI-generiert: Konten der Zahlungen der Rechnung.
+     *
+     * @return list<?string>
      */
-    private function accountNames(Cost $cost): array
+    private function accountNames(Invoice $invoice): array
     {
-        return $cost->accounts()->pluck('name')->all();
+        return $invoice->payments()->with('account')->get()->map(fn (InvoicePayment $payment) => $payment->account?->name)->all();
     }
 
     // KI-generiert
@@ -95,7 +97,7 @@ class InvoiceCostAccountsApiTest extends TestCase
     {
         $id = $this->postJson(route('api.invoices.store'), $this->bookedOnce())->assertCreated()->json('id');
 
-        $this->assertSame(['Giro'], $this->accountNames(Invoice::findOrFail($id)->costs()->sole()));
+        $this->assertSame(['Giro'], $this->accountNames(Invoice::findOrFail($id)));
     }
 
     // KI-generiert
@@ -103,9 +105,9 @@ class InvoiceCostAccountsApiTest extends TestCase
     {
         $id = $this->postJson(route('api.invoices.store'), $this->bookedOnce(['account_id' => $this->cash->id]))->assertCreated()->json('id');
 
-        $cost = Invoice::findOrFail($id)->costs()->sole();
-        $this->assertSame(['Kasse'], $this->accountNames($cost));
-        $this->assertEqualsWithDelta(40.0, (float) $cost->accounts()->sole()->pivot->amount, 0.001);
+        $invoice = Invoice::findOrFail($id);
+        $this->assertSame(['Kasse'], $this->accountNames($invoice));
+        $this->assertEqualsWithDelta(40.0, (float) $invoice->payments()->sole()->amount, 0.001);
     }
 
     // KI-generiert
@@ -118,7 +120,7 @@ class InvoiceCostAccountsApiTest extends TestCase
 
         $id = $this->postJson(route('api.invoices.store'), $payload)->assertCreated()->json('id');
 
-        $this->assertSame(['Kasse'], $this->accountNames(Invoice::findOrFail($id)->costs()->sole()));
+        $this->assertSame(['Kasse'], $this->accountNames(Invoice::findOrFail($id)));
     }
 
     // KI-generiert
@@ -126,7 +128,7 @@ class InvoiceCostAccountsApiTest extends TestCase
     {
         $id = $this->postJson(route('api.invoices.store'), $this->bookedOnce(['booking_date' => null]))->assertCreated()->json('id');
 
-        $this->assertSame([], $this->accountNames(Invoice::findOrFail($id)->costs()->sole()));
+        $this->assertSame([], $this->accountNames(Invoice::findOrFail($id)));
     }
 
     // KI-generiert
@@ -164,7 +166,7 @@ class InvoiceCostAccountsApiTest extends TestCase
 
         $id = $this->postJson(route('api.invoices.store'), $this->bookedOnce(['costable' => "lease:{$lease->id}"]))->assertCreated()->json('id');
 
-        $this->assertSame([], $this->accountNames(Invoice::findOrFail($id)->costs()->sole()));
+        $this->assertSame([null], $this->accountNames(Invoice::findOrFail($id)));
     }
 
     // KI-generiert
@@ -190,11 +192,10 @@ class InvoiceCostAccountsApiTest extends TestCase
 
         $book('2026-01-02', ['account_id' => $this->cash->id]);
         $book('2026-02-02');
+        // Erneut ohne Konto: die frühere Zahlung behält ihr Konto.
         $book('2026-01-02');
 
-        $byMonth = $invoice->costs()->whereNotNull('booking_date')->orderBy('period_date')->get();
-        $this->assertSame([['Kasse'], ['Giro']], $byMonth->map(fn (Cost $cost) => $this->accountNames($cost))->all());
-        $this->assertSame(0, $invoice->costs()->whereNull('booking_date')->has('accounts')->count());
+        $this->assertSame(['Kasse', 'Giro'], $this->accountNames($invoice));
     }
 
     // KI-generiert
@@ -216,6 +217,6 @@ class InvoiceCostAccountsApiTest extends TestCase
         $late = $this->managementGroup->accounts()->create(['name' => 'Spät', 'start_date' => '2026-05-01']);
 
         $this->postJson(route('api.invoices.store'), $this->bookedOnce(['account_id' => $late->id]))
-            ->assertUnprocessable()->assertJsonValidationErrors('booking_date');
+            ->assertUnprocessable()->assertJsonValidationErrors(InvoicePayment::FIELD_PAYMENT_DATE);
     }
 }

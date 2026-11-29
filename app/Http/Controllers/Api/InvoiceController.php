@@ -16,7 +16,7 @@ use App\Models\Tag;
 use App\Rules\DateAfterField;
 use App\Rules\SameSignAs;
 use App\Services\Accounts\AccountInput;
-use App\Services\Accounts\CostAccounts;
+use App\Services\Accounts\PaymentAccounts;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
@@ -194,7 +194,7 @@ class InvoiceController extends Controller
         $account = $this->requestedAccount($validated, $costable);
 
         $invoice = Invoice::create([
-            ...collect($validated)->except([InvoiceReceipts::FIELD_FILES, self::GENERATE_COSTS, CostAccounts::FIELD_ACCOUNT])->all(),
+            ...collect($validated)->except([InvoiceReceipts::FIELD_FILES, self::GENERATE_COSTS, PaymentAccounts::FIELD_ACCOUNT])->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $validated['periodicity'] === Invoice::PERIODICITY_MANUAL
@@ -215,7 +215,7 @@ class InvoiceController extends Controller
             $this->rejectInvalidSeries(fn () => $series->write($invoice, $costable, $costCategory));
         }
 
-        app(CostAccounts::class)->assignBooked($invoice, $account);
+        app(PaymentAccounts::class)->assignToInvoice($invoice, $account);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
         return response()->json($invoice->load('tags', 'receipts'), 201);
@@ -246,7 +246,7 @@ class InvoiceController extends Controller
         $account = $this->requestedAccount($validated, $costable);
 
         $invoice = Invoice::create([
-            ...collect($validated)->except([InvoiceReceipts::FIELD_FILES, 'allocations', 'segments', 'billing_interval_id', CostAccounts::FIELD_ACCOUNT])->all(),
+            ...collect($validated)->except([InvoiceReceipts::FIELD_FILES, 'allocations', 'segments', 'billing_interval_id', PaymentAccounts::FIELD_ACCOUNT])->all(),
             'costable_type' => $costable->getMorphClass(),
             'costable_id' => $costable->getKey(),
             'amount' => $segments !== [] ? $segments[0]->amount : $validated['amount'],
@@ -255,7 +255,7 @@ class InvoiceController extends Controller
         $this->attachUpload($request, $invoice);
 
         $this->writeSeries($invoice, $costable, $validated, $resolver, $segments, $writer, $refresher);
-        app(CostAccounts::class)->assignBooked($invoice, $account);
+        app(PaymentAccounts::class)->assignToInvoice($invoice, $account);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
         return response()->json($invoice->fresh()->load('costs', 'tags', 'receipts'), 201);
@@ -316,7 +316,7 @@ class InvoiceController extends Controller
      */
     private function requestedAccount(array $validated, Model $costable): ?Account
     {
-        $accountId = $validated[CostAccounts::FIELD_ACCOUNT] ?? null;
+        $accountId = $validated[PaymentAccounts::FIELD_ACCOUNT] ?? null;
 
         return $accountId === null ? null : AccountInput::accountOf(CostableManagementGroup::of($costable), $accountId);
     }
@@ -354,7 +354,7 @@ class InvoiceController extends Controller
             'costable' => ['required', 'string'],
             'billing_interval_id' => ['nullable', 'integer'],
             // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.
-            CostAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
+            PaymentAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
             'disable_amount_cap' => ['boolean'],
             // Ohne Angabe nach der Zuordnung vorbelegt (InvoiceObserver), beim Bearbeiten unverändert.
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
@@ -376,7 +376,7 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice): JsonResponse
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'payments');
 
         return response()->json($invoice);
     }
@@ -492,7 +492,7 @@ class InvoiceController extends Controller
             'billing_interval_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:cost_categories,id'],
             // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.
-            CostAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
+            PaymentAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
         ]);
     }
 

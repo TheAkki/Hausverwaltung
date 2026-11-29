@@ -4,30 +4,35 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Account;
-use App\Models\BillingInterval;
-use App\Models\Cost;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Services\Accounts\AccountInput;
-use App\Services\Accounts\CostAccounts;
+use App\Services\Accounts\PaymentAccounts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\ForecastRefresher;
-use App\Services\InvoiceSeries\InvalidPaymentException;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
-use App\Services\InvoiceSeries\PartialPayment;
-use App\Services\InvoiceSeries\PartialPayments;
 use App\Services\InvoiceSeries\SeriesInputResolver;
+use App\Services\Payments\InvalidPaymentException;
+use App\Services\Payments\InvoicePayments;
+use App\Services\Payments\PaymentInput;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Tatsächlich erfolgte Abbuchungen einer Rechnung buchen (z. B. vom Kontoauszug):
- * je Abbuchung Datum und Betrag (bzw. Beträge je Kategorie). Der Server ordnet jede
- * Abbuchung dem nächstgelegenen Termin zu und macht aus dessen offener Prognosezeile
- * eine Buchung – dieselbe Logik wie der Seeder (InvoiceBookingRecorder). Danach passt
- * der ForecastRefresher die offenen Termine an (Prognosemodus der Verwaltungsgruppe).
+ * Tatsächlich erfolgte Abbuchungen einer Rechnung (z. B. vom Kontoauszug) als Zahlungen
+ * erfassen (Konzept.md "#### Zahlungen"): je Abbuchung Datum und Betrag, bei einer
+ * wiederkehrenden Rechnung optional Beträge je Kategorie. Dieselbe Logik wie der Seeder:
+ *
+ * - Einmalige Rechnung: jede Abbuchung ist eine Zahlung (ohne Kategorie); ein Rest bleibt
+ *   offen, mehr als der Rechnungsbetrag ist ein Fehler (außer ohne Betragsprüfung).
+ * - Wiederkehrende Rechnung: jede Abbuchung gehört zum nächstgelegenen offenen Termin,
+ *   setzt dessen Kostenzeilen auf die echten Beträge (InvoiceBookingRecorder) und
+ *   bezahlt ihn mit der Summe. Danach passt der ForecastRefresher die offenen Termine an.
+ *
  * Dieselbe Abbuchung erneut zu senden ändert nichts. Mit aktivem Kontensystem gehen die
- * gebuchten Zeilen auf "account_id", sonst auf das Defaultkonto (CostAccounts).
+ * Zahlungen auf "account_id", sonst auf das Defaultkonto (PaymentAccounts).
  */
 class InvoiceBookingController extends Controller
 {
@@ -37,59 +42,74 @@ class InvoiceBookingController extends Controller
      */
     public const REFRESH_FORECAST = 'refresh_forecast';
 
-    public function store(Request $request, Invoice $invoice, InvoiceBookingRecorder $recorder, ForecastRefresher $refresher, CostAccounts $costAccounts): JsonResponse
+    public function store(Request $request, Invoice $invoice, InvoiceBookingRecorder $recorder, ForecastRefresher $refresher, InvoicePayments $payments): JsonResponse
     {
         $this->authorize('update', $invoice);
         $validated = $request->validate($this->rules());
-        $accountId = $validated[CostAccounts::FIELD_ACCOUNT] ?? null;
+        $accountId = $validated[PaymentAccounts::FIELD_ACCOUNT] ?? null;
         $account = $accountId === null ? null : AccountInput::accountOf(CostableManagementGroup::of($invoice->costable), $accountId);
+        $checkAmount = ! $invoice->disable_amount_cap;
 
-        $resolver = new SeriesInputResolver(CostableManagementGroup::of($invoice->costable), $request->user(), checkSums: false);
-        $pin = $resolver->interval($validated['billing_interval_id'] ?? null, 'billing_interval_id');
-        if ($invoice->periodicity === Invoice::PERIODICITY_ONCE) {
-            return response()->json(['costs' => $this->recordPartialPayments($invoice, $validated, $resolver, $account, $pin)]);
+        try {
+            $recorded = $invoice->periodicity === Invoice::PERIODICITY_ONCE
+                ? $payments->record($invoice, $this->oncePayments($validated, $account), $checkAmount)
+                : $this->recordRecurring($request, $invoice, $validated, $recorder, $payments, $account, $checkAmount);
+        } catch (InvalidPaymentException $exception) {
+            throw ValidationException::withMessages(['bookings' => $exception->getMessage()]);
         }
 
-        $anchor = InvoiceBookingRecorder::anchorOf($invoice);
-        $booked = collect();
-
-        foreach ($validated['bookings'] as $i => $booking) {
-            $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations");
-            $booked = $booked->merge($recorder->record($invoice, $invoice->costable, $anchor, $booking['booking_date'], $allocations, $pin));
-        }
-
-        $booked = $booked->map->fresh();
-        $costAccounts->assignTo($invoice->costable, $booked, $account);
-
-        if ($request->boolean(self::REFRESH_FORECAST, true)) {
+        if ($invoice->periodicity !== Invoice::PERIODICITY_ONCE && $request->boolean(self::REFRESH_FORECAST, true)) {
             $refresher->refreshInvoice($invoice);
         }
 
-        return response()->json(['costs' => $booked->map->fresh()->values()]);
+        return response()->json([
+            'payments' => $recorded->map->fresh()->values(),
+            'costs' => $invoice->costs()->orderBy('period_date')->orderBy('id')->get(),
+        ]);
     }
 
     /**
-     * Abbuchungen einer einmaligen Rechnung sind Teilzahlungen (PartialPayments, dieselbe
-     * Logik wie der Seeder): ein Rest bleibt offen, mehr als der Rechnungsbetrag ist ein
-     * Fehler (außer ohne Betragsprüfung).
+     * Zahlungen einer einmaligen Rechnung haben keine Kategorie.
      *
      * @param  array<string, mixed>  $validated
-     * @return list<Cost>
+     * @return list<PaymentInput>
      */
-    private function recordPartialPayments(Invoice $invoice, array $validated, SeriesInputResolver $resolver, ?Account $account, ?BillingInterval $pin): array
+    private function oncePayments(array $validated, ?Account $account): array
     {
         $payments = [];
 
         foreach ($validated['bookings'] as $i => $booking) {
-            $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations");
-            $payments[] = new PartialPayment($booking['booking_date'], $allocations, $account);
+            if (! empty($booking['allocations']) || ! isset($booking['amount'])) {
+                throw ValidationException::withMessages([
+                    "bookings.{$i}.allocations" => 'Zahlungen einer einmaligen Rechnung haben keine Kategorien – bitte nur den Betrag angeben (amount); die Aufteilung steht in den Kostenzeilen.',
+                ]);
+            }
+
+            $payments[] = new PaymentInput($booking['booking_date'], (float) $booking['amount'], $account);
         }
 
-        try {
-            return app(PartialPayments::class)->record($invoice, $payments, checkAmount: ! $invoice->disable_amount_cap, pin: $pin)->values()->all();
-        } catch (InvalidPaymentException $exception) {
-            throw ValidationException::withMessages(['bookings' => $exception->getMessage()]);
+        return $payments;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return Collection<int, InvoicePayment>
+     */
+    private function recordRecurring(Request $request, Invoice $invoice, array $validated, InvoiceBookingRecorder $recorder, InvoicePayments $payments, ?Account $account, bool $checkAmount): Collection
+    {
+        $resolver = new SeriesInputResolver(CostableManagementGroup::of($invoice->costable), $request->user(), checkSums: false);
+        $pin = $resolver->interval($validated['billing_interval_id'] ?? null, 'billing_interval_id');
+        $anchor = InvoiceBookingRecorder::anchorOf($invoice);
+        $recorded = collect();
+
+        foreach ($validated['bookings'] as $i => $booking) {
+            $allocations = $resolver->allocations($this->allocationRows($invoice, $booking, "bookings.{$i}"), 0.0, "bookings.{$i}.allocations");
+            [$term] = $recorder->record($invoice, $invoice->costable, $anchor, $booking['booking_date'], $allocations, $pin);
+            $amount = array_sum(array_map(fn ($allocation) => $allocation->amount, $allocations));
+            $recorded = $recorded->merge($payments->record($invoice, [new PaymentInput($booking['booking_date'], $amount, $account, $term)], $checkAmount));
         }
+
+        return $recorded;
     }
 
     /**
@@ -106,8 +126,8 @@ class InvoiceBookingController extends Controller
             'bookings.*.allocations.*.amount' => ['required', 'numeric'],
             'bookings.*.allocations.*.billing_interval_id' => ['nullable', 'integer'],
             'billing_interval_id' => ['nullable', 'integer'],
-            // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.
-            CostAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
+            // Konto der Zahlungen (Kontensystem), ohne Angabe das Defaultkonto.
+            PaymentAccounts::FIELD_ACCOUNT => ['nullable', 'integer'],
             self::REFRESH_FORECAST => ['boolean'],
         ];
     }

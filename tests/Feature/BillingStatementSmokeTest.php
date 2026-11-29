@@ -777,21 +777,24 @@ class BillingStatementSmokeTest extends TestCase
         $managementUnit->costs()->create([
             'invoice_id' => $bookedInvoice->id, 'billing_interval_id' => $billingInterval->id,
             'cost_category_id' => $heizkosten->id, 'amount' => 61, 'period_date' => '2026-01-15',
-            'booking_date' => '2026-01-15',
         ]);
+        // KI-generiert: bezahlt (Konzept.md "#### Zahlungen").
+        $bookedInvoice->payments()->create(['period_date' => '2026-01-15', 'payment_date' => '2026-01-15', 'amount' => 61]);
 
-        // Noch offen (kein booking_date) – darf in der Buchungsübersicht nicht auftauchen,
+        // Noch offen (keine Zahlung) – darf in der Buchungsübersicht nicht auftauchen,
         // im Gegensatz zu costsByCategory/costsByMonth (Prognose).
         $managementUnit->costs()->create([
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $heizkosten->id,
             'amount' => 61, 'period_date' => '2026-02-15',
         ]);
 
-        // Nicht abrechnungsrelevant – darf ebenfalls nicht auftauchen.
+        // Nicht abrechnungsrelevant – darf ebenfalls nicht auftauchen, obwohl bezahlt.
+        $zinsInvoice = Invoice::create(['invoice_issuer_id' => $issuer->id, 'amount' => 240, 'invoice_date' => '2026-06-01', 'periodicity' => 'once']);
         $managementGroup->costs()->create([
-            'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
-            'amount' => 240, 'period_date' => '2026-06-01', 'booking_date' => '2026-06-01',
+            'invoice_id' => $zinsInvoice->id, 'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
+            'amount' => 240, 'period_date' => '2026-06-01',
         ]);
+        $zinsInvoice->payments()->create(['period_date' => '2026-06-01', 'payment_date' => '2026-06-01', 'amount' => 240]);
 
         BillingTemplate::create([
             'name' => 'Buchungen-Test',
@@ -853,14 +856,16 @@ class BillingStatementSmokeTest extends TestCase
         $invoiceA = Invoice::create(['invoice_issuer_id' => $issuer->id, 'amount' => 30, 'invoice_date' => '2026-01-15', 'description' => 'Für Mustermann', 'periodicity' => 'once']);
         $leaseA->costs()->create([
             'invoice_id' => $invoiceA->id, 'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $individuell->id,
-            'amount' => 30, 'period_date' => '2026-01-15', 'booking_date' => '2026-01-15',
+            'amount' => 30, 'period_date' => '2026-01-15',
         ]);
+        $invoiceA->payments()->create(['period_date' => '2026-01-15', 'payment_date' => '2026-01-15', 'amount' => 30]);
 
         $invoiceB = Invoice::create(['invoice_issuer_id' => $issuer->id, 'amount' => 45, 'invoice_date' => '2026-01-20', 'description' => 'Für Musterfrau', 'periodicity' => 'once']);
         $leaseB->costs()->create([
             'invoice_id' => $invoiceB->id, 'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $individuell->id,
-            'amount' => 45, 'period_date' => '2026-01-20', 'booking_date' => '2026-01-20',
+            'amount' => 45, 'period_date' => '2026-01-20',
         ]);
+        $invoiceB->payments()->create(['period_date' => '2026-01-20', 'payment_date' => '2026-01-20', 'amount' => 45]);
 
         BillingTemplate::create([
             'name' => 'Datenschutz-Test',

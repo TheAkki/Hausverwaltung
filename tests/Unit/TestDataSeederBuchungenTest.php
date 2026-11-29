@@ -249,9 +249,9 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
             $february = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-02-01')->first();
             $march = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-03-01')->first();
 
-            $this->assertSame('2026-01-03', $january->booking_date->toDateString());
-            $this->assertSame('2026-02-05', $february->booking_date->toDateString());
-            $this->assertSame('2026-03-04', $march->booking_date->toDateString());
+            $this->assertSame('2026-01-03', $this->bookingDateOf($january));
+            $this->assertSame('2026-02-05', $this->bookingDateOf($february));
+            $this->assertSame('2026-03-04', $this->bookingDateOf($march));
         } finally {
             @unlink($pathA);
             @unlink($pathB);
@@ -341,7 +341,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
             // aufeinanderfolgende Monate gequetscht – Datei B liegt real ein Jahr nach Datei
             // A). Die dazwischenliegenden Monate (März 2025 bis Dezember 2025) bleiben
             // offene Prognosezeilen.
-            $costs = $invoice->costs()->whereNotNull('booking_date')->orderBy('period_date')->get();
+            $costs = $invoice->costs()->orderBy('period_date')->get()->filter(fn ($c) => $this->bookingDateOf($c) !== null)->values();
             $this->assertCount(4, $costs);
             $this->assertSame(
                 ['2025-01-02', '2025-02-02', '2026-01-02', '2026-02-02'],
@@ -350,7 +350,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
             $this->assertSame([100.0, 101.0, 200.0, 201.0], $costs->map(fn ($c) => (float) $c->amount)->all());
             $this->assertSame(
                 ['2025-01-02', '2025-02-02', '2026-01-02', '2026-02-02'],
-                $costs->map(fn ($c) => $c->booking_date->toDateString())->all()
+                $costs->map(fn ($c) => $this->bookingDateOf($c))->all()
             );
         } finally {
             @unlink($pathA);
@@ -443,32 +443,32 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
             );
             [$jan, $feb, $mar, $apr, $may, $jun] = $costs->all();
 
-            $this->assertFalse($jan->isOpen());
-            $this->assertSame('2025-01-02', $jan->booking_date->toDateString());
+            $this->assertFalse($this->isOpenCost($jan));
+            $this->assertSame('2025-01-02', $this->bookingDateOf($jan));
             $this->assertSame(100.0, (float) $jan->amount);
 
-            $this->assertFalse($feb->isOpen());
-            $this->assertSame('2025-02-02', $feb->booking_date->toDateString());
+            $this->assertFalse($this->isOpenCost($feb));
+            $this->assertSame('2025-02-02', $this->bookingDateOf($feb));
             $this->assertSame(101.0, (float) $feb->amount);
 
             // März und April wurden nie gebucht – bleiben offene Prognosezeilen statt
             // fälschlich die Mai-Buchung "vorzuziehen".
-            $this->assertTrue($mar->isOpen());
+            $this->assertTrue($this->isOpenCost($mar));
             $this->assertSame(100.0, (float) $mar->amount);
-            $this->assertTrue($apr->isOpen());
+            $this->assertTrue($this->isOpenCost($apr));
             $this->assertSame(100.0, (float) $apr->amount);
 
             // Die Mai-Buchung (89 Tage nach Februar) landet auf ihrem eigenen,
             // kalendarisch nächstgelegenen Vorkommen (Mai) – nicht positional auf März
             // (dem 3. Eintrag in Reihenfolge), wie es die alte, rein positionale
             // Zuordnung getan hätte.
-            $this->assertFalse($may->isOpen());
-            $this->assertSame('2025-05-02', $may->booking_date->toDateString());
+            $this->assertFalse($this->isOpenCost($may));
+            $this->assertSame('2025-05-02', $this->bookingDateOf($may));
             $this->assertSame(103.0, (float) $may->amount);
 
             // Juni liegt nach der letzten echten Buchung (Mai) und übernimmt deren Betrag
             // als Prognose, statt beim nominalen Rechnungsbetrag (100) zu bleiben.
-            $this->assertTrue($jun->isOpen());
+            $this->assertTrue($this->isOpenCost($jun));
             $this->assertSame(103.0, (float) $jun->amount);
         } finally {
             @unlink($pathA);
@@ -611,7 +611,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
 
             // Die "Zinsen"-Rechnung ist weiterhin "monatlich" und ihr eigener
             // Buchung-0-Termin wurde nicht durch die einmalige Rechnung verschluckt.
-            $cost = $invoices['Zinsen']->costs()->whereNotNull('booking_date')->first();
+            $cost = $invoices['Zinsen']->costs()->orderBy('period_date')->get()->first(fn ($c) => $this->bookingDateOf($c) !== null);
             $this->assertNotNull($cost);
             $this->assertSame(524.45, (float) $cost->amount);
         } finally {
@@ -732,7 +732,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
             $january = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-01-01')->first();
 
             $this->assertNotNull($january);
-            $this->assertSame('2026-01-03', $january->booking_date->toDateString());
+            $this->assertSame('2026-01-03', $this->bookingDateOf($january));
         } finally {
             @unlink($externalPath);
         }
@@ -771,9 +771,9 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $february = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-02-01')->first();
 
         $this->assertNotNull($january);
-        $this->assertSame('2026-01-03', $january->booking_date->toDateString());
+        $this->assertSame('2026-01-03', $this->bookingDateOf($january));
         $this->assertNotNull($february);
-        $this->assertSame('2026-02-05', $february->booking_date->toDateString());
+        $this->assertSame('2026-02-05', $this->bookingDateOf($february));
     }
 
     /**
@@ -797,9 +797,9 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $january = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-01-01')->first();
         $february = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-02-01')->first();
 
-        $this->assertNull($january->booking_date);
+        $this->assertNull($this->bookingDateOf($january));
         $this->assertNotNull($february);
-        $this->assertSame('2026-01-28', $february->booking_date->toDateString());
+        $this->assertSame('2026-01-28', $this->bookingDateOf($february));
     }
 
     /**
@@ -823,8 +823,8 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $january = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-01-01')->first();
         $february = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-02-01')->first();
 
-        $this->assertNull($january->booking_date);
-        $this->assertSame('2026-01-17', $february->booking_date->toDateString());
+        $this->assertNull($this->bookingDateOf($january));
+        $this->assertSame('2026-01-17', $this->bookingDateOf($february));
     }
 
     /**
@@ -898,13 +898,13 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         // nicht (fälschlich) eine Vorauszahlung für Februar (dessen erwarteter Zahltag
         // erst der 10.2. wäre, 21 Tage entfernt).
         $this->assertNotNull($january);
-        $this->assertSame('2026-01-20', $january->booking_date->toDateString());
-        $this->assertNull($february->booking_date);
+        $this->assertSame('2026-01-20', $this->bookingDateOf($january));
+        $this->assertNull($this->bookingDateOf($february));
 
         // 28.2. liegt dagegen nur noch 10 Tage vor dem erwarteten Zahltag im März
         // (10.3.) – innerhalb des 15-Tage-Fensters, also die März-Vorauszahlung.
         $this->assertNotNull($march);
-        $this->assertSame('2026-02-28', $march->booking_date->toDateString());
+        $this->assertSame('2026-02-28', $this->bookingDateOf($march));
     }
 
     public function test_zahlungen_does_not_book_a_month_that_was_not_listed(): void
@@ -923,7 +923,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $february = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-02-01')->first();
 
         $this->assertNotNull($february);
-        $this->assertNull($february->booking_date);
+        $this->assertNull($this->bookingDateOf($february));
     }
 
     /**
@@ -1015,7 +1015,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $january = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', '2026-01-01')->first();
 
         $this->assertNotNull($january);
-        $this->assertSame('2026-01-03', $january->booking_date->toDateString());
+        $this->assertSame('2026-01-03', $this->bookingDateOf($january));
     }
 
     public function test_a_forderung_creates_a_settlement_claim_pinned_to_the_referenced_abrechnungsintervall(): void
@@ -1043,7 +1043,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $this->assertSame($billingInterval->id, $claim->billing_interval_id);
         $this->assertSame(240.0, (float) $claim->amount);
         $this->assertSame('2027-01-15', $claim->date->toDateString());
-        $this->assertSame('2027-02-01', $claim->booking_date->toDateString());
+        $this->assertSame('2027-02-01', $this->bookingDateOf($claim));
         $this->assertSame('Nachzahlung BKA 2026', $claim->notes);
     }
 
@@ -1064,7 +1064,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $claim = SettlementClaim::first();
         $this->assertNotNull($claim);
         $this->assertSame(-80.0, (float) $claim->amount);
-        $this->assertNull($claim->booking_date);
+        $this->assertNull($this->bookingDateOf($claim));
     }
 
     /**
@@ -1222,7 +1222,7 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
         $cost = $invoice->costs()->whereDate('period_date', '2026-01-01')->first();
         $this->assertNotNull($cost);
         $this->assertEquals(495.0, $cost->amount);
-        $this->assertSame('2026-01-03', $cost->booking_date->toDateString());
+        $this->assertSame('2026-01-03', $this->bookingDateOf($cost));
     }
 
     /**

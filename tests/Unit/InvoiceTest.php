@@ -10,6 +10,7 @@ use App\Models\ManagementUnit;
 use App\Models\User;
 use App\Rules\CostSumWithinInvoiceAmount;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
+use App\Services\Payments\InvoiceTerms;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -161,7 +162,8 @@ class InvoiceTest extends TestCase
         );
     }
 
-    public function test_once_invoice_cost_inherits_the_invoices_booking_date(): void
+    // KI-generiert: Das Buchungsdatum einer einmaligen Rechnung ist eine automatische Zahlung.
+    public function test_once_invoice_booking_date_becomes_a_payment_of_the_full_amount(): void
     {
         $invoice = Invoice::create([
             'invoice_issuer_id' => $this->makeIssuer()->id,
@@ -171,10 +173,12 @@ class InvoiceTest extends TestCase
             'periodicity' => 'once',
         ]);
 
-        $cost = app(InvoiceSeriesService::class)->write($invoice, $this->managementUnit, $this->category)->first();
+        app(InvoiceSeriesService::class)->write($invoice, $this->managementUnit, $this->category);
 
-        $this->assertSame('2026-06-20', $cost->booking_date->toDateString());
-        $this->assertFalse($cost->isOpen());
+        $payment = $invoice->payments()->sole();
+        $this->assertSame('2026-06-20', $payment->payment_date->toDateString());
+        $this->assertEquals(150, $payment->amount);
+        $this->assertTrue($invoice->fresh()->isFullyPaid());
     }
 
     public function test_monthly_invoice_costs_start_unbooked_so_each_occurrence_can_be_confirmed_individually(): void
@@ -195,7 +199,9 @@ class InvoiceTest extends TestCase
         $costs = app(InvoiceSeriesService::class)->write($invoice, $this->managementUnit, $this->category);
 
         $this->assertCount(3, $costs);
-        $this->assertTrue($costs->every(fn ($cost) => $cost->isOpen()));
+        // KI-generiert: wiederkehrende Termine starten unbezahlt – keine automatische Zahlung.
+        $this->assertSame(0, $invoice->payments()->count());
+        $this->assertCount(3, InvoiceTerms::openByTerm($invoice->fresh()));
     }
 
     /**

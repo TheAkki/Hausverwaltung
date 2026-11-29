@@ -17,6 +17,7 @@ use App\Models\GroupDocumentWarning;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
+use App\Models\InvoicePayment;
 use App\Models\InvoiceReceipt;
 use App\Models\InvoiceSeries;
 use App\Models\Landlord;
@@ -40,6 +41,7 @@ use App\Services\GroupOwnership\ManagementGroupCostables;
 use App\Services\InvoiceSeries\SeriesForecast;
 use App\Services\LeaseDocuments\DocumentWarningSettings;
 use App\Services\LeaseDocuments\LeaseDocumentSlots;
+use App\Services\Payments\InvoiceTerms;
 use App\Services\Tags\RecordTags;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -84,10 +86,13 @@ class BackupService
      * Version 2 ergänzt Vermieter, Forderungen, Mietvertrags-Kopplung/Vorvertrag,
      * gruppeneigene Kategorien und Vorlagen sowie Kosten/Rechnungen an
      * Mietverträgen. Version 3: Rechnungen haben eine Liste von Belegen ("files")
-     * statt eines Belegs ("file"). Ältere Backups bleiben importierbar (alle neuen
-     * Schlüssel sind optional, "file" wird weiter gelesen).
+     * statt eines Belegs ("file"). Version 4: Zahlungen stehen an der Rechnung
+     * ("payments": Termin, Zahlungsdatum, Betrag, Konto), Kostenzeilen haben kein
+     * Buchungsdatum und keine Konten mehr (Konzept.md "#### Zahlungen"). Ältere Backups
+     * bleiben importierbar (alle neuen Schlüssel sind optional, "file" wird weiter
+     * gelesen, gebuchte Kostenzeilen werden zu Zahlungen).
      */
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -599,7 +604,7 @@ class BackupService
                         fn ($issuer) => $issuer->where('user_group_id', $managementGroup->user_group_id)
                     ));
             })
-            ->with('receipts')
+            ->with('receipts', 'payments')
             ->orderBy('id')
             ->get();
 
@@ -623,6 +628,12 @@ class BackupService
                 ->filter()->values()->all(),
             'tags' => $this->tagNames($invoice),
             'series_ref' => $invoice->invoice_series_id,
+            'payments' => $invoice->payments->map(fn (InvoicePayment $payment) => [
+                'period_date' => $payment->period_date->toDateString(),
+                'payment_date' => $payment->payment_date->toDateString(),
+                'amount' => $payment->amount,
+                'account_ref' => $payment->account_id,
+            ])->all(),
             'occurrences' => $invoice->occurrences()->orderBy('id')->get()
                 ->map(fn ($occurrence) => [
                     'occurrence_date' => $occurrence->occurrence_date?->toDateString(),
@@ -688,10 +699,7 @@ class BackupService
             'category' => $cost->costCategory?->name,
             'amount' => $cost->amount,
             'period_date' => $cost->period_date?->toDateString(),
-            'booking_date' => $cost->booking_date?->toDateString(),
             'note' => $cost->note,
-            'accounts' => $cost->accounts()->get()
-                ->map(fn (Account $account) => ['ref' => $account->id, 'amount' => $account->pivot->amount])->all(),
         ])->all();
     }
 
@@ -1190,6 +1198,15 @@ class BackupService
                 'amount' => $occurrenceData['amount'],
             ]);
         }
+
+        foreach ($data['payments'] ?? [] as $paymentData) {
+            $invoice->payments()->create([
+                'period_date' => $paymentData['period_date'],
+                'payment_date' => $paymentData['payment_date'],
+                'amount' => $paymentData['amount'],
+                'account_id' => isset($paymentData['account_ref']) ? ($this->accountMap[$paymentData['account_ref']] ?? null) : null,
+            ]);
+        }
     }
 
     /**
@@ -1259,11 +1276,48 @@ class BackupService
             'cost_category_id' => $categoryId,
             'amount' => $data['amount'],
             'period_date' => $data['period_date'],
-            'booking_date' => $data['booking_date'] ?? null,
             'note' => $data['note'] ?? null,
         ]);
 
-        $this->attachAccountAmounts($cost->accounts(), $data['accounts'] ?? []);
+        $this->importLegacyCostBooking($cost, $data);
+    }
+
+    /**
+     * Backup vor Version 4: Eine gebuchte Kostenzeile wird zu Zahlungen ihres Termins am
+     * Buchungsdatum – je Konto mit dessen Betrag, ohne Konto über den Betrag der Zeile
+     * (wie die Migration create_invoice_payments_table).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function importLegacyCostBooking(Cost $cost, array $data): void
+    {
+        if (empty($data['booking_date']) || $cost->invoice_id === null) {
+            return;
+        }
+
+        $parts = [];
+        foreach ($data['accounts'] ?? [] as $entry) {
+            $accountId = $this->accountMap[$entry['ref']] ?? null;
+
+            if ($accountId !== null) {
+                $parts[] = [$accountId, (float) $entry['amount']];
+            }
+        }
+
+        $rest = round((float) $cost->amount - array_sum(array_column($parts, 1)), InvoiceTerms::DECIMALS);
+        if (abs($rest) > InvoiceTerms::EPSILON) {
+            $parts[] = [null, $rest];
+        }
+
+        foreach ($parts as [$accountId, $amount]) {
+            InvoicePayment::create([
+                'invoice_id' => $cost->invoice_id,
+                'period_date' => $cost->period_date,
+                'payment_date' => $data['booking_date'],
+                'amount' => $amount,
+                'account_id' => $accountId,
+            ]);
+        }
     }
 
     /**

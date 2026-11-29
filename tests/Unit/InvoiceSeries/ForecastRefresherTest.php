@@ -9,7 +9,6 @@ use App\Models\Invoice;
 use App\Models\ManagementGroup;
 use App\Services\InvoiceSeries\CostAllocation;
 use App\Services\InvoiceSeries\ForecastRefresher;
-use App\Services\InvoiceSeries\InvoiceBookingRecorder;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -46,7 +45,7 @@ class ForecastRefresherTest extends TestCase
         ]);
 
         foreach ($bookings as $date => $amount) {
-            app(InvoiceBookingRecorder::class)->record($invoice, $this->managementGroup, '2026-01-01', $date, [
+            $this->book($invoice, $this->managementGroup, '2026-01-01', $date, [
                 new CostAllocation($amount, $this->interest),
             ]);
         }
@@ -120,7 +119,7 @@ class ForecastRefresherTest extends TestCase
         $this->refresh($invoice);
         $this->assertSame(array_fill(0, 6, 100.0), $this->amounts($invoice));
 
-        app(InvoiceBookingRecorder::class)->record($invoice, $this->managementGroup, '2026-01-01', '2026-01-01', [new CostAllocation(80, $this->interest)]);
+        $this->book($invoice, $this->managementGroup, '2026-01-01', '2026-01-01', [new CostAllocation(80, $this->interest)]);
         $edited = $invoice->costs()->whereDate('period_date', '2026-03-01')->sole();
         $this->refresh($invoice, $edited->id);
 
@@ -145,7 +144,7 @@ class ForecastRefresherTest extends TestCase
         $unit = $this->managementGroup->managementUnits()->create(['street' => 'S', 'postal_code' => '1', 'city' => 'O']);
         $invoice = $this->invoice(['costable_type' => $unit->getMorphClass(), 'costable_id' => $unit->id, 'disable_amount_cap' => true]);
         app(InvoiceForecastWriter::class)->writeAllocations($invoice, $unit, '2026-01-01', '2026-03-01', [new CostAllocation(100, $this->interest)]);
-        app(InvoiceBookingRecorder::class)->record($invoice, $unit, '2026-01-01', '2026-01-01', [new CostAllocation(70, $this->interest)]);
+        $this->book($invoice, $unit, '2026-01-01', '2026-01-01', [new CostAllocation(70, $this->interest)]);
 
         app(ForecastRefresher::class)->refreshManagementGroup($this->managementGroup->fresh());
 

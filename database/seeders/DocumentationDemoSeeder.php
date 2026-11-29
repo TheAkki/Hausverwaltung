@@ -15,6 +15,7 @@ use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Payments\InvoicePayments;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -128,8 +129,10 @@ class DocumentationDemoSeeder extends Seeder
                 'costable_type' => $costable->getMorphClass(), 'costable_id' => $costable->id, 'billing_interval_id' => $interval->id,
                 'cost_category_id' => CostCategory::whereNull('user_group_id')->where('name', $category)->value('id'),
                 'amount' => $share, 'period_date' => $date->toDateString(),
-                'booking_date' => $booked ? $date->copy()->addDays(3)->toDateString() : null,
             ]);
         }
+
+        // Bezahlt am Buchungsdatum: automatische Zahlung (Konzept.md "#### Zahlungen").
+        app(InvoicePayments::class)->recordAutomatic($invoice);
     }
 }

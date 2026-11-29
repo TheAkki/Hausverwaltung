@@ -113,14 +113,13 @@ final class AccountBookingRules
     }
 
     /**
-     * Frühester Tag (Y-m-d), an dem auf dem Konto gebucht ist: Buchungsdatum einer Ausgabe
+     * Frühester Tag (Y-m-d), an dem auf dem Konto gebucht ist: Zahlungsdatum einer Rechnung
      * oder Mietzahlung, Datum einer Umbuchung oder Saldenbuchung.
      */
     public static function earliestBookingDate(int $accountId): ?string
     {
         $dates = array_filter([
-            DB::table('account_cost')->join('costs', 'costs.id', '=', 'account_cost.cost_id')
-                ->where('account_cost.account_id', $accountId)->min('costs.booking_date'),
+            DB::table('invoice_payments')->where('account_id', $accountId)->min('payment_date'),
             DB::table('account_rent_payment')->join('rent_payments', 'rent_payments.id', '=', 'account_rent_payment.rent_payment_id')
                 ->where('account_rent_payment.account_id', $accountId)->min('rent_payments.booking_date'),
             DB::table('account_transfers')

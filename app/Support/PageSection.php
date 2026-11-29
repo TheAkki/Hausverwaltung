@@ -34,6 +34,8 @@ final class PageSection
     // Rechnung
     public const INVOICE_COSTS = 'kosten';
 
+    public const INVOICE_PAYMENTS = 'zahlungen';
+
     // Mietvertrag
     public const LEASE_INTERVALS = 'mietintervalle';
 
@@ -78,6 +80,9 @@ final class PageSection
     public const PROFILE_BACKUP = 'backup';
 
     public const PROFILE_API_ACCESS = 'api-access';
+
+    // Nicht zugeordnete Buchungen
+    public const UNASSIGNED_PAYMENTS = 'ohne-kategorie';
 
     /** Präfix der Zeile einer Kategorie in der Kategorienliste. */
     private const COST_CATEGORY_PREFIX = 'kategorie-';

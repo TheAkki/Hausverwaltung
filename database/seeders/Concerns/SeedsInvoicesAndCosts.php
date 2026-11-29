@@ -16,21 +16,20 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
-use App\Services\Accounts\CostAccounts;
+use App\Services\Accounts\PaymentAccounts;
 use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\CostAllocation;
 use App\Services\InvoiceSeries\CostSegment;
 use App\Services\InvoiceSeries\ForecastRefresher;
-use App\Services\InvoiceSeries\InvalidPaymentException;
 use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
-use App\Services\InvoiceSeries\PartialPayment;
-use App\Services\InvoiceSeries\PartialPayments;
+use App\Services\Payments\InvalidPaymentException;
+use App\Services\Payments\InvoicePayments;
+use App\Services\Payments\PaymentInput;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -374,19 +373,27 @@ trait SeedsInvoicesAndCosts
             $endDate = $this->parseDate($data['Ende'] ?? null);
         }
 
-        if ($costIntervals !== []) {
-            $this->seedIntervalCostAllocations($costIntervals, $zuordnung, $invoice, $costable, $disableAmountCap, $context);
-        } elseif ($zuordnung !== null) {
-            $this->seedCostAllocations($zuordnung, $invoice, $costable, $periodDate, $endDate, $disableAmountCap, $context);
+        // Die automatische Zahlung aus dem Buchungsdatum entsteht beim Schreiben der
+        // Kostenzeilen – ein Konto, das erst später beginnt, nennt die Rechnung.
+        try {
+            if ($costIntervals !== []) {
+                $this->seedIntervalCostAllocations($costIntervals, $zuordnung, $invoice, $costable, $disableAmountCap, $context);
+            } elseif ($zuordnung !== null) {
+                $this->seedCostAllocations($zuordnung, $invoice, $costable, $periodDate, $endDate, $disableAmountCap, $context);
+            }
+        } catch (AccountBookingException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
         }
 
         // "Der Knoten 'Buchungen' ist ungültig, wenn es eine einmalige Rechnung ist" – er
         // wird dort übergangen. "Buchung-*" unter einer einmaligen Rechnung sind dagegen
-        // Teilzahlungen (seedPartialPayments()).
+        // Zahlungen (seedPartialPayments()).
         $rawBuchungen = $data['Buchungen'] ?? null;
+        $invoiceAccount = $this->kontoForReference($data['Konto'] ?? null, "Rechnung {$context}");
 
         if ($isOnce && ($payments = $this->entriesMatchingWithKeys($data, 'Buchung')) !== []) {
-            $this->seedPartialPayments($payments, $zuordnung, $invoice, $costable, $data['Konto'] ?? null, $disableAmountCap, $context);
+            $this->seedInvoiceAccount($invoice, $invoiceAccount, explicitPayments: true, context: $context);
+            $this->seedPartialPayments($payments, $invoice, $invoiceAccount, $disableAmountCap, $context);
 
             return;
         }
@@ -411,37 +418,29 @@ trait SeedsInvoicesAndCosts
             throw new \RuntimeException("Rechnung {$context}: 'Buchungen' und 'Buchung-*' dürfen nicht gleichzeitig verwendet werden.");
         }
 
-        $ownAccounts = [];
+        $explicitPayments = $buchungen !== null || $buchungEntries !== [];
+        $this->seedInvoiceAccount($invoice, $invoiceAccount, $explicitPayments, $context);
 
         if ($buchungen !== null) {
-            $this->seedExplicitBookings($buchungen, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
+            $this->seedExplicitBookings($buchungen, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $invoiceAccount, ! $disableAmountCap, $context);
         } elseif ($buchungEntries !== []) {
-            $ownAccounts = $this->seedExplicitBuchungEntries($buchungEntries, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $context);
-        }
-
-        $this->seedCostAccount($invoice, $data['Konto'] ?? null, $context);
-
-        // Ein "Konto" an einer Buchung-* gilt für deren Zeilen statt des Kontos der Rechnung.
-        foreach ($ownAccounts as [$rows, $buchungAccount]) {
-            $this->assignCostAccount($invoice, $rows, $buchungAccount, $context);
+            $this->seedExplicitBuchungEntries($buchungEntries, $zuordnung, $invoice, $costable, $periodDate, $costIntervals, $invoiceAccount, ! $disableAmountCap, $context);
         }
     }
 
     /**
-     * "Buchung-*" unter einer einmaligen Rechnung (Konzept.md "## Testdaten"):
-     * Teilzahlungen mit Datum, Betrag (bzw. Betrag-n/Kategorie-n) und optional "Konto"
-     * (sonst das "Konto" der Rechnung bzw. das Defaultkonto). Ein nicht bezahlter Rest
-     * bleibt offen, mehr als der Rechnungsbetrag bricht das Seeden ab (außer mit
-     * "Betragsüberprüfung: false"); das "Buchungsdatum" der Rechnung beeinflusst die
-     * Teilzahlungen nicht. Dieselbe Logik wie die REST-API (PartialPayments).
+     * "Buchung-*" unter einer einmaligen Rechnung (Konzept.md "## Testdaten", "####
+     * Zahlungen"): Zahlungen mit "Datum", "Betrag" und optional "Konto" (sonst das "Konto"
+     * der Rechnung bzw. das Defaultkonto) – ohne Kategorie, auch wenn die Rechnung auf
+     * mehrere Kategorien aufgeteilt ist. Ein nicht bezahlter Rest bleibt offen, mehr als
+     * der Rechnungsbetrag bricht das Seeden ab (außer mit "Betragsüberprüfung: false");
+     * das "Buchungsdatum" der Rechnung erzeugt dann keine eigene Zahlung. Dieselbe Logik
+     * wie die REST-API (InvoicePayments).
      *
      * @param  array<string, mixed>  $entries
-     * @param  array<string, mixed>|null  $zuordnung
      */
-    private function seedPartialPayments(array $entries, ?array $zuordnung, Invoice $invoice, Model $costable, mixed $invoiceKonto, bool $disableAmountCap, string $context): void
+    private function seedPartialPayments(array $entries, Invoice $invoice, ?Account $invoiceAccount, bool $disableAmountCap, string $context): void
     {
-        $managementGroup = CostableManagementGroup::of($costable);
-        $invoiceAccount = $this->kontoForReference($invoiceKonto, "Rechnung {$context}");
         $payments = [];
 
         foreach ($entries as $suffix => $entry) {
@@ -452,21 +451,32 @@ trait SeedsInvoicesAndCosts
                 throw new \RuntimeException("Rechnung {$context}: 'Buchung-{$suffix}' hat kein gültiges Datum.");
             }
 
-            $allocations = $this->buchungAllocationEntries($entry, $zuordnung, $label);
-
-            if ($allocations === []) {
-                throw new \RuntimeException("Rechnung {$context}: 'Buchung-{$suffix}' (Datum {$date}) ergibt keine gültige [Betrag, Kategorie]-Zuweisung.");
+            if (collect(array_keys($entry))->contains(fn ($key) => is_string($key) && (str_starts_with($key, 'Betrag-') || str_starts_with($key, 'Kategorie-')))) {
+                throw new \RuntimeException("Rechnung {$label}: Eine Zahlung hat keine Kategorie – \"Betrag-n\"/\"Kategorie-n\" gehören in die \"Zuordnung\" der Rechnung, die Zahlung braucht nur \"Betrag\".");
             }
 
-            $payments[] = new PartialPayment(
-                $date,
-                $this->costAllocations($managementGroup, $allocations, $label),
-                $this->kontoForReference($entry['Konto'] ?? null, "Rechnung {$label}") ?? $invoiceAccount,
-            );
+            $amount = isset($entry['Betrag']) && ! is_array($entry['Betrag']) ? $this->parseDecimal($entry['Betrag']) : null;
+
+            if ($amount === null) {
+                throw new \RuntimeException("Rechnung {$label} (Datum {$date}): \"Betrag\" fehlt oder ist kein gültiger Betrag.");
+            }
+
+            $payments[] = new PaymentInput($date, $amount, $this->kontoForReference($entry['Konto'] ?? null, "Rechnung {$label}") ?? $invoiceAccount);
         }
 
+        $this->recordSeededPayments($invoice, $payments, ! $disableAmountCap, $context);
+    }
+
+    /**
+     * Zahlungen über InvoicePayments erfassen; fachliche Fehler brechen das Seeden mit
+     * dem Kontext der Rechnung ab.
+     *
+     * @param  list<PaymentInput>  $payments
+     */
+    private function recordSeededPayments(Invoice $invoice, array $payments, bool $checkAmount, string $context): void
+    {
         try {
-            app(PartialPayments::class)->record($invoice, $payments, checkAmount: ! $disableAmountCap);
+            app(InvoicePayments::class)->record($invoice, $payments, $checkAmount);
         } catch (InvalidPaymentException|AccountBookingException|GroupMismatchException $exception) {
             throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
         }
@@ -489,31 +499,21 @@ trait SeedsInvoicesAndCosts
     }
 
     /**
-     * Bucht die angegebenen Zeilen ausdrücklich auf $account (Konto einer Buchung-*).
-     *
-     * @param  Collection<int, Cost>  $rows
-     */
-    private function assignCostAccount(Invoice $invoice, $rows, Account $account, string $context): void
-    {
-        try {
-            app(CostAccounts::class)->assignTo($invoice->costable, $rows->map->fresh(), $account);
-        } catch (AccountBookingException|GroupMismatchException $exception) {
-            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
-        }
-    }
-
-    /**
      * "Konto" einer Rechnung (Konzept.md "## Testdaten"): referenziert ein Konto-* der
-     * Verwaltungsgruppe; alle gebuchten Kostenzeilen der Rechnung gehen auf dieses Konto,
-     * ohne Angabe auf das Defaultkonto (CostAccounts – dieselbe Logik wie die REST-API).
-     * Ohne Kontensystem oder bei einem Mietvertrag bricht ein "Konto" das Seeden ab.
+     * Verwaltungsgruppe. Ohne eigene Abbuchungen gehen die Zahlungen der Rechnung (die
+     * automatische Zahlung aus dem Buchungsdatum) auf dieses Konto, ohne Angabe auf das
+     * Defaultkonto (PaymentAccounts – dieselbe Logik wie die REST-API). Mit Abbuchungen
+     * bekommt jede ihre Zahlung mit dem Konto ihrer Buchung-* bzw. diesem. Ohne
+     * Kontensystem oder bei einem Mietvertrag bricht ein "Konto" das Seeden ab.
      */
-    private function seedCostAccount(Invoice $invoice, mixed $reference, string $context): void
+    private function seedInvoiceAccount(Invoice $invoice, ?Account $account, bool $explicitPayments, string $context): void
     {
-        $account = $this->kontoForReference($reference, "Rechnung {$context}");
-
         try {
-            app(CostAccounts::class)->assignBooked($invoice, $account);
+            if ($explicitPayments) {
+                app(PaymentAccounts::class)->accountFor($invoice->costable, $account);
+            } else {
+                app(PaymentAccounts::class)->assignToInvoice($invoice, $account);
+            }
         } catch (AccountBookingException|GroupMismatchException $exception) {
             throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
         }
@@ -947,10 +947,9 @@ trait SeedsInvoicesAndCosts
      * @param  array<string, mixed>|null  $zuordnung
      * @param  array<int, array{anfang: string, ende: ?string, betrag: float, notiz: ?string, zuordnung: ?array<string, mixed>}>  $costIntervals
      */
-    private function seedExplicitBookings(array $buchungen, ?array $zuordnung, Invoice $invoice, Model $costable, string $anchorDate, array $costIntervals, string $context): void
+    private function seedExplicitBookings(array $buchungen, ?array $zuordnung, Invoice $invoice, Model $costable, string $anchorDate, array $costIntervals, ?Account $invoiceAccount, bool $checkAmount, string $context): void
     {
         $managementGroup = CostableManagementGroup::of($costable);
-        $recorder = app(InvoiceBookingRecorder::class);
 
         foreach (array_values($buchungen) as $rawDate) {
             $date = $this->parseDate($rawDate);
@@ -969,10 +968,10 @@ trait SeedsInvoicesAndCosts
                 continue;
             }
 
-            $recorder->record(
+            $this->recordSeededBooking(
                 $invoice, $costable, $anchorDate, $date,
                 $this->costAllocations($managementGroup, $entries, "{$context}, Buchung vom {$date}"),
-                $this->billingIntervalOverride,
+                $invoiceAccount, $checkAmount, $context,
             );
         }
 
@@ -1046,25 +1045,20 @@ trait SeedsInvoicesAndCosts
     }
 
     /**
-     * Upgrades Cost rows for a recurring Rechnung's explicit "Buchung-*" entries: one entry
-     * per actual booking date, each with its own Betrag(-n) (e.g. a Kredit's im Zeitverlauf
-     * wechselnde Zins-/Tilgungsaufteilung). Booked (not "offen"), like
-     * seedExplicitBookings() – and, like it, matched to whichever occurrence its own
-     * "Datum" lies calendar-nearest to (nearestOccurrenceIndex()), not by its bare
-     * position in the YAML list; see seedExplicitBookings()'s docblock for why.
+     * Explicit "Buchung-*" entries of a recurring Rechnung: one entry per actual booking
+     * date, each with its own Betrag(-n) (e.g. a Kredit's im Zeitverlauf wechselnde
+     * Zins-/Tilgungsaufteilung). Each sets the Kostenzeilen of the nearest open Termin
+     * to its amounts and pays it (recordSeededBooking()), like seedExplicitBookings().
      *
-     * Ein "Konto" an einer Buchung-* gilt für deren Zeilen (statt des Kontos der
-     * Rechnung); zurückgegeben werden diese Zeilen mit ihrem Konto.
+     * Ein "Konto" an einer Buchung-* gilt für deren Zahlung (statt des Kontos der
+     * Rechnung).
      *
      * @param  array<string, array<string, mixed>>  $buchungEntries
      * @param  array<string, mixed>|null  $zuordnung
-     * @return list<array{0: Collection<int, Cost>, 1: Account}>
      */
-    private function seedExplicitBuchungEntries(array $buchungEntries, ?array $zuordnung, Invoice $invoice, Model $costable, string $anchorDate, array $costIntervals, string $context): array
+    private function seedExplicitBuchungEntries(array $buchungEntries, ?array $zuordnung, Invoice $invoice, Model $costable, string $anchorDate, array $costIntervals, ?Account $invoiceAccount, bool $checkAmount, string $context): void
     {
         $managementGroup = CostableManagementGroup::of($costable);
-        $recorder = app(InvoiceBookingRecorder::class);
-        $ownAccounts = [];
 
         foreach ($buchungEntries as $suffix => $buchungData) {
             $date = $this->parseDate($buchungData['Datum'] ?? null);
@@ -1079,24 +1073,34 @@ trait SeedsInvoicesAndCosts
                 throw new \RuntimeException("Rechnung {$context}: 'Buchung-{$suffix}' (Datum {$date}) ergibt keine gültige [Betrag, Kategorie]-Zuweisung.");
             }
 
-            $rows = $recorder->record(
+            // Ein "Konto" an einer Buchung-* gilt für deren Zahlung statt des Kontos der Rechnung.
+            $this->recordSeededBooking(
                 $invoice, $costable, $anchorDate, $date,
                 $this->costAllocations($managementGroup, $entries, "{$context}, 'Buchung-{$suffix}'"),
-                $this->billingIntervalOverride,
+                $this->kontoForReference($buchungData['Konto'] ?? null, "Rechnung {$context}, 'Buchung-{$suffix}'") ?? $invoiceAccount,
+                $checkAmount, $context,
             );
-            $account = $this->kontoForReference($buchungData['Konto'] ?? null, "Rechnung {$context}, 'Buchung-{$suffix}'");
-
-            if ($account !== null) {
-                $ownAccounts[] = [$rows, $account];
-            }
         }
 
         // Siehe seedExplicitBookings(): ein Intervall-Betrag ist bereits exakt bekannt.
         if ($costIntervals === []) {
             app(ForecastRefresher::class)->refreshInvoice($invoice);
         }
+    }
 
-        return $ownAccounts;
+    /**
+     * Eine Abbuchung einer wiederkehrenden Rechnung: setzt die Kostenzeilen ihres Termins
+     * auf die echten Beträge (InvoiceBookingRecorder) und bezahlt ihn mit der Summe
+     * (InvoicePayments) – dieselbe Logik wie die REST-API.
+     *
+     * @param  list<CostAllocation>  $allocations
+     */
+    private function recordSeededBooking(Invoice $invoice, Model $costable, string $anchorDate, string $date, array $allocations, ?Account $account, bool $checkAmount, string $context): void
+    {
+        [$term] = app(InvoiceBookingRecorder::class)->record($invoice, $costable, $anchorDate, $date, $allocations, $this->billingIntervalOverride);
+        $amount = array_sum(array_map(fn (CostAllocation $allocation) => $allocation->amount, $allocations));
+
+        $this->recordSeededPayments($invoice, [new PaymentInput($date, $amount, $account, $term)], $checkAmount, $context);
     }
 
     /**

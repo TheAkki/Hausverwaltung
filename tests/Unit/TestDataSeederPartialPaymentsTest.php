@@ -6,15 +6,18 @@ namespace Tests\Unit;
 
 use App\Models\Cost;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
+use App\Services\Payments\InvoiceTerms;
 use Database\Seeders\CostCategorySeeder;
 use Database\Seeders\TestDataSeeder;
-use Illuminate\Support\Collection;
 
 /**
- * "Buchung-*" unter einer einmaligen Rechnung (Konzept.md "## Testdaten"): Teilzahlungen
- * mit eigenem Datum, Betrag und optional "Konto". Ein nicht bezahlter Rest bleibt offen,
- * mehr als der Rechnungsbetrag bricht ab (außer mit "Betragsüberprüfung: false"); das
- * "Buchungsdatum" der Rechnung beeinflusst die Teilzahlungen nicht.
+ * "Buchung-*" unter einer einmaligen Rechnung (Konzept.md "## Testdaten", "####
+ * Zahlungen"): Zahlungen mit eigenem Datum, Betrag und optional "Konto" – ohne
+ * Kategorie, auch bei einer auf mehrere Kategorien aufgeteilten Rechnung. Ein nicht
+ * bezahlter Rest bleibt offen, mehr als der Rechnungsbetrag bricht ab (außer mit
+ * "Betragsüberprüfung: false"); das "Buchungsdatum" der Rechnung erzeugt dann keine
+ * eigene Zahlung.
  */
 class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
 {
@@ -98,19 +101,26 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
     YAML;
 
     /**
-     * Kostenzeilen als [Betrag, Buchungsdatum, Konten], nach Buchungsdatum (offene zuletzt).
+     * KI-generiert: Zahlungen als [Betrag, Zahlungsdatum, Konto], nach Zahlungsdatum.
      *
-     * @return list<array{0: float, 1: ?string, 2: list<string>}>
+     * @return list<array{0: float, 1: string, 2: ?string}>
      */
-    private function rows(): array
+    private function payments(): array
     {
-        return Cost::with('accounts')->get()
-            ->sortBy(fn (Cost $cost) => $cost->booking_date?->toDateString() ?? '9999')
-            ->map(fn (Cost $cost) => [
-                round((float) $cost->amount, 2),
-                $cost->booking_date?->toDateString(),
-                $cost->accounts->pluck('name')->all(),
+        return InvoicePayment::with('account')->orderBy('payment_date')->orderBy('id')->get()
+            ->map(fn (InvoicePayment $payment) => [
+                round((float) $payment->amount, 2),
+                $payment->payment_date->toDateString(),
+                $payment->account?->name,
             ])->values()->all();
+    }
+
+    /**
+     * Offener Rest der (einzigen) Rechnung.
+     */
+    private function openRest(): float
+    {
+        return array_sum(InvoiceTerms::openByTerm(Invoice::with('costs', 'payments')->sole()));
     }
 
     private function assertSeedFails(string $message, callable $seed): void
@@ -129,24 +139,24 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
         $this->seedInvoice(self::TWO_PAYMENTS);
 
         $this->assertSame([
-            [1000.0, '2021-05-18', ['Gesellschafter']],
-            [2329.99, '2021-06-17', ['Geschäftskonto']],
-        ], $this->rows());
+            [1000.0, '2021-05-18', 'Gesellschafter'],
+            [2329.99, '2021-06-17', 'Geschäftskonto'],
+        ], $this->payments());
         $invoice = Invoice::sole();
         $this->assertSame('2021-06-17', $invoice->booking_date->toDateString(), 'das Buchungsdatum bleibt, wie angegeben');
         $this->assertTrue($invoice->isSettled());
-        $this->assertEqualsWithDelta(1000.0, (float) Cost::whereDate('booking_date', '2021-05-18')->sole()->accounts()->sole()->pivot->amount, 0.001);
+        $this->assertSame([3329.99], Cost::pluck('amount')->map(fn ($amount) => (float) $amount)->all(), 'die Zuordnung bleibt eine Zeile');
     }
 
     // KI-generiert
     public function test_seeding_again_changes_nothing(): void
     {
         $this->seedInvoice(self::TWO_PAYMENTS);
-        $before = $this->rows();
+        $before = $this->payments();
 
         $this->seed(TestDataSeeder::class);
 
-        $this->assertSame($before, $this->rows());
+        $this->assertSame($before, $this->payments());
         $this->assertSame(1, Invoice::count());
     }
 
@@ -161,10 +171,8 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
             Konto: Konto-2
         YAML);
 
-        $this->assertSame([
-            [1000.0, '2021-05-18', ['Gesellschafter']],
-            [2329.99, null, []],
-        ], $this->rows());
+        $this->assertSame([[1000.0, '2021-05-18', 'Gesellschafter']], $this->payments());
+        $this->assertSame(2329.99, $this->openRest());
         $this->assertFalse(Invoice::sole()->isSettled());
     }
 
@@ -183,9 +191,9 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
         YAML);
 
         $this->assertSame([
-            [1000.0, '2021-05-18', ['Gesellschafter']],
-            [2329.99, '2021-06-17', ['Geschäftskonto']],
-        ], $this->rows());
+            [1000.0, '2021-05-18', 'Gesellschafter'],
+            [2329.99, '2021-06-17', 'Geschäftskonto'],
+        ], $this->payments());
     }
 
     // KI-generiert
@@ -201,16 +209,16 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
         YAML);
 
         $this->assertSame([
-            [1000.0, '2021-05-18', ['Geschäftskonto']],
-            [2329.99, '2021-06-17', ['Geschäftskonto']],
-        ], $this->rows());
+            [1000.0, '2021-05-18', 'Geschäftskonto'],
+            [2329.99, '2021-06-17', 'Geschäftskonto'],
+        ], $this->payments());
         $this->assertNull(Invoice::sole()->booking_date);
     }
 
     // KI-generiert
     public function test_payments_above_the_invoice_amount_abort(): void
     {
-        $this->assertSeedFails('übersteigen den Rechnungsbetrag', fn () => $this->seedInvoice(<<<'YAML'
+        $this->assertSeedFails('übersteigen den fälligen Betrag', fn () => $this->seedInvoice(<<<'YAML'
         Buchung-0:
             Datum: 18.05.2021
             Betrag: 3000,00
@@ -233,41 +241,39 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
             Betrag: 2329,99
         YAML);
 
-        $this->assertEqualsWithDelta(5329.99, (float) Cost::whereNotNull('booking_date')->sum('amount'), 0.001);
-        $this->assertSame(0, Cost::whereNull('booking_date')->count());
+        $this->assertEqualsWithDelta(5329.99, (float) InvoicePayment::sum('amount'), 0.001);
+        $this->assertSame(0.0, $this->openRest());
     }
 
-    // KI-generiert
-    public function test_several_categories_are_paid_with_betrag_n(): void
+    // KI-generiert: Zahlung und Zuordnung getrennt – der Fall aus test-konto-seeder.yaml.
+    public function test_a_split_invoice_is_paid_without_categories_from_two_accounts(): void
     {
         $this->seedInvoice(<<<'YAML'
         Buchung-0:
-            Datum: 18.05.2021
-            Betrag-1: 600
-            Betrag-2: 400
-            Konto: Konto-2
+            Datum: 13.5.2021
+            Betrag: 18,00
+            Konto: Konto-0
         Buchung-1:
-            Datum: 17.6.2021
-            Betrag-1: 400
-            Betrag-2: 100
-        YAML, betrag: '1500', zuordnung: <<<YAML
-        Betrag-1: 1000
+            Datum: 14.5.2021
+            Betrag: 18
+            Konto: Konto-2
+        YAML, betrag: '36,00', zuordnung: <<<YAML
+        Betrag-1: 12,00 €
         Kategorie-1: "{$this->category()}"
-        Betrag-2: 500
+        Betrag-2: 24,00 €
         Kategorie-2: "{$this->otherCategory()}"
         YAML);
 
-        $byCategory = Cost::with('costCategory', 'accounts')->get()->groupBy(fn (Cost $cost) => $cost->costCategory->name);
-        $this->assertSame([600.0, 400.0], $this->amounts($byCategory[self::CATEGORY]));
-        $this->assertSame([400.0, 100.0], $this->amounts($byCategory[self::OTHER_CATEGORY]));
+        $this->assertSame([[18.0, '2021-05-13', 'Geschäftskonto'], [18.0, '2021-05-14', 'Gesellschafter']], $this->payments());
+        $byCategory = Cost::with('costCategory')->get()->mapWithKeys(fn (Cost $cost) => [$cost->costCategory->name => (float) $cost->amount]);
+        $this->assertSame([self::CATEGORY => 12.0, self::OTHER_CATEGORY => 24.0], $byCategory->all());
         $this->assertTrue(Invoice::sole()->isSettled());
-        $this->assertSame(['Gesellschafter'], $byCategory[self::OTHER_CATEGORY]->first()->accounts->pluck('name')->all());
     }
 
     // KI-generiert
-    public function test_a_payment_for_a_category_the_invoice_does_not_have_aborts(): void
+    public function test_a_payment_with_categories_aborts(): void
     {
-        $this->assertSeedFails('gehört nicht zu dieser Rechnung', fn () => $this->seedInvoice(<<<YAML
+        $this->assertSeedFails('Eine Zahlung hat keine Kategorie', fn () => $this->seedInvoice(<<<YAML
         Buchung-0:
             Datum: 18.05.2021
             Betrag-1: 100
@@ -283,7 +289,7 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
             Betrag: 100
         YAML));
 
-        $this->assertSeedFails('ergibt keine gültige [Betrag, Kategorie]-Zuweisung', fn () => $this->seedInvoice(<<<'YAML'
+        $this->assertSeedFails('"Betrag" fehlt oder ist kein gültiger Betrag', fn () => $this->seedInvoice(<<<'YAML'
         Buchung-0:
             Datum: 18.05.2021
         YAML));
@@ -335,9 +341,9 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
         YAML, betrag: '100', wiederholung: 'monatlich');
 
         $this->assertSame([
-            [100.0, '2021-05-03', ['Gesellschafter']],
-            [100.0, '2021-06-03', ['Geschäftskonto']],
-        ], $this->rows());
+            [100.0, '2021-05-03', 'Gesellschafter'],
+            [100.0, '2021-06-03', 'Geschäftskonto'],
+        ], $this->payments());
     }
 
     private function category(): string
@@ -350,12 +356,48 @@ class TestDataSeederPartialPaymentsTest extends TestDataSeederTestCase
         return self::OTHER_CATEGORY;
     }
 
-    /**
-     * @param  Collection<int, Cost>  $costs
-     * @return list<float>
-     */
-    private function amounts(Collection $costs): array
+    // KI-generiert: Rechnung im Dezember, Teilzahlungen vor und nach Neujahr.
+    public function test_payments_across_new_year_keep_their_own_dates_and_the_invoice_its_interval(): void
     {
-        return $costs->sortBy('booking_date')->map(fn (Cost $cost) => round((float) $cost->amount, 2))->values()->all();
+        $this->seedInvoice(<<<'YAML'
+        Buchung-0:
+            Datum: 30.12.2021
+            Betrag: 1000,00
+            Konto: Konto-2
+        Buchung-1:
+            Datum: 4.1.2022
+            Betrag: 2329,99
+        YAML);
+
+        $this->assertSame([[1000.0, '2021-12-30', 'Gesellschafter'], [2329.99, '2022-01-04', 'Geschäftskonto']], $this->payments());
+        $this->assertSame('2021', Cost::sole()->billingInterval->start_date->format('Y'));
+        $this->assertTrue(Invoice::sole()->isSettled());
+
+        // Ein zweiter Lauf ändert nichts.
+        $this->seed(TestDataSeeder::class);
+        $this->assertSame(2, InvoicePayment::count());
+    }
+
+    // KI-generiert: monatliche Rechnung, Abbuchungen über den Jahreswechsel.
+    public function test_monthly_bookings_across_new_year_pay_their_own_terms(): void
+    {
+        $this->seedInvoice(<<<'YAML'
+        Anfang: 1.11.2021
+        Ende: 1.2.2022
+        Buchungen:
+            - 2.11.2021
+            - 1.12.2021
+            - 30.12.2021
+            - 31.1.2022
+        YAML, betrag: '100', wiederholung: 'monatlich');
+
+        $terms = InvoicePayment::orderBy('payment_date')->get()->map(fn (InvoicePayment $payment) => [$payment->period_date->toDateString(), $payment->payment_date->toDateString()])->all();
+        $this->assertSame([
+            ['2021-11-01', '2021-11-02'],
+            ['2021-12-01', '2021-12-01'],
+            ['2022-01-01', '2021-12-30'],
+            ['2022-02-01', '2022-01-31'],
+        ], $terms);
+        $this->assertTrue(Invoice::with('costs', 'payments')->sole()->isFullyPaid());
     }
 }

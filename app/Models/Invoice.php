@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToCostable;
 use App\Observers\InvoiceObserver;
+use App\Services\Payments\InvoiceTerms;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
@@ -67,6 +68,16 @@ class Invoice extends Model
             'amount_segments' => 'array',
             self::FIELD_SETTLED_VIA_BILLING => 'boolean',
         ];
+    }
+
+    /**
+     * Zahlungen der Rechnung (Konzept.md "#### Zahlungen").
+     *
+     * @return HasMany<InvoicePayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(InvoicePayment::class)->orderBy('payment_date')->orderBy('id');
     }
 
     /**
@@ -153,24 +164,23 @@ class Invoice extends Model
     }
 
     /**
-     * "Erledigt" (Konzept.md "#### Übersicht aller Rechnungen"): every one of this
-     * Rechnung's Cost rows has a booking_date, i.e. nothing about it is still "offen". A
-     * Rechnung with no Cost rows at all (e.g. a future/manual invoice whose first
-     * occurrence hasn't been generated/booked yet) is deliberately NOT "erledigt" – it
-     * would otherwise vanish from the default (hide-completed) view despite nothing
-     * having actually been booked yet.
+     * "Erledigt" (Konzept.md "#### Übersicht aller Rechnungen"): mindestens eine
+     * Kostenzeile und jeder Termin vollständig bezahlt (InvoiceTerms). Eine Rechnung ganz
+     * ohne Kostenzeilen gilt bewusst nicht als erledigt – sie würde sonst aus der
+     * Standardansicht verschwinden, obwohl nichts bezahlt ist. Erwartet die Relationen
+     * "costs" und "payments" geladen (sonst lädt Eloquent sie nach).
      */
-    public function isFullyBooked(): bool
+    public function isFullyPaid(): bool
     {
-        return $this->costs->isNotEmpty() && $this->costs->every(fn (Cost $cost) => ! $cost->isOpen());
+        return InvoiceTerms::isFullyPaid($this);
     }
 
     /**
-     * Erledigt: komplett gebucht oder über die Betriebskostenabrechnung verrechnet.
+     * Erledigt: komplett bezahlt oder über die Betriebskostenabrechnung verrechnet.
      */
     public function isSettled(): bool
     {
-        return $this->settled_via_billing || $this->isFullyBooked();
+        return $this->settled_via_billing || $this->isFullyPaid();
     }
 
     /**
@@ -196,7 +206,7 @@ class Invoice extends Model
     /**
      * Noch nicht erledigt (Gegenstück zu isSettled(), in SQL): nicht über die
      * Betriebskostenabrechnung verrechnet und entweder ohne Kostenzeilen oder mit
-     * mindestens einer ungebuchten.
+     * mindestens einem nicht vollständig bezahlten Termin.
      *
      * @param  Builder<Invoice>  $query
      * @return Builder<Invoice>
@@ -204,35 +214,30 @@ class Invoice extends Model
     public function scopeUnsettled(Builder $query): Builder
     {
         return $query->where(self::FIELD_SETTLED_VIA_BILLING, false)
-            ->where(fn ($q) => $q->whereDoesntHave('costs')->orWhereHas('costs', fn ($costs) => $costs->whereNull('booking_date')));
+            ->where(fn ($q) => $q->whereDoesntHave('costs')->orWhere(fn ($open) => InvoiceTerms::whereHasOpenTerm($open)));
     }
 
     /**
      * "Buchungsdatum oder Buchungsbeginn" (Konzept.md "#### Übersicht aller Rechnungen"):
-     * eine einmalige Rechnung hat höchstens ein einziges Buchungsdatum (ihr eigenes); eine
-     * wiederkehrende hat potenziell viele (eine je Cost-Zeile) – hier interessiert das
-     * früheste bereits tatsächlich gebuchte davon (noch offene Cost-Zeilen zählen nicht
-     * mit). Erwartet die "costs"-Relation geladen zu haben (sonst N+1 pro Zeile in einer
-     * Liste).
+     * bei einer einmaligen Rechnung ihr eigenes Buchungsdatum, sonst das früheste
+     * Zahlungsdatum. Erwartet die Relation "payments" geladen (sonst N+1 in Listen).
      */
     public function bookingRangeStart(): ?Carbon
     {
         return $this->periodicity === self::PERIODICITY_ONCE
             ? $this->booking_date
-            : $this->costs->pluck('booking_date')->filter()->min();
+            : $this->payments->pluck('payment_date')->filter()->min();
     }
 
     /**
      * Gegenstück zu bookingRangeStart(): bei einer einmaligen Rechnung null – ein
-     * einzelnes Datum hat kein "Ende", nur bookingRangeStart() zeigt es bereits. Bei
-     * einer wiederkehrenden Rechnung das späteste bereits tatsächlich gebuchte Datum
-     * ihrer Cost-Zeilen.
+     * einzelnes Datum hat kein "Ende". Sonst das späteste Zahlungsdatum.
      */
     public function bookingRangeEnd(): ?Carbon
     {
         return $this->periodicity === self::PERIODICITY_ONCE
             ? null
-            : $this->costs->pluck('booking_date')->filter()->max();
+            : $this->payments->pluck('payment_date')->filter()->max();
     }
 
     /**

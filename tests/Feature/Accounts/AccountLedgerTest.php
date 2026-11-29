@@ -66,10 +66,11 @@ class AccountLedgerTest extends TestCase
         $this->assertSame(250.0, AccountLedger::balanceBefore($ledger, '2020-01-01'));
     }
 
-    public function test_costs_and_rent_count_on_their_booking_date_and_unbooked_ones_not_at_all(): void
+    // KI-generiert: Ausgaben zählen als Zahlungen am Zahlungsdatum.
+    public function test_payments_and_rent_count_on_their_date_and_unpaid_ones_not_at_all(): void
     {
         $account = $this->makeAccount('Giro', 100.0);
-        $cost = $this->bookedCost($account, 30.0, '2026-03-10');
+        $payment = $this->bookedCost($account, 30.0, '2026-03-10');
         $this->bookedCost($account, 999.0, null);
         $rent = $this->bookedRent($account, 500.0, '2026-02-03');
 
@@ -78,9 +79,9 @@ class AccountLedgerTest extends TestCase
         $this->assertSame([
             [self::START, AccountLedger::TYPE_INITIAL, 100.0, 100.0],
             ['2026-02-03', AccountLedger::TYPE_RENT, 500.0, 600.0],
-            ['2026-03-10', AccountLedger::TYPE_COST, -30.0, 570.0],
+            ['2026-03-10', AccountLedger::TYPE_INVOICE_PAYMENT, -30.0, 570.0],
         ], $this->rows($ledger));
-        $this->assertSame([$rent->id, $cost->id], [$ledger['entries'][1]['id'], $ledger['entries'][2]['id']]);
+        $this->assertSame([$rent->id, $payment->id], [$ledger['entries'][1]['id'], $ledger['entries'][2]['id']]);
     }
 
     public function test_a_transfer_debits_the_source_and_credits_the_target(): void
@@ -122,7 +123,7 @@ class AccountLedgerTest extends TestCase
         $this->assertSame([
             [self::START, AccountLedger::TYPE_INITIAL, 100.0, 100.0],
             ['2026-04-01', AccountLedger::TYPE_BALANCE, 20.0, 120.0],
-            ['2026-04-01', AccountLedger::TYPE_COST, -40.0, 80.0],
+            ['2026-04-01', AccountLedger::TYPE_INVOICE_PAYMENT, -40.0, 80.0],
             ['2026-04-01', AccountLedger::TYPE_BALANCE, -30.0, 50.0],
         ], $this->rows($this->ledgerOf($account)));
     }

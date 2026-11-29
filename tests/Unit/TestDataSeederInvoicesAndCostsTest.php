@@ -662,9 +662,9 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         // Regression test: a "once" Rechnung's single Cost row must inherit the
         // invoice's own Buchungsdatum so it shows up as "Gebucht" immediately,
         // consistent with InvoiceCostGenerator's behavior for UI-created invoices.
-        $this->assertNotNull($cost->booking_date);
-        $this->assertSame('2026-01-02', $cost->booking_date->toDateString());
-        $this->assertFalse($cost->isOpen());
+        $this->assertNotNull($this->bookingDateOf($cost));
+        $this->assertSame('2026-01-02', $this->bookingDateOf($cost));
+        $this->assertFalse($this->isOpenCost($cost));
     }
 
     public function test_a_monatlich_rechnung_without_an_ende_forecasts_through_the_end_of_next_year(): void
@@ -736,7 +736,7 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
 
         // Unlike a "once" Rechnung, each monthly occurrence must start unbooked so it
         // can be confirmed individually as it actually happens.
-        $this->assertTrue($costs->every(fn ($c) => $c->isOpen()));
+        $this->assertTrue($costs->every(fn ($c) => $this->isOpenCost($c)));
     }
 
     /**
@@ -1219,7 +1219,7 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         // Die automatische Monatsprognose deckt weiterhin lückenlos Jan-Dez ab (ohne
         // "Ende" bis zum Jahresende, nicht nur bis "heute" = 15.3.2026); Jan/Feb sind aber
         // durch die expliziten Buchungen-Termine "aufgewertet" (gebucht) – das period_date
-        // bleibt dabei die reguläre Monatsprognose (1. des Monats), nur booking_date
+        // bleibt dabei die reguläre Monatsprognose (1. des Monats), nur das Zahlungsdatum
         // übernimmt das echte, ggf. leicht abweichende Buchungsdatum. Die Liste wird
         // positional zugeordnet (1. Eintrag = 1. Vorkommen usw.), nicht nach dem
         // Kalendermonat des Datums.
@@ -1236,14 +1236,14 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         [$jan, $feb, $mar] = $costs->all();
         // Anders als die automatisch generierten Vorkommen sind explizite Buchungen bereits
         // gebucht, nicht "offen" – sie stehen für tatsächlich schon erfolgte Buchungen.
-        $this->assertFalse($jan->isOpen());
-        $this->assertFalse($feb->isOpen());
-        $this->assertSame(['2026-01-05', '2026-02-05'], [$jan->booking_date->toDateString(), $feb->booking_date->toDateString()]);
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertFalse($this->isOpenCost($feb));
+        $this->assertSame(['2026-01-05', '2026-02-05'], [$this->bookingDateOf($jan), $this->bookingDateOf($feb)]);
         // März (und alle Folgemonate) haben keinen expliziten Termin: bleiben als offene
         // Prognose stehen (Lücken in "Prognostizierte Ausgaben" sollen so gerade vermieden
         // werden).
-        $this->assertTrue($mar->isOpen());
-        $this->assertTrue($costs->skip(2)->every(fn ($c) => $c->isOpen()));
+        $this->assertTrue($this->isOpenCost($mar));
+        $this->assertTrue($costs->skip(2)->every(fn ($c) => $this->isOpenCost($c)));
     }
 
     public function test_buchungen_without_a_zuordnung_creates_no_costs(): void
@@ -1322,7 +1322,7 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertNotNull($invoice);
         $this->assertSame('quarterly', $invoice->periodicity);
 
-        $bookedCosts = $this->firstInvoiceCosts()->filter(fn ($cost) => $cost->booking_date !== null);
+        $bookedCosts = $this->firstInvoiceCosts()->filter(fn ($cost) => $this->bookingDateOf($cost) !== null);
         $this->assertCount(2, $bookedCosts, 'both explicit "Buchungen" dates must produce their own booked cost row');
     }
 
@@ -1371,7 +1371,7 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         // einzelne, bereits gebuchte Kostenzeile zum Buchungsdatum der Rechnung.
         $this->assertCount(1, $costs);
         $this->assertSame('2026-01-05', $costs->first()->period_date->toDateString());
-        $this->assertFalse($costs->first()->isOpen());
+        $this->assertFalse($this->isOpenCost($costs->first()));
     }
 
     public function test_buchung_entries_with_a_single_category_use_their_own_varying_betrag(): void
@@ -1417,12 +1417,12 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         [$jan, $feb] = $costs->all();
         $rest = $costs->slice(2);
         $this->assertSame(['2026-01-01', '2026-02-01'], [$jan->period_date->toDateString(), $feb->period_date->toDateString()]);
-        $this->assertSame(['2026-01-02', '2026-01-30'], [$jan->booking_date->toDateString(), $feb->booking_date->toDateString()]);
+        $this->assertSame(['2026-01-02', '2026-01-30'], [$this->bookingDateOf($jan), $this->bookingDateOf($feb)]);
         $this->assertSame([141.55, 140.95], [(float) $jan->amount, (float) $feb->amount]);
-        $this->assertFalse($jan->isOpen());
-        $this->assertFalse($feb->isOpen());
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertFalse($this->isOpenCost($feb));
         $this->assertTrue($costs->every(fn ($c) => $c->costCategory->name === 'Zinsen'));
-        $this->assertTrue($rest->every(fn ($c) => $c->isOpen() && (float) $c->amount === 140.95));
+        $this->assertTrue($rest->every(fn ($c) => $this->isOpenCost($c) && (float) $c->amount === 140.95));
     }
 
     /**
@@ -1461,8 +1461,8 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         [$jan, $feb] = $costs->all();
 
         $this->assertSame([524.45, 560.65], [(float) $jan->amount, (float) $feb->amount]);
-        $this->assertFalse($jan->isOpen());
-        $this->assertFalse($feb->isOpen());
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertFalse($this->isOpenCost($feb));
         $this->assertTrue($costs->every(fn ($c) => $c->costCategory->name === 'Zinsen'));
     }
 
@@ -1515,7 +1515,7 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         // echten Buchungen darf hier hineinrutschen.
         $unbooked = $costs->filter(fn ($c) => $c->period_date->lt(Carbon::parse('2025-01-01')));
         $this->assertCount(9, $unbooked);
-        $this->assertTrue($unbooked->every(fn ($c) => $c->isOpen() && (float) $c->amount === 999.0));
+        $this->assertTrue($unbooked->every(fn ($c) => $this->isOpenCost($c) && (float) $c->amount === 999.0));
 
         // Die drei echten Buchungen landen stattdessen auf ihren tatsächlichen Perioden
         // (Januar/Februar/März 2025 – die 9./10./11. Vorkommnis ab dem Rechnungsdatum),
@@ -1528,14 +1528,14 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertNotNull($mar);
 
         $this->assertSame(['2025-01-02', '2025-02-03', '2025-03-02'], [
-            $jan->booking_date->toDateString(),
-            $feb->booking_date->toDateString(),
-            $mar->booking_date->toDateString(),
+            $this->bookingDateOf($jan),
+            $this->bookingDateOf($feb),
+            $this->bookingDateOf($mar),
         ]);
         $this->assertSame([111.0, 112.0, 113.0], [(float) $jan->amount, (float) $feb->amount, (float) $mar->amount]);
-        $this->assertFalse($jan->isOpen());
-        $this->assertFalse($feb->isOpen());
-        $this->assertFalse($mar->isOpen());
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertFalse($this->isOpenCost($feb));
+        $this->assertFalse($this->isOpenCost($mar));
     }
 
     /**
@@ -1587,9 +1587,9 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertNotSame($feb->id, $mar->id);
 
         $this->assertSame(['2024-01-02', '2024-02-03', '2024-03-02'], [
-            $jan->booking_date->toDateString(),
-            $feb->booking_date->toDateString(),
-            $mar->booking_date->toDateString(),
+            $this->bookingDateOf($jan),
+            $this->bookingDateOf($feb),
+            $this->bookingDateOf($mar),
         ]);
         $this->assertSame([111.0, 112.0, 113.0], [(float) $jan->amount, (float) $feb->amount, (float) $mar->amount]);
 
@@ -1656,9 +1656,9 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertNotNull($feb);
         $this->assertSame($costIdBefore, $jan->id);
         $this->assertSame(141.55, (float) $jan->amount);
-        $this->assertSame('2026-01-02', $jan->booking_date->toDateString());
-        $this->assertFalse($jan->isOpen());
-        $this->assertTrue($feb->isOpen());
+        $this->assertSame('2026-01-02', $this->bookingDateOf($jan));
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertTrue($this->isOpenCost($feb));
     }
 
     public function test_a_buchung_entry_never_overwrites_an_already_confirmed_cost_row(): void
@@ -1680,7 +1680,8 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         // Ein Nutzer bestätigt die Januar-Prognosezeile manuell über die Oberfläche, bevor
         // der exakte Buchungstermin in seeddata.yaml ergänzt wird.
         $confirmed = $this->firstInvoiceCosts()->first();
-        $confirmed->update(['booking_date' => '2026-01-03']);
+        // KI-generiert: bestätigen heißt den Termin bezahlen (Konzept.md "#### Zahlungen").
+        $this->payCost($confirmed, '2026-01-03');
 
         $this->seedRecurringRechnung(<<<'YAML'
                         Rechnung-0:
@@ -1702,20 +1703,19 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
 
         $costs = $this->firstInvoiceCosts();
 
-        // Die bereits bestätigte Zeile bleibt unangetastet; der Buchungstermin legt
-        // stattdessen eine eigene, neue Zeile für dasselbe Vorkommen an, statt sie zu
-        // überschreiben. Ohne "Ende" deckt die automatische Monatsprognose weiterhin
-        // Jan 2026-Dez 2027 ab (24 Zeilen), plus die eine zusätzliche Januar-Zeile aus dem
-        // Buchung-*-Termin = 25.
-        $this->assertCount(25, $costs);
+        // KI-generiert: Die bereits bezahlte Januar-Zeile bleibt unangetastet. Die
+        // Abbuchung vom 2.1. füllt nicht denselben Termin ein zweites Mal, sondern bezahlt
+        // den nächstgelegenen noch offenen (Februar) – keine doppelte Zeile mehr. Ohne
+        // "Ende" deckt die Monatsprognose Jan 2026-Dez 2027 ab (24 Zeilen).
+        $this->assertCount(24, $costs);
         $confirmed->refresh();
         $this->assertSame('2026-01-01', $confirmed->period_date->toDateString());
         $this->assertSame(199.2, (float) $confirmed->amount);
-        $this->assertSame('2026-01-03', $confirmed->booking_date->toDateString());
+        $this->assertSame('2026-01-03', $this->bookingDateOf($confirmed));
 
-        $newRow = $costs->first(fn ($c) => $c->id !== $confirmed->id && $c->period_date->toDateString() === '2026-01-01');
-        $this->assertSame('2026-01-02', $newRow->booking_date->toDateString());
-        $this->assertSame(141.55, (float) $newRow->amount);
+        $february = $costs->first(fn ($c) => $c->period_date->toDateString() === '2026-02-01');
+        $this->assertSame('2026-01-02', $this->bookingDateOf($february));
+        $this->assertSame(141.55, (float) $february->amount);
     }
 
     public function test_a_buchung_a_few_days_late_still_lands_on_its_intended_months_forecast_row(): void
@@ -1759,18 +1759,18 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         );
         [$jan, $feb, $mar] = $costs->all();
         $rest = $costs->slice(3);
-        $this->assertFalse($jan->isOpen());
-        $this->assertSame('2026-01-02', $jan->booking_date->toDateString());
-        $this->assertFalse($feb->isOpen());
-        $this->assertSame('2026-02-03', $feb->booking_date->toDateString());
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertSame('2026-01-02', $this->bookingDateOf($jan));
+        $this->assertFalse($this->isOpenCost($feb));
+        $this->assertSame('2026-02-03', $this->bookingDateOf($feb));
         $this->assertSame(140.35, (float) $feb->amount);
 
         // März und alle folgenden Monate bleiben offen, übernehmen aber Februars zuletzt
         // gebuchten Betrag (140,35) als Prognose statt des nominalen Rechnungsbetrags
         // (199,20) – eine reale, aktuelle Buchung ist die bessere Schätzung.
-        $this->assertTrue($mar->isOpen());
+        $this->assertTrue($this->isOpenCost($mar));
         $this->assertSame(140.35, (float) $mar->amount);
-        $this->assertTrue($rest->every(fn ($c) => $c->isOpen() && (float) $c->amount === 140.35));
+        $this->assertTrue($rest->every(fn ($c) => $this->isOpenCost($c) && (float) $c->amount === 140.35));
     }
 
     /**
@@ -1812,16 +1812,16 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $costs = $this->firstInvoiceCosts();
         [$jan, $feb, $mar] = $costs->all();
 
-        $this->assertFalse($jan->isOpen());
-        $this->assertSame('2026-01-02', $jan->booking_date->toDateString());
+        $this->assertFalse($this->isOpenCost($jan));
+        $this->assertSame('2026-01-02', $this->bookingDateOf($jan));
 
         // Februar bekommt keine echte Buchung zugeordnet (2.3. liegt näher an März als an
         // Februar) und bleibt offen – statt fälschlich die März-Zahlung zu "leihen".
-        $this->assertTrue($feb->isOpen());
+        $this->assertTrue($this->isOpenCost($feb));
         $this->assertSame(199.2, (float) $feb->amount);
 
-        $this->assertFalse($mar->isOpen());
-        $this->assertSame('2026-03-02', $mar->booking_date->toDateString());
+        $this->assertFalse($this->isOpenCost($mar));
+        $this->assertSame('2026-03-02', $this->bookingDateOf($mar));
         $this->assertSame(140.35, (float) $mar->amount);
     }
 
@@ -1870,24 +1870,24 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         // Jan/Feb/März sind gebucht, mit ihren jeweils eigenen, leicht wachsenden bzw.
         // sinkenden Beträgen.
         $mar = $costs['2026-03-01']->keyBy(fn ($c) => $c->costCategory->name);
-        $this->assertFalse($mar['Tilgung']->isOpen());
+        $this->assertFalse($this->isOpenCost($mar['Tilgung']));
         $this->assertSame(137.30, (float) $mar['Tilgung']->amount);
         $this->assertSame(133.12, (float) $mar['Zinsen']->amount);
 
         // April 2026 hat keine eigene Buchung – bleibt offen, übernimmt aber den zuletzt
         // gebuchten (März-)Betrag statt 0.
         $apr = $costs['2026-04-01']->keyBy(fn ($c) => $c->costCategory->name);
-        $this->assertTrue($apr['Tilgung']->isOpen());
+        $this->assertTrue($this->isOpenCost($apr['Tilgung']));
         $this->assertSame(137.30, (float) $apr['Tilgung']->amount);
-        $this->assertTrue($apr['Zinsen']->isOpen());
+        $this->assertTrue($this->isOpenCost($apr['Zinsen']));
         $this->assertSame(133.12, (float) $apr['Zinsen']->amount);
 
         // Dasselbe gilt noch für Dezember 2027, den letzten Monat der (jetzt bis Ende
         // nächsten Jahres reichenden) Prognose.
         $dec2027 = $costs['2027-12-01']->keyBy(fn ($c) => $c->costCategory->name);
-        $this->assertTrue($dec2027['Tilgung']->isOpen());
+        $this->assertTrue($this->isOpenCost($dec2027['Tilgung']));
         $this->assertSame(137.30, (float) $dec2027['Tilgung']->amount);
-        $this->assertTrue($dec2027['Zinsen']->isOpen());
+        $this->assertTrue($this->isOpenCost($dec2027['Zinsen']));
         $this->assertSame(133.12, (float) $dec2027['Zinsen']->amount);
     }
 
@@ -1927,8 +1927,8 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertSame(141.35, (float) $costs['Tilgung']->amount);
         $this->assertSame(129.07, (float) $costs['Zinsen']->amount);
         $this->assertSame('2026-01-01', $costs['Tilgung']->period_date->toDateString());
-        $this->assertSame('2026-01-02', $costs['Tilgung']->booking_date->toDateString());
-        $this->assertFalse($costs['Tilgung']->isOpen());
+        $this->assertSame('2026-01-02', $this->bookingDateOf($costs['Tilgung']));
+        $this->assertFalse($this->isOpenCost($costs['Tilgung']));
     }
 
     /**
@@ -2099,8 +2099,8 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertNotNull($partIn2026);
         $this->assertSame(600.0, (float) $partIn2025->amount);
         $this->assertSame(400.0, (float) $partIn2026->amount);
-        $this->assertSame('2025-12-31', $partIn2025->booking_date->toDateString());
-        $this->assertSame('2025-12-31', $partIn2026->booking_date->toDateString());
+        $this->assertSame('2025-12-31', $this->bookingDateOf($partIn2025));
+        $this->assertSame('2025-12-31', $this->bookingDateOf($partIn2026));
         $this->assertSame(1000.0, (float) $costs->sum('amount'));
     }
 
@@ -2402,14 +2402,14 @@ class TestDataSeederInvoicesAndCostsTest extends TestDataSeederTestCase
         $this->assertSame(1000.0, (float) $costsByInvoice['2026-02-01']->amount);
         $this->assertSame(1200.0, (float) $costsByInvoice['2026-03-01']->amount);
         $this->assertSame(1200.0, (float) $costsByInvoice['2026-04-01']->amount);
-        $this->assertTrue($costsByInvoice['2026-01-01']->isOpen() === false);
-        $this->assertTrue($costsByInvoice['2026-04-01']->isOpen() === false);
+        $this->assertTrue($this->isOpenCost($costsByInvoice['2026-01-01']) === false);
+        $this->assertTrue($this->isOpenCost($costsByInvoice['2026-04-01']) === false);
 
         // Später (nie gebuchte) Prognose-Monate dürfen nicht durch das carryForward auf
         // den zuletzt gebuchten Betrag zurückfallen, sondern bleiben beim jeweils
         // korrekten Intervall-Betrag.
         $this->assertSame(1200.0, (float) $costsByInvoice['2026-05-01']->amount);
-        $this->assertTrue($costsByInvoice['2026-05-01']->isOpen());
+        $this->assertTrue($this->isOpenCost($costsByInvoice['2026-05-01']));
     }
 
     /**

@@ -44,6 +44,47 @@
                 </table>
                 </div>
             </div>
+
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6 mt-6">
+                <h3 id="{{ \App\Support\PageSection::UNASSIGNED_PAYMENTS }}" class="font-semibold mb-1">{{ __('Zahlungen ohne Kategorie') }}</h3>
+                <p class="text-sm text-gray-600 mb-4">
+                    {{ __('Zahlungen, deren Termin keine Kostenzeile (mehr) hat. Sie stehen im Kontenbuch, fehlen aber in Steuerübersicht, gebuchten Ausgaben und Buchungsübersicht, bis der Termin wieder Kostenzeilen hat.') }}
+                </p>
+                <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left" data-unassigned-payments>
+                    <thead class="text-gray-600">
+                        <tr>
+                            <th class="py-2">{{ __('Zahlungsdatum') }}</th>
+                            <th class="py-2">{{ __('Termin') }}</th>
+                            <th class="py-2">{{ __('Rechnungssteller') }}</th>
+                            <th class="py-2">{{ __('Beschreibung') }}</th>
+                            <th class="py-2">{{ __('Zuordnung') }}</th>
+                            <th class="py-2">{{ __('Konto') }}</th>
+                            <th class="py-2 text-right">{{ __('Betrag') }}</th>
+                            <th class="py-2"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        @forelse ($payments as $row)
+                            <tr>
+                                <td class="py-2 whitespace-nowrap">{{ $row['payment']->payment_date->format('d.m.Y') }}</td>
+                                <td class="py-2 whitespace-nowrap">{{ $row['payment']->period_date->format('d.m.Y') }}</td>
+                                <td class="py-2">{{ $row['invoice']->invoiceIssuer?->name }}</td>
+                                <td class="py-2">{{ $row['invoice']->description }}</td>
+                                <td class="py-2 text-gray-600">{{ $row['invoice']->costableLabel() }}</td>
+                                <td class="py-2">{{ $row['payment']->account?->name ?? '–' }}</td>
+                                <td class="py-2 whitespace-nowrap text-right">{{ euro($row['payment']->amount) }} €</td>
+                                <td class="py-2 pl-4 whitespace-nowrap">
+                                    <a href="{{ route('invoices.show', $row['invoice']) }}#{{ \App\Support\PageSection::INVOICE_PAYMENTS }}" class="text-gray-600 hover:underline">{{ __('Zur Rechnung') }}</a>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="8" class="py-2 text-gray-500">{{ __('Alle Zahlungen sind einer Kategorie zugeordnet.') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+                </div>
+            </div>
         </div>
     </div>
 </x-app-layout>

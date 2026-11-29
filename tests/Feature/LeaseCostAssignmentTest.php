@@ -125,26 +125,28 @@ class LeaseCostAssignmentTest extends TestCase
         $response->assertSessionHasErrors('cost_category_id');
     }
 
-    public function test_a_lease_assigned_cost_cannot_be_booked_to_an_account_even_with_kontosystem_enabled(): void
+    // KI-generiert: Zahlungen einer Rechnung an einem Mietvertrag haben kein Konto.
+    public function test_a_payment_of_a_lease_invoice_cannot_go_to_an_account_even_with_kontosystem_enabled(): void
     {
         [$user, $managementGroup, , $lease, $invoice] = $this->makeLeaseSetup(kontosystemEnabled: true);
         $billingInterval = $managementGroup->billingIntervals()->first();
         $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
         $category = CostCategory::create(['name' => 'Individuelle Kategorie', 'is_relevant_for_billing' => true]);
         $managementGroup->costCategories()->attach($category->id, ['allocation_key' => 'individual']);
-
-        $response = $this->actingAs($user)->post('/costs', [
-            'invoice_id' => $invoice->id,
-            'costable_type' => 'lease',
-            'costable_id' => $lease->id,
-            'billing_interval_id' => $billingInterval->id,
-            'cost_category_id' => $category->id,
-            'amount' => 100,
-            'account_id' => $account->id,
+        $invoice->update(['costable_type' => 'lease', 'costable_id' => $lease->id]);
+        $invoice->costs()->create([
+            'costable_type' => 'lease', 'costable_id' => $lease->id, 'billing_interval_id' => $billingInterval->id,
+            'cost_category_id' => $category->id, 'amount' => 100, 'period_date' => '2026-01-01',
         ]);
 
-        $response->assertSessionHasErrors('account_id');
-        $this->assertSame(0, Cost::where('invoice_id', $invoice->id)->count());
+        $this->actingAs($user)->post(route('invoices.payments.store', $invoice), [
+            'payment_date' => '2026-01-02', 'amount' => 100, 'account_id' => $account->id,
+        ])->assertSessionHasErrors('account_id');
+        $this->assertSame(0, $invoice->payments()->count());
+
+        $this->actingAs($user)->post(route('invoices.payments.store', $invoice), ['payment_date' => '2026-01-02', 'amount' => 100])
+            ->assertSessionHasNoErrors();
+        $this->assertNull($invoice->payments()->sole()->account_id);
     }
 
     public function test_a_lease_assigned_cost_does_not_require_an_account_even_with_kontosystem_enabled(): void

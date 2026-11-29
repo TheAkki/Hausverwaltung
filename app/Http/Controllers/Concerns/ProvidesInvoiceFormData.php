@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
 
 /**
  * Auswahllisten der Formulare für Rechnungen und Serien: Rechnungssteller und ihre
- * Kundenaccounts, Zuordnungen samt Abrechnungsintervallen, Konten und Kategorien –
+ * Kundenaccounts, Zuordnungen samt Abrechnungsintervallen und Kategorien –
  * jeweils nur, was der Benutzer sehen darf.
  */
 trait ProvidesInvoiceFormData
@@ -35,7 +35,6 @@ trait ProvidesInvoiceFormData
 
         $costables = [];
         $billingIntervalsByCostable = [];
-        $kontenByCostable = [];
         $costCategoriesByCostable = [];
 
         foreach ($managementGroups as $managementGroup) {
@@ -43,9 +42,6 @@ trait ProvidesInvoiceFormData
             $costables[$key] = $managementGroup->description ?: "Verwaltungsgruppe #{$managementGroup->id}";
             $billingIntervalsByCostable[$key] = $managementGroup->billingIntervals()->orderBy('start_date')->get()
                 ->map(fn ($bi) => ['id' => $bi->id, 'label' => $bi->start_date->format('d.m.Y').' – '.$bi->end_date->format('d.m.Y')]);
-            $kontenByCostable[$key] = $managementGroup->kontosystemEnabled()
-                ? $managementGroup->accounts()->orderBy('name')->get()->map(fn ($a) => ['id' => $a->id, 'label' => $a->name])
-                : [];
             $costCategoriesByCostable[$key] = $allCostCategories;
 
             // Kosten, die einem Mietvertrag direkt zugewiesen werden, zählen in der
@@ -66,24 +62,20 @@ trait ProvidesInvoiceFormData
                 $key = "management_unit:{$managementUnit->id}";
                 $costables[$key] = '– '.$managementUnit->street.', '.$managementUnit->city;
                 $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
-                $kontenByCostable[$key] = $kontenByCostable["management_group:{$managementGroup->id}"];
                 $costCategoriesByCostable[$key] = $allCostCategories;
 
                 foreach ($managementUnit->rentalUnits as $rentalUnit) {
                     $key = "rental_unit:{$rentalUnit->id}";
                     $costables[$key] = '–– '.$rentalUnit->label().' ('.$managementUnit->street.')';
                     $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
-                    $kontenByCostable[$key] = $kontenByCostable["management_group:{$managementGroup->id}"];
                     $costCategoriesByCostable[$key] = $allCostCategories;
 
                     // Nur für Kategorien mit Abrechnungsart "Individuell" nutzbar (siehe
-                    // CostCategoryAllowsLeaseCostable) und geht nie in die Kontensystem-
-                    // Bilanzierung ein, daher hier immer ein leeres Konten-Angebot.
+                    // CostCategoryAllowsLeaseCostable).
                     foreach ($rentalUnit->leases as $lease) {
                         $key = "lease:{$lease->id}";
                         $costables[$key] = '––– '.$lease->tenantNames().' ('.$rentalUnit->label().')';
                         $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
-                        $kontenByCostable[$key] = [];
                         $costCategoriesByCostable[$key] = $individualCostCategories;
                     }
                 }
@@ -106,7 +98,6 @@ trait ProvidesInvoiceFormData
             'costables' => $costables,
             'billingIntervalsByCostable' => $billingIntervalsByCostable,
             'accountsByIssuer' => $accountsByIssuer,
-            'kontenByCostable' => $kontenByCostable,
             'costCategoriesByCostable' => $costCategoriesByCostable,
             'tagSuggestions' => app(RecordTags::class)->suggestions($user),
             // "Gehört zu Serie" (Konzept.md "#### Serie"): nur sichtbare Serien; das

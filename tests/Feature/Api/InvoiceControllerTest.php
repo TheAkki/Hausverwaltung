@@ -66,8 +66,10 @@ class InvoiceControllerTest extends TestCase
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $managementGroup->billingIntervals()->first()->id,
             'cost_category_id' => CostCategory::first()->id, 'amount' => 100,
-            'period_date' => '2026-01-01', 'booking_date' => '2026-01-05',
+            'period_date' => '2026-01-01',
         ]);
+        // KI-generiert: bezahlt (Konzept.md "#### Zahlungen").
+        $booked->payments()->create(['period_date' => '2026-01-01', 'payment_date' => '2026-01-05', 'amount' => 100]);
         // Rechnungssteller und Verwaltungsgruppe desselben Fremden (GroupOwnership).
         $stranger = User::factory()->create();
         $this->makeInvoice($stranger, $this->makeManagementGroup($stranger));

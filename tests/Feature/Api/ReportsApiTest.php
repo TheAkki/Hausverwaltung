@@ -58,8 +58,13 @@ class ReportsApiTest extends TestCase
         $invoice->costs()->create([
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $managementGroup->billingIntervals()->value('id'), 'cost_category_id' => $categoryId,
-            'amount' => $amount, 'period_date' => '2026-01-05', 'booking_date' => $bookingDate,
+            'amount' => $amount, 'period_date' => '2026-01-05',
         ]);
+
+        // KI-generiert: "gebucht" heißt bezahlt (Konzept.md "#### Zahlungen").
+        if ($bookingDate !== null) {
+            $invoice->payments()->create(['period_date' => '2026-01-05', 'payment_date' => $bookingDate, 'amount' => $amount]);
+        }
 
         return $invoice;
     }

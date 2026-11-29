@@ -145,8 +145,8 @@ class ManagementUnitControllerTest extends TestCase
             'costable_type' => $managementUnit->getMorphClass(), 'costable_id' => $managementUnit->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $category->id,
             'invoice_id' => $invoice->id, 'amount' => 250, 'period_date' => $billingInterval->start_date,
-            'booking_date' => $billingInterval->start_date,
         ]);
+        $invoice->payments()->create(['period_date' => $billingInterval->start_date, 'payment_date' => $billingInterval->start_date, 'amount' => 250]);
 
         $response = $this->actingAs($user)->get(route('management-units.show', $managementUnit));
         $html = $response->getContent();

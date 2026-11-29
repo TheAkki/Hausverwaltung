@@ -7,6 +7,7 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Services\FinancialOverviewService;
+use App\Services\Payments\PaymentShares;
 use App\Services\RentPaymentGenerator;
 use Illuminate\Support\Collection;
 
@@ -21,12 +22,13 @@ class TaxOverview
     /** Beziehungen jeder Kostenzeile, die die Werbungskosten-Tabelle braucht. */
     private const COST_RELATIONS = ['costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount'];
 
-    /** Datum, nach dem die Werbungskosten einem Monat zugeordnet werden. */
-    private const EXPENSE_DATE_FIELD = 'booking_date';
+    /** Datum, nach dem die Werbungskosten einem Monat zugeordnet werden: das Zahlungsdatum. */
+    private const EXPENSE_DATE_FIELD = PaymentShares::PAID_ON;
 
     public function __construct(
         private readonly FinancialOverviewService $overview,
         private readonly RentPaymentGenerator $rentPaymentGenerator,
+        private readonly PaymentShares $paymentShares,
     ) {}
 
     /**
@@ -53,17 +55,20 @@ class TaxOverview
     }
 
     /**
-     * Gebuchte Kostenzeilen steuerrelevanter Kategorien auf allen drei Ebenen.
+     * Bezahlte Anteile der Kostenzeilen steuerrelevanter Kategorien auf allen drei Ebenen
+     * (Zahlungen anteilig umgelegt, Konzept.md "#### Zahlungen").
      *
      * @return Collection<int, Cost>
      */
     private function taxRelevantCosts(ManagementGroup $managementGroup): Collection
     {
-        return $managementGroup->costs()->with(self::COST_RELATIONS)->get()
+        $costs = $managementGroup->costs()->with(self::COST_RELATIONS)->get()
             ->merge($managementGroup->managementUnits->flatMap(fn (ManagementUnit $managementUnit) => $managementUnit->costs()->with(self::COST_RELATIONS)->get()
                 ->merge($managementUnit->rentalUnits->flatMap(
                     fn (RentalUnit $rentalUnit) => $rentalUnit->costs()->with(self::COST_RELATIONS)->get()
                 ))))
-            ->filter(fn (Cost $cost) => $cost->booking_date !== null && $cost->costCategory->is_tax_relevant);
+            ->filter(fn (Cost $cost) => $cost->costCategory->is_tax_relevant);
+
+        return $this->paymentShares->paidRows($costs);
     }
 }

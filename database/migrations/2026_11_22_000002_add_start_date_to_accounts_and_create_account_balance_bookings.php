@@ -53,8 +53,9 @@ return new class extends Migration
     private function earliestBookingDate(int $accountId): ?string
     {
         $dates = array_filter([
-            DB::table('account_cost')->join('costs', 'costs.id', '=', 'account_cost.cost_id')
-                ->where('account_cost.account_id', $accountId)->min('costs.booking_date'),
+            // Seit create_invoice_payments_table gibt es account_cost nicht mehr (erneuter Lauf).
+            Schema::hasTable('account_cost') ? DB::table('account_cost')->join('costs', 'costs.id', '=', 'account_cost.cost_id')
+                ->where('account_cost.account_id', $accountId)->min('costs.booking_date') : null,
             DB::table('account_rent_payment')->join('rent_payments', 'rent_payments.id', '=', 'account_rent_payment.rent_payment_id')
                 ->where('account_rent_payment.account_id', $accountId)->min('rent_payments.booking_date'),
             DB::table('account_transfers')

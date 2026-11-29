@@ -143,12 +143,12 @@ class InvoiceSettledViaBillingTest extends TestCase
         $invoice = $this->invoice($this->lease);
         $cost = $invoice->costs()->first();
 
-        $this->actingAs($this->user)->put(route('costs.update', $cost), [
-            'cost_category_id' => $cost->cost_category_id, 'amount' => 100, 'period_date' => '2026-01-10', 'booking_date' => '2026-01-20',
-            'billing_interval_id' => $cost->billing_interval_id,
+        // KI-generiert: "buchbar" heißt: eine Zahlung lässt sich erfassen.
+        $this->actingAs($this->user)->post(route('invoices.payments.store', $invoice), [
+            'payment_date' => '2026-01-20', 'amount' => $cost->amount,
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('2026-01-20', $cost->fresh()->booking_date->toDateString());
+        $this->assertSame('2026-01-20', $invoice->payments()->sole()->payment_date->toDateString());
     }
 
     // KI-generiert

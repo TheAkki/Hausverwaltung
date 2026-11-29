@@ -2,21 +2,21 @@
 
 namespace App\Models;
 
-use App\Models\Pivots\AccountCost;
 use App\Observers\CostObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * Represents a single billed cost occurrence tied to an Invoice, a BillingInterval,
- * a CostCategory and a polymorphic costable (ManagementGroup/Unit/RentalUnit).
+ * Kostenzeile: die Zuordnung eines Betrags eines Termins (period_date) einer Rechnung zu
+ * Kategorie, Abrechnungsintervall und Zuordnungsebene (costable). Reine Zuordnung – ob
+ * und wann bezahlt wurde, steht in den Zahlungen des Termins (Konzept.md "#### Zahlungen",
+ * App\Services\Payments\InvoiceTerms).
  */
-#[Fillable(['invoice_id', 'costable_type', 'costable_id', 'billing_interval_id', 'cost_category_id', 'amount', 'period_date', 'booking_date', 'note', 'invoice_series_id'])]
+#[Fillable(['invoice_id', 'costable_type', 'costable_id', 'billing_interval_id', 'cost_category_id', 'amount', 'period_date', 'note', 'invoice_series_id'])]
 #[ObservedBy(CostObserver::class)]
 class Cost extends Model
 {
@@ -26,13 +26,7 @@ class Cost extends Model
     {
         return [
             'period_date' => 'date',
-            'booking_date' => 'date',
         ];
-    }
-
-    public function isOpen(): bool
-    {
-        return $this->booking_date === null;
     }
 
     /**
@@ -84,14 +78,6 @@ class Cost extends Model
     public function costCategory(): BelongsTo
     {
         return $this->belongsTo(CostCategory::class);
-    }
-
-    /**
-     * @return BelongsToMany<Account, $this>
-     */
-    public function accounts(): BelongsToMany
-    {
-        return $this->belongsToMany(Account::class, 'account_cost')->using(AccountCost::class)->withPivot('amount')->withTimestamps();
     }
 
     /**

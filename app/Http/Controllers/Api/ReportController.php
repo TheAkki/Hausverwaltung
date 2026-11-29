@@ -14,6 +14,7 @@ use App\Services\Accounts\AccountStatement;
 use App\Services\FinancialOverviewService;
 use App\Services\Reports\TaxOverview;
 use App\Services\UnassignedBookingFinder;
+use App\Services\UnassignedPaymentFinder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -40,6 +41,9 @@ class ReportController extends Controller
 
     /** Felder einer Rechnung in der Liste der nicht zugeordneten Buchungen. */
     private const INVOICE_FIELDS = ['id', 'invoice_number', 'invoice_date', 'description', 'amount', 'periodicity'];
+
+    /** Felder einer Zahlung ohne Kategorie (Datumsfelder und Betrag setzt unassignedPayments()). */
+    private const PAYMENT_FIELDS = ['id', 'account_id'];
 
     /**
      * Rohdaten-Bericht: Einnahmen je Mieteinheitstyp und Ausgaben je Kategorie einer
@@ -167,6 +171,24 @@ class ReportController extends Controller
         return response()->json($finder->find($request->user())->map(fn (array $row) => [
             ...$row,
             'invoice' => $this->invoiceSummary($row['invoice']),
+        ])->all());
+    }
+
+    /**
+     * Zahlungen ohne Kategorie: ihr Termin hat keine Kostenzeile (mehr), sie fehlen in
+     * den Auswertungen nach Kategorie.
+     */
+    public function unassignedPayments(Request $request, UnassignedPaymentFinder $finder): JsonResponse
+    {
+        return response()->json($finder->find($request->user())->map(fn (array $row) => [
+            'invoice' => $this->invoiceSummary($row['invoice']),
+            'payment' => [
+                ...$row['payment']->only(self::PAYMENT_FIELDS),
+                'period_date' => $row['payment']->period_date->toDateString(),
+                'payment_date' => $row['payment']->payment_date->toDateString(),
+                'amount' => (float) $row['payment']->amount,
+                'account' => $row['payment']->account?->name,
+            ],
         ])->all());
     }
 

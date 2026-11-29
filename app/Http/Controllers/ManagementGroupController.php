@@ -10,6 +10,7 @@ use App\Services\Accounts\AccountLedger;
 use App\Services\FinancialOverviewService;
 use App\Services\GroupOwnership\ManagementGroupTransfer;
 use App\Services\InvoiceSeries\ForecastRefresher;
+use App\Services\Payments\PaymentShares;
 use App\Services\RentPaymentGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -103,15 +104,15 @@ class ManagementGroupController extends Controller
         $leases = $managementGroup->managementUnits->flatMap->rentalUnits->flatMap->leases;
         $bookedIncome = $overview->bookedIncomeByRentalUnitType($leases, $year);
 
-        $costs = $managementGroup->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
+        $costs = $managementGroup->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
             ->merge($managementGroup->managementUnits->flatMap(function ($managementUnit) {
-                return $managementUnit->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
+                return $managementUnit->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
                     ->merge($managementUnit->rentalUnits->flatMap(
-                        fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
+                        fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
                     ));
             }));
         $expenses = $overview->expensesByCategory($costs, $year);
-        $bookedExpenses = $overview->expensesByCategory($costs->filter(fn ($cost) => $cost->booking_date !== null), $year, 'booking_date');
+        $bookedExpenses = $overview->expensesByCategory(app(PaymentShares::class)->paidRows($costs), $year, PaymentShares::PAID_ON);
 
         // "Übersicht aller Buchungen" (Konzept.md "### Betriebskostenabrechnung"): gibt
         // es sowohl für die Verwaltungsgruppe als auch für die Verwaltungseinheit (siehe

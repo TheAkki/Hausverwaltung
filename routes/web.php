@@ -22,6 +22,7 @@ use App\Http\Controllers\HelpController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceIssuerAccountController;
 use App\Http\Controllers\InvoiceIssuerController;
+use App\Http\Controllers\InvoicePaymentController;
 use App\Http\Controllers\InvoiceSeriesController;
 use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LeaseController;
@@ -157,6 +158,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/invoices/{invoice}/complete-series', [InvoiceController::class, 'completeSeries'])->name('invoices.complete-series');
     Route::resource('invoice-series', InvoiceSeriesController::class)->parameters(['invoice-series' => 'invoiceSeries']);
 
+    Route::post('/invoices/{invoice}/payments', [InvoicePaymentController::class, 'store'])->name('invoices.payments.store');
+    Route::put('/invoice-payments/{invoicePayment}', [InvoicePaymentController::class, 'update'])->name('invoice-payments.update');
+    Route::delete('/invoice-payments/{invoicePayment}', [InvoicePaymentController::class, 'destroy'])->name('invoice-payments.destroy');
     Route::post('/costs', [CostController::class, 'store'])->name('costs.store');
     Route::put('/costs/{cost}', [CostController::class, 'update'])->name('costs.update');
     Route::delete('/costs/{cost}', [CostController::class, 'destroy'])->name('costs.destroy');

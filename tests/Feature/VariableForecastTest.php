@@ -64,27 +64,56 @@ class VariableForecastTest extends TestCase
      */
     private function bookCost(Invoice $invoice, CostCategory $category, string $periodDate, float $amount, ?string $bookingDate = null): Cost
     {
-        return $invoice->costs()->create([
+        $cost = $invoice->costs()->create([
             'costable_type' => $invoice->costable->getMorphClass(),
             'costable_id' => $invoice->costable->id,
             'billing_interval_id' => $invoice->costable->managementGroup->billingIntervals()->first()->id,
             'cost_category_id' => $category->id,
             'amount' => $amount,
             'period_date' => $periodDate,
-            'booking_date' => $bookingDate ?? $periodDate,
         ]);
+        // KI-generiert: gebucht heißt bezahlt (Konzept.md "#### Zahlungen").
+        $invoice->payments()->create(['period_date' => $periodDate, 'payment_date' => $bookingDate ?? $periodDate, 'amount' => $amount]);
+
+        return $cost;
     }
 
     /**
      * Mirrors confirming an *existing* open forecast row via the "Kostenzeile
-     * bearbeiten" inline form (booking_date/amount fields) – unlike bookCost(), which
+     * bearbeiten" inline form plus its payment – unlike bookCost(), which
      * adds a brand-new row.
      */
     private function confirmCost(Invoice $invoice, string $periodDate, float $amount, ?string $bookingDate = null): void
     {
         Cost::where('invoice_id', $invoice->id)
             ->whereDate('period_date', $periodDate)
-            ->update(['amount' => $amount, 'booking_date' => $bookingDate ?? $periodDate]);
+            ->update(['amount' => $amount]);
+        // KI-generiert: bestätigen heißt den Termin bezahlen.
+        $invoice->payments()->create(['period_date' => $periodDate, 'payment_date' => $bookingDate ?? $periodDate, 'amount' => $amount]);
+    }
+
+    /**
+     * KI-generiert: Einen Monat über die Oberfläche bestätigen – echten Betrag in der
+     * Kostenzeile speichern und die Zahlung im Abschnitt "Zahlungen" erfassen.
+     */
+    private function confirmViaUi(User $user, Invoice $invoice, Cost $cost, CostCategory $category, float $amount, string $paymentDate): void
+    {
+        $this->actingAs($user)->put(route('costs.update', $cost), [
+            'billing_interval_id' => $cost->billing_interval_id,
+            'cost_category_id' => $category->id,
+            'amount' => $amount,
+        ])->assertRedirect(route('invoices.show', $invoice));
+        $this->actingAs($user)->post(route('invoices.payments.store', $invoice), [
+            'period_date' => $cost->period_date->toDateString(), 'payment_date' => $paymentDate, 'amount' => $amount,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('invoices.show', $invoice));
+    }
+
+    /**
+     * KI-generiert: Ob der Termin (Periodendatum) noch keine Zahlung hat.
+     */
+    private function isUnpaid(Invoice $invoice, string $periodDate): bool
+    {
+        return ! $invoice->payments()->whereDate('period_date', $periodDate)->exists();
     }
 
     private function completeSeries(User $user, Invoice $invoice, CostCategory $category, string $until): void
@@ -164,9 +193,9 @@ class VariableForecastTest extends TestCase
 
         $mar = $costs->first(fn (Cost $c) => $c->period_date->toDateString() === '2026-03-01');
         $apr = $costs->first(fn (Cost $c) => $c->period_date->toDateString() === '2026-04-01');
-        $this->assertTrue($mar->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-03-01'));
         $this->assertSame(136.90, (float) $mar->amount);
-        $this->assertTrue($apr->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-04-01'));
         $this->assertSame(136.90, (float) $apr->amount);
 
         Carbon::setTestNow();
@@ -297,7 +326,7 @@ class VariableForecastTest extends TestCase
         $this->assertSame(1, $costs->filter(fn (Cost $c) => $c->period_date->format('Y-m') === '2026-03')->count());
 
         $apr = $costs->first(fn (Cost $c) => $c->period_date->format('Y-m') === '2026-04');
-        $this->assertTrue($apr->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-04-01'));
         // Trend fortgeschrieben (101 + 0,5), nicht die eingefrorenen 101 der letzten
         // Buchung.
         $this->assertSame(101.5, (float) $apr->amount);
@@ -330,7 +359,7 @@ class VariableForecastTest extends TestCase
         $this->assertCount(24, $costs);
         $this->assertSame(1, $costs->filter(fn (Cost $c) => $c->period_date->format('Y-m') === '2026-01')->count());
         $this->assertSame('2026-01-31', $costs->first()->period_date->toDateString());
-        $this->assertFalse($costs->first()->isOpen());
+        $this->assertFalse($this->isUnpaid($invoice, '2026-01-31'));
 
         Carbon::setTestNow();
     }
@@ -375,7 +404,7 @@ class VariableForecastTest extends TestCase
 
         $apr = Cost::where('invoice_id', $invoice->id)->whereDate('period_date', '2026-04-01')->first();
         $this->assertNotNull($apr);
-        $this->assertTrue($apr->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-04-01'));
         $this->assertSame(101.5, (float) $apr->amount);
 
         // Keine Duplikate durch den erneuten Lauf: je Monat eine Zeile; da die Rechnung
@@ -412,19 +441,14 @@ class VariableForecastTest extends TestCase
         // Der Nutzer bestätigt die drei Monate nacheinander direkt über die "Kostenzeile
         // bearbeiten"-Oberfläche – kein manueller Zusatzschritt.
         foreach ([[$jan, 100.0, '2026-01-02'], [$feb, 100.5, '2026-02-01'], [$mar, 101.0, '2026-03-02']] as [$cost, $amount, $bookingDate]) {
-            $this->actingAs($user)->put(route('costs.update', $cost), [
-                'billing_interval_id' => $cost->billing_interval_id,
-                'cost_category_id' => $category->id,
-                'amount' => $amount,
-                'booking_date' => $bookingDate,
-            ])->assertRedirect(route('invoices.show', $invoice));
+            $this->confirmViaUi($user, $invoice, $cost, $category, $amount, $bookingDate);
         }
 
         // April wurde durch die dritte Bestätigung automatisch auf den
         // Regressionswert aufgefrischt, ohne "Serie vervollständigen" erneut
         // aufzurufen.
         $apr = Cost::where('invoice_id', $invoice->id)->whereDate('period_date', '2026-04-01')->first();
-        $this->assertTrue($apr->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-04-01'));
         $this->assertSame(101.5, (float) $apr->amount);
 
         Carbon::setTestNow();
@@ -444,12 +468,7 @@ class VariableForecastTest extends TestCase
 
         foreach ([['2026-01-01', 100.0, '2026-01-02'], ['2026-02-01', 100.5, '2026-02-01'], ['2026-03-01', 101.0, '2026-03-02']] as [$periodDate, $amount, $bookingDate]) {
             $cost = Cost::where('invoice_id', $invoice->id)->whereDate('period_date', $periodDate)->first();
-            $this->actingAs($user)->put(route('costs.update', $cost), [
-                'billing_interval_id' => $cost->billing_interval_id,
-                'cost_category_id' => $category->id,
-                'amount' => $amount,
-                'booking_date' => $bookingDate,
-            ])->assertRedirect(route('invoices.show', $invoice));
+            $this->confirmViaUi($user, $invoice, $cost, $category, $amount, $bookingDate);
         }
 
         // Die letzte Bestätigung (März) hat April bereits automatisch auf den
@@ -465,7 +484,7 @@ class VariableForecastTest extends TestCase
         ])->assertRedirect(route('management-groups.show', $managementGroup));
 
         $apr->refresh();
-        $this->assertTrue($apr->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-04-01'));
         $this->assertSame(101.5, (float) $apr->amount);
 
         Carbon::setTestNow();
@@ -485,12 +504,7 @@ class VariableForecastTest extends TestCase
 
         foreach ([['2026-01-01', 100.0, '2026-01-02'], ['2026-02-01', 100.5, '2026-02-01'], ['2026-03-01', 101.0, '2026-03-02']] as [$periodDate, $amount, $bookingDate]) {
             $cost = Cost::where('invoice_id', $invoice->id)->whereDate('period_date', $periodDate)->first();
-            $this->actingAs($user)->put(route('costs.update', $cost), [
-                'billing_interval_id' => $cost->billing_interval_id,
-                'cost_category_id' => $category->id,
-                'amount' => $amount,
-                'booking_date' => $bookingDate,
-            ])->assertRedirect(route('invoices.show', $invoice));
+            $this->confirmViaUi($user, $invoice, $cost, $category, $amount, $bookingDate);
         }
 
         $apr = Cost::where('invoice_id', $invoice->id)->whereDate('period_date', '2026-04-01')->first();
@@ -500,14 +514,15 @@ class VariableForecastTest extends TestCase
         // wurde) – April muss automatisch wieder auf den jetzt letzten bekannten
         // Betrag (Februar, 100,5) zurückfallen, ohne dass "Serie vervollständigen"
         // erneut aufgerufen wird.
-        $mar = Cost::where('invoice_id', $invoice->id)->whereDate('period_date', '2026-03-01')->first();
-        $this->actingAs($user)->delete(route('costs.destroy', $mar))
+        // KI-generiert: Die Buchung ist die Zahlung des März – sie wird gelöscht.
+        $marchPayment = $invoice->payments()->whereDate('period_date', '2026-03-01')->sole();
+        $this->actingAs($user)->delete(route('invoice-payments.destroy', $marchPayment))
             ->assertRedirect(route('invoices.show', $invoice));
 
-        $this->assertNull(Cost::find($mar->id));
+        $this->assertNull($marchPayment->fresh());
 
         $apr->refresh();
-        $this->assertTrue($apr->isOpen());
+        $this->assertTrue($this->isUnpaid($invoice, '2026-04-01'));
         $this->assertSame(100.5, (float) $apr->amount);
 
         Carbon::setTestNow();

@@ -8,6 +8,7 @@ use App\Exceptions\AccountBookingException;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
+use App\Models\InvoicePayment;
 use App\Services\Accounts\AccountBookingRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -39,30 +40,31 @@ class AccountBookingRulesTest extends TestCase
         }
     }
 
-    public function test_a_cost_booked_before_the_start_date_cannot_be_assigned(): void
+    // KI-generiert: Zahlungen statt gebuchter Kostenzeilen (Konzept.md "#### Zahlungen").
+    public function test_a_payment_before_the_start_date_cannot_be_assigned(): void
     {
         $account = $this->makeAccount('Giro');
 
-        $this->assertRejected(AccountBookingRules::FIELD_BOOKING_DATE, fn () => $this->bookedCost($account, 10.0, self::BEFORE_START));
-        $this->assertSame(0, $account->costs()->count());
+        $this->assertRejected(InvoicePayment::FIELD_PAYMENT_DATE, fn () => $this->bookedCost($account, 10.0, self::BEFORE_START));
+        $this->assertSame(0, $account->invoicePayments()->count());
     }
 
-    public function test_a_cost_on_the_start_date_and_an_unbooked_cost_are_allowed(): void
+    public function test_a_payment_on_the_start_date_is_allowed_and_an_unpaid_invoice_has_none(): void
     {
         $account = $this->makeAccount('Giro');
 
         $this->bookedCost($account, 10.0, self::START);
         $this->bookedCost($account, 20.0, null);
 
-        $this->assertSame(2, $account->costs()->count());
+        $this->assertSame(1, $account->invoicePayments()->count());
     }
 
-    public function test_moving_the_booking_date_of_an_assigned_cost_before_the_start_is_rejected(): void
+    public function test_moving_a_payment_before_the_start_is_rejected(): void
     {
-        $cost = $this->bookedCost($this->makeAccount('Giro'), 10.0, null);
+        $payment = $this->bookedCost($this->makeAccount('Giro'), 10.0, self::START);
 
-        $this->assertRejected(AccountBookingRules::FIELD_BOOKING_DATE, fn () => $cost->update(['booking_date' => self::BEFORE_START]));
-        $this->assertNull($cost->fresh()->booking_date);
+        $this->assertRejected(InvoicePayment::FIELD_PAYMENT_DATE, fn () => $payment->update(['payment_date' => self::BEFORE_START]));
+        $this->assertSame(self::START, $payment->fresh()->payment_date->toDateString());
     }
 
     public function test_rent_booked_before_the_start_is_rejected_when_assigned_or_booked(): void
@@ -152,7 +154,7 @@ class AccountBookingRulesTest extends TestCase
         $this->bookedCost($account, 1.0, '1999-01-01');
         $account->balanceBookings()->create(['booking_date' => '1999-01-01', 'position' => AccountBalanceBooking::POSITION_START, 'balance' => 0]);
 
-        $this->assertSame(1, $account->costs()->count());
+        $this->assertSame(1, $account->invoicePayments()->count());
         $this->assertSame(1, $account->balanceBookings()->count());
     }
 

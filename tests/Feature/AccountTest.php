@@ -199,8 +199,10 @@ class AccountTest extends TestCase
             'billing_interval_id' => $managementGroup->billingIntervals()->first()->id,
             'amount' => 100, 'period_date' => '2026-01-01',
         ]);
-        $account->costs()->attach($cost->id, ['amount' => 100]);
-        $this->assertTrue($account->costs->contains($cost->id));
+        // KI-generiert: eine Ausgabe geht als Zahlung der Rechnung auf das Konto.
+        $invoice->update(['costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id]);
+        $payment = $invoice->payments()->create(['period_date' => $cost->period_date, 'payment_date' => '2026-01-02', 'amount' => 100, 'account_id' => $account->id]);
+        $this->assertTrue($account->invoicePayments->contains($payment->id));
 
         $tenant = Tenant::create(['first_name' => 'Max', 'last_name' => 'Mustermann', 'street' => 'A', 'postal_code' => '1', 'city' => 'B']);
         $managementUnit = $managementGroup->managementUnits()->create(['street' => 'A', 'postal_code' => '1', 'city' => 'B']);

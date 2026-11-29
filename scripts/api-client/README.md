@@ -168,8 +168,9 @@ def importieren(hv):
   Groß- und Kleinschreibung zählt nicht. Eine Angabe gilt auch für eine schon vorhandene
   Rechnung (genau diese Tags), ohne Angabe bleiben ihre Tags unverändert. Forderungen
   nehmen `tags` ebenso an. Ein Name hat höchstens 50 Zeichen und kein Komma.
-- **Konto** (`account`, nur mit Kontensystem): Die gebuchten Kostenzeilen der Rechnung
-  gehen auf dieses Konto, ohne Angabe auf das Defaultkonto. Es gilt auch für spätere
+- **Konto** (`account`, nur mit Kontensystem): Die Zahlungen der Rechnung (auch die
+  automatische aus dem Buchungsdatum) gehen auf dieses Konto, ohne Angabe auf das
+  Defaultkonto. Es gilt auch für spätere
   `bookings`; dort kannst du mit `account=` für einzelne Abbuchungen ein anderes Konto
   angeben. Ohne Kontensystem und bei einer Rechnung an einem Mietvertrag lehnt der
   Server ein Konto ab.
@@ -194,16 +195,18 @@ def importieren(hv):
   Forderungen und Umbuchungen nehmen ebenfalls `file` an, haben aber genau einen Beleg:
   dort ersetzt eine Datei mit anderem Namen den vorhandenen.
 - **Abbuchungen** (`bookings`):
-  - Jede Abbuchung wird dem nächstgelegenen Termin zugeordnet. Ein paar Tage früher
-    oder später ist kein Problem.
+  - Jede Abbuchung ist eine Zahlung (Datum, Betrag, Konto) und gehört zum
+    nächstgelegenen noch offenen Termin. Ein paar Tage früher oder später ist kein
+    Problem. Beträge je Kategorie setzen die Aufteilung dieses Termins.
   - Danach passt die Anwendung die künftigen offenen Termine an, aber nur bei
     schwankenden Beträgen: Betragsprüfung aus oder mindestens zwei verschiedene gebuchte
     Beträge. Es gilt der Prognosemodus der Verwaltungsgruppe (letzter Betrag, Regression
     oder keine Prognose). Mit `refresh_forecast=False` bleiben sie unverändert.
   - Ein dritter Wert je Anteil heftet ihn an ein Abrechnungsjahr.
-  - Bei einer einmaligen Rechnung sind Abbuchungen Teilzahlungen: Ein nicht bezahlter
-    Rest bleibt offen, mehr als der Rechnungsbetrag lehnt die Anwendung ab. Teilzahlungen
-    von verschiedenen Konten gehen über je einen `bookings(…, account=…)`-Aufruf.
+  - Bei einer einmaligen Rechnung sind Abbuchungen Zahlungen ohne Kategorie – nur
+    `(datum, betrag)`, auch bei mehreren Kategorien: Ein nicht bezahlter Rest bleibt
+    offen, mehr als der Rechnungsbetrag lehnt die Anwendung ab. Zahlungen von
+    verschiedenen Konten gehen über je einen `bookings(…, account=…)`-Aufruf.
 
 ### Mieten
 

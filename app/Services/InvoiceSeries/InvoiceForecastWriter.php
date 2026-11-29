@@ -6,6 +6,7 @@ use App\Models\BillingInterval;
 use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Invoice;
+use App\Services\Payments\InvoicePayments;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
@@ -23,7 +24,10 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class InvoiceForecastWriter
 {
-    public function __construct(private readonly BillingIntervalLocator $intervals) {}
+    public function __construct(
+        private readonly BillingIntervalLocator $intervals,
+        private readonly InvoicePayments $payments,
+    ) {}
 
     /**
      * @param  list<CostAllocation>  $allocations  Anteile, gleich für jeden Termin
@@ -50,16 +54,17 @@ final class InvoiceForecastWriter
 
         $managementGroup = CostableManagementGroup::of($costable);
 
-        // Eine einmalige Rechnung hat genau einen Termin; dessen Zeile übernimmt das
-        // Buchungsdatum der Rechnung. Wiederkehrende Termine starten offen und werden
-        // einzeln gebucht, sobald sie tatsächlich stattfinden.
-        $bookingDate = $invoice->periodicity === Invoice::PERIODICITY_ONCE ? $invoice->booking_date?->toDateString() : null;
         $forecastInterval = $end !== null ? ($pin ?? $this->intervals->covering($managementGroup, $anchor)) : null;
 
         foreach ($schedule->dates($anchor, $end) as $date) {
             $interval = $forecastInterval ?? $pin ?? $this->intervals->covering($managementGroup, $date);
-            $this->createRows($invoice, $costable, $date, $allocations, $interval, $bookingDate, null);
+            $this->createRows($invoice, $costable, $date, $allocations, $interval, null);
         }
+
+        // Eine einmalige Rechnung mit Buchungsdatum ist an diesem Tag bezahlt (automatische
+        // Zahlung, solange es keine andere gibt); wiederkehrende Termine werden einzeln
+        // bezahlt, sobald sie tatsächlich stattfinden (Konzept.md "#### Zahlungen").
+        $this->payments->recordAutomatic($invoice);
     }
 
     /**
@@ -83,7 +88,7 @@ final class InvoiceForecastWriter
         foreach ($schedule->dates($anchor, $end) as $date) {
             $segment = $this->segmentCovering($segments, $date);
             $interval = $forecastInterval ?? $pin ?? $this->intervals->covering($managementGroup, $date);
-            $this->createRows($invoice, $costable, $date, $segment->allocations, $interval, null, $segment->note);
+            $this->createRows($invoice, $costable, $date, $segment->allocations, $interval, $segment->note);
         }
     }
 
@@ -98,7 +103,7 @@ final class InvoiceForecastWriter
             $date = $occurrence->occurrence_date->toDateString();
             $this->createRows(
                 $invoice, $costable, $date, [new CostAllocation((float) $occurrence->amount, $category)],
-                $this->intervals->covering($managementGroup, $date), null, null,
+                $this->intervals->covering($managementGroup, $date), null,
             );
         }
     }
@@ -117,7 +122,7 @@ final class InvoiceForecastWriter
         foreach (OccurrenceSchedule::for($invoice)->dates($anchor, $end) as $n => $date) {
             if (! $this->costExistsForPeriod($invoice, $costable, $category, $date)) {
                 $interval = $forecastInterval ?? $this->intervals->covering($managementGroup, $date);
-                $this->createRows($invoice, $costable, $date, [new CostAllocation($amountFor($n), $category)], $interval, null, null);
+                $this->createRows($invoice, $costable, $date, [new CostAllocation($amountFor($n), $category)], $interval, null);
             }
         }
     }
@@ -192,7 +197,6 @@ final class InvoiceForecastWriter
         string $date,
         array $allocations,
         BillingInterval $interval,
-        ?string $bookingDate,
         ?string $note,
     ): void {
         foreach ($allocations as $allocation) {
@@ -208,7 +212,6 @@ final class InvoiceForecastWriter
                 'cost_category_id' => $allocation->category->id,
                 'amount' => $allocation->amount,
                 'period_date' => $date,
-                'booking_date' => $bookingDate,
                 'note' => $note,
             ]);
         }

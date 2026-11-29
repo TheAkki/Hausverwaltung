@@ -7,6 +7,7 @@ use App\Models\ManagementUnit;
 use App\Services\BillingCostAllocationService;
 use App\Services\BillingStatementLeaseResolver;
 use App\Services\FinancialOverviewService;
+use App\Services\Payments\PaymentShares;
 use App\Services\RentPaymentGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -112,12 +113,12 @@ class ManagementUnitController extends Controller
         // above, marked via "plan" instead of "matrix" so the two don't interfere.
         $occupancyPlanOpen = $request->has('plan');
 
-        $costs = $managementUnit->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
+        $costs = $managementUnit->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
             ->merge($managementUnit->rentalUnits->flatMap(
-                fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
+                fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
             ));
         $expenses = $overview->expensesByCategory($costs, $year);
-        $bookedExpenses = $overview->expensesByCategory($costs->filter(fn ($cost) => $cost->booking_date !== null), $year, 'booking_date');
+        $bookedExpenses = $overview->expensesByCategory(app(PaymentShares::class)->paidRows($costs), $year, PaymentShares::PAID_ON);
 
         $billingIntervals = $managementUnit->managementGroup->billingIntervals()->orderBy('start_date', 'desc')->get();
         $billingStatementLeases = $billingIntervals->mapWithKeys(

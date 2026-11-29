@@ -5,23 +5,32 @@ namespace App\Services\InvoiceSeries;
 use App\Models\BillingInterval;
 use App\Models\Cost;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
+use App\Services\Payments\InvoiceTerms;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Bucht tatsächlich erfolgte Abbuchungen einer Rechnung (Konzept.md "### Rechnung":
- * "Bei regelmäßigen Abbuchungen müssen die Buchungsdaten trotzdem eingetragen werden,
- * um eine Zahlung als geschehen zu markieren"). Gemeinsame Logik für Seeder und
- * REST-API.
+ * Abbuchungen einer wiederkehrenden Rechnung (Konzept.md "### Rechnung": "Bei
+ * regelmäßigen Abbuchungen müssen die Buchungsdaten trotzdem eingetragen werden") –
+ * hier der Teil der Zuordnung: Eine Abbuchung mit echten Beträgen je Kategorie setzt die
+ * Kostenzeilen ihres Termins auf diese Beträge (z. B. Zins und Tilgung eines Kredits).
+ * Die Zahlung selbst erfasst der Aufrufer (App\Services\Payments\InvoicePayments).
+ * Gemeinsame Logik für Seeder und REST-API.
  *
- * Jede Abbuchung wird dem kalendarisch nächstgelegenen Termin zugeordnet. Die offene
- * Prognosezeile dieses Termins wird zur Buchung (echter Betrag, echtes Datum), statt
- * daneben eine zweite Zeile anzulegen. Eine bereits gebuchte Zeile wird nie verändert;
- * dieselbe Abbuchung erneut zu buchen ändert nichts.
+ * Termin einer Abbuchung: der kalendarisch nächstgelegene noch nicht bezahlte Termin –
+ * eine ein paar Tage zu früh oder zu spät ausgeführte Abbuchung landet so bei ihrem
+ * Termin, eine fehlende verschiebt die folgenden nicht, und eine doppelte Abbuchung
+ * füllt nicht denselben Termin zweimal. Ein Termin, der an genau diesem Tag schon
+ * bezahlt wurde, bleibt der Termin dieser Abbuchung (erneuter Lauf ändert nichts).
  */
 final class InvoiceBookingRecorder
 {
+    /** Wie viele Termine vor und nach dem nächstgelegenen als Kandidaten gelten. */
+    private const CANDIDATE_RADIUS = 2;
+
     public function __construct(private readonly BillingIntervalLocator $intervals) {}
 
     /**
@@ -34,9 +43,43 @@ final class InvoiceBookingRecorder
     }
 
     /**
+     * Termin (Periodendatum) einer Abbuchung am $bookingDate.
+     */
+    public function termFor(Invoice $invoice, string $anchor, string $bookingDate): string
+    {
+        $invoice->load('costs', 'payments');
+        $schedule = OccurrenceSchedule::for($invoice);
+        $nearest = $schedule->nearestIndex($anchor, $bookingDate);
+        $candidates = collect(range($nearest - self::CANDIDATE_RADIUS, $nearest + self::CANDIDATE_RADIUS))
+            ->map(fn (int $n) => $schedule->periodDate($anchor, $n))
+            ->merge($invoice->costs->map(fn (Cost $cost) => $cost->period_date?->toDateString())->filter())
+            ->unique();
+        $target = Carbon::parse($bookingDate);
+        $ordered = $candidates->sortBy(fn (string $date) => [abs(Carbon::parse($date)->diffInDays($target, false)), $date])->values();
+        $open = InvoiceTerms::openByTerm($invoice);
+        $paid = InvoiceTerms::paidByTerm($invoice);
+
+        // Belegt ist ein Termin nur, wenn er Zahlungen hat und nichts mehr offen ist (ein
+        // Termin über 0 € ohne Zahlung ist noch frei).
+        foreach ($ordered as $date) {
+            $key = InvoiceTerms::key($invoice, $date);
+
+            if ($this->paidOn($invoice, $key, $bookingDate) || array_key_exists($key, $open) || ! array_key_exists($key, $paid)) {
+                return $date;
+            }
+        }
+
+        return $schedule->periodDate($anchor, $nearest);
+    }
+
+    /**
+     * Setzt die Kostenzeilen des Termins auf die echten Beträge der Abbuchung (fehlende
+     * Zeilen werden angelegt). Wurde der Termin an genau diesem Tag schon bezahlt, bleibt
+     * alles unverändert.
+     *
      * @param  list<CostAllocation>  $allocations  echte Beträge je Kategorie
-     * @param  BillingInterval|null  $pin  für die ganze Buchung angeheftetes Intervall
-     * @return Collection<int, Cost> die gebuchten Zeilen
+     * @param  BillingInterval|null  $pin  für die ganze Abbuchung angeheftetes Intervall
+     * @return array{0: string, 1: Collection<int, Cost>} Termin und seine Kostenzeilen
      */
     public function record(
         Invoice $invoice,
@@ -45,21 +88,32 @@ final class InvoiceBookingRecorder
         string $bookingDate,
         array $allocations,
         ?BillingInterval $pin = null,
-    ): Collection {
-        $schedule = OccurrenceSchedule::for($invoice);
-        $periodDate = $schedule->periodDate($anchor, $schedule->nearestIndex($anchor, $bookingDate));
-        $defaultInterval = $pin ?? $this->intervals->covering(CostableManagementGroup::of($costable), $periodDate);
+    ): array {
+        $periodDate = $this->termFor($invoice, $anchor, $bookingDate);
 
-        return collect($allocations)->map(
-            fn (CostAllocation $allocation) => $this->upsert($invoice, $costable, $periodDate, $bookingDate, $allocation, $defaultInterval)
-        );
+        if (! $this->paidOn($invoice, InvoiceTerms::key($invoice, $periodDate), $bookingDate)) {
+            $defaultInterval = $pin ?? $this->intervals->covering(CostableManagementGroup::of($costable), $periodDate);
+
+            foreach ($allocations as $allocation) {
+                $this->upsert($invoice, $costable, $periodDate, $allocation, $defaultInterval);
+            }
+        }
+
+        $rows = $this->costsOf($invoice, $costable)->whereDate('period_date', $periodDate)->orderBy('id')->get();
+
+        return [$periodDate, $rows];
+    }
+
+    private function paidOn(Invoice $invoice, string $key, string $bookingDate): bool
+    {
+        return $invoice->payments->contains(fn (InvoicePayment $payment) => InvoiceTerms::key($invoice, $payment->period_date) === $key
+            && $payment->payment_date->toDateString() === $bookingDate);
     }
 
     private function upsert(
         Invoice $invoice,
         Model $costable,
         string $periodDate,
-        string $bookingDate,
         CostAllocation $allocation,
         BillingInterval $defaultInterval,
     ): Cost {
@@ -74,13 +128,7 @@ final class InvoiceBookingRecorder
             $query->where('billing_interval_id', $interval->id);
         }
 
-        $alreadyBooked = (clone $query)->whereDate('period_date', $periodDate)->whereDate('booking_date', $bookingDate)->first();
-
-        if ($alreadyBooked !== null) {
-            return $alreadyBooked;
-        }
-
-        $cost = (clone $query)->whereNull('booking_date')->whereDate('period_date', $periodDate)->first()
+        $cost = $query->whereDate('period_date', $periodDate)->orderBy('id')->first()
             ?? new Cost([
                 'invoice_id' => $invoice->id,
                 'costable_type' => $costable->getMorphClass(),
@@ -91,7 +139,6 @@ final class InvoiceBookingRecorder
         $cost->billing_interval_id = $interval->id;
         $cost->amount = $allocation->amount;
         $cost->period_date = $periodDate;
-        $cost->booking_date = $bookingDate;
         $cost->save();
 
         return $cost;

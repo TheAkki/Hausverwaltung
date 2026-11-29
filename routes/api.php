@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\InvoiceBookingController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\InvoiceIssuerAccountController;
 use App\Http\Controllers\Api\InvoiceIssuerController;
+use App\Http\Controllers\Api\InvoicePaymentController;
 use App\Http\Controllers\Api\InvoiceReceiptController;
 use App\Http\Controllers\Api\InvoiceSeriesController;
 use App\Http\Controllers\Api\LandlordController;
@@ -67,6 +68,10 @@ Route::name('api.')->group(function () {
         Route::get('/invoice-receipts/{invoiceReceipt}', [InvoiceReceiptController::class, 'show'])->name('invoice-receipts.show');
         Route::delete('/invoice-receipts/{invoiceReceipt}', [InvoiceReceiptController::class, 'destroy'])->name('invoice-receipts.destroy');
         Route::post('/invoices/{invoice}/bookings', [InvoiceBookingController::class, 'store'])->name('invoices.bookings.store');
+        Route::get('/invoices/{invoice}/payments', [InvoicePaymentController::class, 'index'])->name('invoices.payments.index');
+        Route::post('/invoices/{invoice}/payments', [InvoicePaymentController::class, 'store'])->name('invoices.payments.store');
+        Route::put('/invoice-payments/{invoicePayment}', [InvoicePaymentController::class, 'update'])->name('invoice-payments.update');
+        Route::delete('/invoice-payments/{invoicePayment}', [InvoicePaymentController::class, 'destroy'])->name('invoice-payments.destroy');
         Route::post('/invoices/{invoice}/series', [InvoiceController::class, 'extendSeries'])->name('invoices.series.store');
         Route::put('/invoices/{invoice}/tags', [TagController::class, 'updateInvoice'])->name('invoices.tags.update');
         Route::apiResource('invoice-series', InvoiceSeriesController::class)->parameters(['invoice-series' => 'invoiceSeries']);
@@ -192,6 +197,8 @@ Route::name('api.')->group(function () {
             ->name('reports.account-statement');
         Route::get('/unassigned-bookings', [ReportController::class, 'unassignedBookings'])
             ->name('reports.unassigned-bookings');
+        Route::get('/unassigned-payments', [ReportController::class, 'unassignedPayments'])
+            ->name('reports.unassigned-payments');
         Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement.pdf', [ReportController::class, 'statementPdf'])
             ->name('reports.statement-pdf');
         Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement.zip', [ReportController::class, 'statementZip'])

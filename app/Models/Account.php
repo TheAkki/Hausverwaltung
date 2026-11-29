@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Models\Pivots\AccountCost;
 use App\Models\Pivots\AccountRentPayment;
 use App\Observers\AccountObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -18,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Verwaltungsgruppe has the Kontensystem enabled. Startsaldo (initial_balance) and
  * Startdatum (start_date) form its Initialbuchung: before it the balance is 0,00 €,
  * and nothing may be booked earlier (AccountBookingRules). Can be marked as the
- * group's default account and receives Cost (Ausgabe) and RentPayment allocations,
+ * group's default account and receives InvoicePayment (Ausgabe) and RentPayment allocations,
  * inter-account transfers and Saldenbuchungen.
  */
 #[ObservedBy(AccountObserver::class)]
@@ -55,11 +54,13 @@ class Account extends Model
     }
 
     /**
-     * @return BelongsToMany<Cost, $this>
+     * Zahlungen von Rechnungen über dieses Konto (Konzept.md "#### Zahlungen").
+     *
+     * @return HasMany<InvoicePayment, $this>
      */
-    public function costs(): BelongsToMany
+    public function invoicePayments(): HasMany
     {
-        return $this->belongsToMany(Cost::class, 'account_cost')->using(AccountCost::class)->withPivot('amount')->withTimestamps();
+        return $this->hasMany(InvoicePayment::class);
     }
 
     /**

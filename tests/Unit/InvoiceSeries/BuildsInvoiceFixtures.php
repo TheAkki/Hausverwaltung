@@ -10,7 +10,12 @@ use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\ManagementGroup;
 use App\Models\User;
+use App\Services\InvoiceSeries\CostAllocation;
+use App\Services\InvoiceSeries\InvoiceBookingRecorder;
+use App\Services\Payments\InvoicePayments;
+use App\Services\Payments\PaymentInput;
 use Database\Seeders\CostCategorySeeder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Gemeinsame Testdaten: eine Verwaltungsgruppe ohne automatisch angelegte Intervalle,
@@ -51,6 +56,21 @@ trait BuildsInvoiceFixtures
             'costable_id' => $this->managementGroup->id,
             ...$attributes,
         ]);
+    }
+
+    /**
+     * KI-generiert: Eine Abbuchung wie Seeder und API – Aufteilung des Termins setzen
+     * (InvoiceBookingRecorder) und ihn mit der Summe bezahlen (InvoicePayments).
+     *
+     * @param  list<CostAllocation>  $allocations
+     */
+    private function book(Invoice $invoice, Model $costable, string $anchor, string $date, array $allocations): string
+    {
+        [$term] = app(InvoiceBookingRecorder::class)->record($invoice, $costable, $anchor, $date, $allocations);
+        $amount = array_sum(array_map(fn (CostAllocation $allocation) => $allocation->amount, $allocations));
+        app(InvoicePayments::class)->record($invoice, [new PaymentInput($date, $amount, periodDate: $term)], checkAmount: false);
+
+        return $term;
     }
 
     private function interval(string $start, string $end): BillingInterval

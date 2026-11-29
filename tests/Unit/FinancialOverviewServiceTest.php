@@ -14,6 +14,7 @@ use App\Models\RentalUnit;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\FinancialOverviewService;
+use App\Services\Payments\PaymentShares;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -774,16 +775,17 @@ class FinancialOverviewServiceTest extends TestCase
         ]);
         $bookedBeleuchtung = $managementGroup->costs()->create([
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $beleuchtung->id,
-            'amount' => 50, 'period_date' => '2026-02-15', 'booking_date' => '2026-02-15',
+            'amount' => 50, 'period_date' => '2026-02-15',
         ]);
         $bookedZinsen = $managementGroup->costs()->create([
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
-            'amount' => 80, 'period_date' => '2026-03-15', 'booking_date' => '2026-03-15',
+            'amount' => 80, 'period_date' => '2026-03-15',
         ]);
 
         $service = new FinancialOverviewService;
         $allCosts = collect([$openZinsen, $bookedBeleuchtung, $bookedZinsen]);
-        $bookedCosts = $allCosts->filter(fn ($c) => $c->booking_date !== null);
+        // KI-generiert: die "gebuchte" Teilmenge kommt von außen (PaymentShares).
+        $bookedCosts = collect([$bookedBeleuchtung, $bookedZinsen]);
 
         $prognostiziert = $service->expensesByCategory($allCosts, 2026);
         $gebucht = $service->expensesByCategory($bookedCosts, 2026);
@@ -806,19 +808,25 @@ class FinancialOverviewServiceTest extends TestCase
         // zweite Buchung positional dem Februar-Slot zu, damit die Prognose lückenlos
         // bleibt. Für "Gebuchte Ausgaben" zählt aber das echte Buchungsdatum: beide
         // Buchungen müssen im Januar summiert erscheinen, Februar bleibt 0.
-        $managementGroup->costs()->create([
-            'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
-            'amount' => 141.35, 'period_date' => '2026-01-01', 'booking_date' => '2026-01-02',
+        // KI-generiert: Zahlungen am echten Datum, je Termin (Konzept.md "#### Zahlungen").
+        $invoice = Invoice::create([
+            'invoice_issuer_id' => InvoiceIssuer::create(['name' => 'Bank', 'street' => 'A', 'postal_code' => '1', 'city' => 'B'])->id,
+            'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
+            'invoice_date' => '2026-01-01', 'amount' => 141.35, 'periodicity' => 'monthly', 'disable_amount_cap' => true,
         ]);
-        $managementGroup->costs()->create([
-            'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
-            'amount' => 141.76, 'period_date' => '2026-02-01', 'booking_date' => '2026-01-30',
-        ]);
+        foreach ([['2026-01-01', 141.35, '2026-01-02'], ['2026-02-01', 141.76, '2026-01-30']] as [$period, $amount, $paid]) {
+            $invoice->costs()->create([
+                'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
+                'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
+                'amount' => $amount, 'period_date' => $period,
+            ]);
+            $invoice->payments()->create(['period_date' => $period, 'payment_date' => $paid, 'amount' => $amount]);
+        }
 
         $costs = $managementGroup->costs()->with('invoice.invoiceIssuer')->get();
 
         $prognostiziert = (new FinancialOverviewService)->expensesByCategory($costs, 2026);
-        $gebucht = (new FinancialOverviewService)->expensesByCategory($costs, 2026, 'booking_date');
+        $gebucht = (new FinancialOverviewService)->expensesByCategory(app(PaymentShares::class)->paidRows($costs), 2026, PaymentShares::PAID_ON);
 
         // Prognostizierte Ausgaben: nach period_date, also eine Zeile in Jan und eine in Feb.
         $this->assertSame(141.35, $prognostiziert['categories'][0]['months'][1]);
@@ -856,7 +864,7 @@ class FinancialOverviewServiceTest extends TestCase
         ]);
         $managementGroup->costs()->create([
             'invoice_id' => $sparkassenKredit->id, 'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $zinsen->id,
-            'amount' => 80, 'period_date' => '2026-03-15', 'booking_date' => '2026-03-15',
+            'amount' => 80, 'period_date' => '2026-03-15',
         ]);
 
         $result = (new FinancialOverviewService)->expensesByCategory($managementGroup->costs()->with('invoice.invoiceIssuer')->get(), 2026);
@@ -956,14 +964,18 @@ class FinancialOverviewServiceTest extends TestCase
         $category = CostCategory::first();
         $billingInterval = $managementGroup->billingIntervals()->first();
 
-        $cost = $managementGroup->costs()->create([
-            'billing_interval_id' => $billingInterval->id,
-            'cost_category_id' => $category->id,
-            'amount' => 150,
-            'period_date' => '2026-02-15',
-            'booking_date' => '2026-03-15',
+        // KI-generiert: Zahlung vom Konto am 15.3. für einen Termin im Februar.
+        $invoice = Invoice::create([
+            'invoice_issuer_id' => InvoiceIssuer::create(['name' => 'Versorger', 'street' => 'A', 'postal_code' => '1', 'city' => 'B'])->id,
+            'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
+            'invoice_date' => '2026-02-15', 'amount' => 150, 'periodicity' => 'once',
         ]);
-        $cost->accounts()->attach($account->id, ['amount' => 150]);
+        $invoice->costs()->create([
+            'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
+            'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $category->id,
+            'amount' => 150, 'period_date' => '2026-02-15',
+        ]);
+        $invoice->payments()->create(['period_date' => '2026-02-15', 'payment_date' => '2026-03-15', 'amount' => 150, 'account_id' => $account->id]);
 
         $result = (new FinancialOverviewService)->accountBalances($managementGroup, 2026);
 
@@ -1047,12 +1059,18 @@ class FinancialOverviewServiceTest extends TestCase
             'periodicity' => 'once',
         ]);
 
+        // KI-generiert: eine eigene, bezahlte Rechnung – ihre Zeile ist nicht "offen".
+        $paidInvoice = Invoice::create([
+            'invoice_issuer_id' => $issuer->id,
+            'costable_type' => $managementUnit->getMorphClass(), 'costable_id' => $managementUnit->id,
+            'invoice_date' => $billingInterval->start_date, 'amount' => 100, 'periodicity' => 'once',
+        ]);
         $managementUnit->costs()->create([
             'costable_type' => $managementUnit->getMorphClass(), 'costable_id' => $managementUnit->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $heizkosten->id,
-            'invoice_id' => $invoice->id, 'amount' => 100, 'period_date' => $billingInterval->start_date,
-            'booking_date' => $billingInterval->start_date,
+            'invoice_id' => $paidInvoice->id, 'amount' => 100, 'period_date' => $billingInterval->start_date,
         ]);
+        $paidInvoice->payments()->create(['period_date' => $billingInterval->start_date, 'payment_date' => $billingInterval->start_date, 'amount' => 100]);
         $managementUnit->costs()->create([
             'costable_type' => $managementUnit->getMorphClass(), 'costable_id' => $managementUnit->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $heizkosten->id,
@@ -1071,7 +1089,7 @@ class FinancialOverviewServiceTest extends TestCase
             'invoice_id' => $invoice->id, 'amount' => 999, 'period_date' => $billingInterval->start_date,
         ]);
 
-        $costs = $managementUnit->costs()->with('costCategory', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount')->get();
+        $costs = $managementUnit->costs()->with('costCategory', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments')->get();
 
         $result = (new FinancialOverviewService)->bookingsByCategory($costs, $billingInterval->id);
         $categories = $result['categories'];
@@ -1116,7 +1134,6 @@ class FinancialOverviewServiceTest extends TestCase
             'costable_type' => $managementUnit->getMorphClass(), 'costable_id' => $managementUnit->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $heizkosten->id,
             'invoice_id' => $invoice->id, 'amount' => 100, 'period_date' => $billingInterval->start_date,
-            'booking_date' => $billingInterval->start_date,
         ]);
 
         $costs = $managementUnit->costs()->with('costCategory', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount')->get();

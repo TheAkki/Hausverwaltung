@@ -201,8 +201,8 @@ class ManagementGroupControllerTest extends TestCase
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $category->id,
             'invoice_id' => $invoice->id, 'amount' => 250, 'period_date' => $billingInterval->start_date,
-            'booking_date' => $billingInterval->start_date,
         ]);
+        $invoice->payments()->create(['period_date' => $billingInterval->start_date, 'payment_date' => $billingInterval->start_date, 'amount' => 250]);
 
         $response = $this->actingAs($user)->get(route('management-groups.show', $managementGroup));
         $html = $response->getContent();

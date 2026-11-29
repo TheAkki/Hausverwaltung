@@ -102,7 +102,7 @@ class SeriesForecastTest extends TestCase
         $this->assertSame([
             '2023-02-01' => 6.0, '2024-02-01' => 6.0, '2025-02-01' => 6.0, '2026-02-01' => 6.0,
         ], $this->forecast($series));
-        $this->assertTrue($series->forecastCosts()->get()->every(fn (Cost $cost) => $cost->booking_date === null && $cost->invoice_id === null));
+        $this->assertTrue($series->forecastCosts()->get()->every(fn (Cost $cost) => $cost->invoice_id === null));
     }
 
     // KI-generiert

@@ -97,7 +97,8 @@ class InvoiceSeriesApiTest extends TestCase
         ]);
         $open = $this->createLoan(['allocations' => [['cost_category_id' => $this->interest->id], ['cost_category_id' => $this->repayment->id]]]);
 
-        $this->assertSame([500.0, '2026-02-02', '2026-02-02'], [(float) $single->costs()->sole()->amount, $single->costs()->sole()->period_date->toDateString(), $single->costs()->sole()->booking_date->toDateString()]);
+        // KI-generiert: das Buchungsdatum ist eine automatische Zahlung.
+        $this->assertSame([500.0, '2026-02-02', '2026-02-02'], [(float) $single->costs()->sole()->amount, $single->costs()->sole()->period_date->toDateString(), $single->payments()->sole()->payment_date->toDateString()]);
         $this->assertSame(0.0, (float) $open->costs()->sum('amount'));
     }
 
@@ -254,9 +255,11 @@ class InvoiceSeriesApiTest extends TestCase
             ]],
         ]])->assertOk();
 
-        $this->assertCount(2, $response->json('costs'));
+        // KI-generiert: eine Zahlung über die Summe; die Antwort enthält alle Kostenzeilen.
+        $this->assertSame([['2026-02-01', '2026-01-30', 500]], array_map(fn ($payment) => [substr($payment['period_date'], 0, 10), substr($payment['payment_date'], 0, 10), (int) $payment['amount']], $response->json('payments')));
+        $this->assertCount(8, $response->json('costs'));
         $interest = $invoice->costs()->where('cost_category_id', $this->interest->id)->orderBy('period_date')->get();
-        $this->assertSame(['2026-01-30', 299.0], [$interest[1]->booking_date->toDateString(), (float) $interest[1]->amount]);
+        $this->assertSame(['2026-02-01', 299.0], [$interest[1]->period_date->toDateString(), (float) $interest[1]->amount]);
         $this->assertSame([300.0, 299.0, 300.0, 300.0], $interest->map(fn ($c) => (float) $c->amount)->all());
     }
 
@@ -286,7 +289,7 @@ class InvoiceSeriesApiTest extends TestCase
         $this->postJson(route('api.invoices.bookings.store', $invoice), $booking)->assertOk();
 
         $this->assertSame([500.0, 480.0, 500.0, 500.0], $invoice->costs()->orderBy('period_date')->pluck('amount')->map(fn ($a) => (float) $a)->all());
-        $this->assertSame(1, $invoice->costs()->whereNotNull('booking_date')->count());
+        $this->assertSame(1, $invoice->payments()->count());
     }
 
     // KI-generiert
@@ -302,7 +305,7 @@ class InvoiceSeriesApiTest extends TestCase
             'bookings' => [['booking_date' => '2026-02-01', 'allocations' => [['cost_category_id' => $this->interest->id, 'amount' => 300]]]],
         ])->assertOk();
 
-        $this->assertSame($pin->id, $invoice->costs()->whereNotNull('booking_date')->sole()->billing_interval_id);
+        $this->assertSame($pin->id, $invoice->costs()->where('cost_category_id', $this->interest->id)->whereDate('period_date', '2026-02-01')->sole()->billing_interval_id);
     }
 
     // KI-generiert

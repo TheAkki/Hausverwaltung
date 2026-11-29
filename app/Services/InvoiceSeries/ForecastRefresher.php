@@ -25,7 +25,7 @@ use Illuminate\Support\Collection;
  * Angepasst werden nur offene Termine nach der letzten Buchung – ein verpasster
  * früherer Monat ist keine Prognose und behält seinen Betrag. Fehlende Termine bis zum
  * Ende bzw. Prognosehorizont werden mit der Prognose ergänzt (z. B. nach dem Wechsel
- * von "none" zurück). Gebuchte Zeilen bleiben unverändert.
+ * von "none" zurück). Zeilen bezahlter Termine bleiben unverändert.
  */
 class ForecastRefresher
 {
@@ -79,13 +79,17 @@ class ForecastRefresher
         }
 
         $costs = $this->costs($invoice, $costable, $category);
-        $booked = $costs->whereNotNull('booking_date')->values();
+        // "Gebucht" ist eine Zeile, deren Termin schon eine Zahlung hat (Konzept.md
+        // "#### Zahlungen"); die übrigen sind Prognose.
+        $paidTerms = $invoice->payments()->get()->map(fn ($payment) => $payment->period_date->toDateString())->unique();
+        $isBooked = fn (Cost $cost) => $paidTerms->contains($cost->period_date?->toDateString());
+        $booked = $costs->filter($isBooked)->values();
 
         if (! $this->isVariable($invoice, $booked)) {
             return;
         }
 
-        $open = $costs->whereNull('booking_date')->reject(fn (Cost $cost) => $cost->id === $excludeCostId);
+        $open = $costs->reject($isBooked)->reject(fn (Cost $cost) => $cost->id === $excludeCostId);
         $mode = CostableManagementGroup::of($costable)->variable_cost_forecast_mode;
 
         if ($mode === ManagementGroup::VARIABLE_FORECAST_NONE) {

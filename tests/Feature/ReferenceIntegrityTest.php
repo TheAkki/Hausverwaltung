@@ -4,6 +4,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\GroupMismatchException;
 use App\Models\Account;
 use App\Models\Cost;
 use App\Models\CostCategory;
@@ -102,24 +103,28 @@ class ReferenceIntegrityTest extends TestCase
         $this->assertSame(1, Cost::count());
     }
 
-    public function test_an_account_of_another_management_group_is_rejected_for_costs(): void
+    // KI-generiert: Konten hängen an Zahlungen, nicht an Kostenzeilen (Konzept.md "#### Zahlungen").
+    public function test_an_account_of_another_management_group_is_rejected_for_payments(): void
     {
         $foreignAccount = $this->account($this->foreign)->id;
         $ownAccount = $this->account($this->own)->id;
+        $this->ownCost();
 
-        $this->actingAs($this->user)->post(route('costs.store'), $this->costInput(['account_id' => $foreignAccount, 'booking_date' => '2026-01-02']))
+        $this->actingAs($this->user)->post(route('invoices.payments.store', $this->invoice), ['payment_date' => '2026-01-02', 'amount' => 10, 'account_id' => $foreignAccount])
             ->assertSessionHasErrors('account_id');
 
         Sanctum::actingAs($this->user, ['*']);
-        $cost = $this->ownCost();
-        $this->putJson("/api/costs/{$cost->id}", [
-            'billing_interval_id' => $cost->billing_interval_id, 'cost_category_id' => $this->category, 'amount' => 10, 'account_id' => $foreignAccount,
-        ])->assertJsonValidationErrors('account_id');
+        $this->postJson(route('api.invoices.payments.store', $this->invoice), ['payment_date' => '2026-01-02', 'amount' => 10, 'account_id' => $foreignAccount])
+            ->assertJsonValidationErrors('account_id');
+        $this->assertSame(0, $this->invoice->payments()->count());
 
-        $this->putJson("/api/costs/{$cost->id}", [
-            'billing_interval_id' => $cost->billing_interval_id, 'cost_category_id' => $this->category, 'amount' => 10, 'account_id' => $ownAccount,
-        ])->assertOk();
-        $this->assertSame([$ownAccount], $cost->accounts()->pluck('accounts.id')->all());
+        $this->postJson(route('api.invoices.payments.store', $this->invoice), ['payment_date' => '2026-01-02', 'amount' => 10, 'account_id' => $ownAccount])
+            ->assertCreated();
+        $this->assertSame([$ownAccount], $this->invoice->payments()->pluck('account_id')->all());
+
+        // Auch ein direkt gespeicherte Zahlung prüft die Verwaltungsgruppe des Kontos.
+        $this->expectException(GroupMismatchException::class);
+        $this->invoice->payments()->first()->update(['account_id' => $foreignAccount]);
     }
 
     public function test_an_account_of_another_management_group_is_rejected_for_rent_payments(): void

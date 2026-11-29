@@ -66,10 +66,10 @@ class InvoiceController extends Controller
         $searching = $this->isSearching($request);
 
         $query = Invoice::visibleTo($request->user())
-            ->with('invoiceIssuer', 'costable', 'costs', 'tags')
+            ->with('invoiceIssuer', 'costable', 'costs', 'payments', 'tags')
             ->latest('invoice_date');
 
-        // "Erledigt" (Invoice::isSettled(): komplett gebucht oder über die
+        // "Erledigt" (Invoice::isSettled(): komplett bezahlt oder über die
         // Betriebskostenabrechnung verrechnet) ausgeblendet, sofern nicht "show_completed"
         // gesetzt ist (analog zu LeaseController::index()s "show_expired") oder gesucht
         // wird – eine Suche umfasst immer auch erledigte Rechnungen. In SQL
@@ -210,22 +210,22 @@ class InvoiceController extends Controller
             $from = $request->filled('booking_date_from') ? $request->date('booking_date_from') : null;
             $to = $request->filled('booking_date_to') ? $request->date('booking_date_to') : null;
             // Sowohl das eigene booking_date der Rechnung (relevant bei einmaligen
-            // Rechnungen ohne je erzeugte Kostenzeile) als auch das jeder ihrer
-            // Kostenzeilen (relevant bei wiederkehrenden Rechnungen) zählt.
+            // Rechnungen ohne je erzeugte Kostenzeile) als auch das Datum jeder ihrer
+            // Zahlungen (Konzept.md "#### Zahlungen") zählt.
             $filters[] = function ($q) use ($from, $to) {
-                $withRange = function ($q2) use ($from, $to) {
-                    $q2->whereNotNull('booking_date');
+                $withRange = fn (string $column) => function ($q2) use ($from, $to, $column) {
+                    $q2->whereNotNull($column);
                     if ($from) {
-                        $q2->whereDate('booking_date', '>=', $from);
+                        $q2->whereDate($column, '>=', $from);
                     }
                     if ($to) {
-                        $q2->whereDate('booking_date', '<=', $to);
+                        $q2->whereDate($column, '<=', $to);
                     }
 
                     return $q2;
                 };
 
-                $q->where($withRange)->orWhereHas('costs', $withRange);
+                $q->where($withRange('booking_date'))->orWhereHas('payments', $withRange('payment_date'));
             };
         }
 
@@ -335,7 +335,7 @@ class InvoiceController extends Controller
      */
     public function show(Request $request, Invoice $invoice): View
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'payments.account');
 
         return view('invoices.show', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
     }
@@ -345,7 +345,7 @@ class InvoiceController extends Controller
      */
     public function edit(Request $request, Invoice $invoice): View
     {
-        $invoice->load('occurrences', 'costable', 'tags', 'receipts', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'costs.accounts');
+        $invoice->load('occurrences', 'costable', 'tags', 'receipts', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'payments.account');
 
         return view('invoices.edit', [...$this->invoiceFormData($request), 'invoice' => $invoice]);
     }

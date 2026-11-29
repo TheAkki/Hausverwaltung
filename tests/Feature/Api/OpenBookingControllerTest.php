@@ -67,7 +67,10 @@ class OpenBookingControllerTest extends TestCase
         $this->makeOpenBookings(User::factory()->create());
         $user = $this->apiUser();
         $this->makeOpenBookings($user);
-        Cost::query()->update(['booking_date' => self::TODAY]);
+        // KI-generiert: jeden Termin vollständig bezahlen (Konzept.md "#### Zahlungen").
+        Cost::query()->whereNotNull('invoice_id')->get()->each(fn (Cost $cost) => $cost->invoice->payments()->create([
+            'period_date' => $cost->period_date, 'payment_date' => self::TODAY, 'amount' => $cost->amount,
+        ]));
 
         $response = $this->getJson(route('api.open-bookings.index'));
 

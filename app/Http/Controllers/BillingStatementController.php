@@ -12,6 +12,7 @@ use App\Models\RentalUnit;
 use App\Services\BillingCostAllocationService;
 use App\Services\BillingStatementLeaseResolver;
 use App\Services\BillingTemplateRenderer;
+use App\Services\Payments\PaymentShares;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -254,8 +255,9 @@ class BillingStatementController extends Controller
      * Konzept.md "#### Template": "alle relevanten Buchungen mit (Buchungsdatum, Betrag,
      * Empfänger und Beschreibung) gruppiert nach Zuordnungsebene und danach nach
      * Kategorie. Wenn eine Zuordnungsebene keine Einträge hat wird sie weggelassen.
-     * Ebenso, wenn eine Kategorie keine Einträge hat." Gathers every already gebuchte
-     * (booking_date gesetzt), abrechnungsrelevante Kostenzeile across all four Stufen
+     * Ebenso, wenn eine Kategorie keine Einträge hat." Gathers the paid shares (je
+     * Zahlung ihres Termins anteilig, PaymentShares) of every abrechnungsrelevante
+     * Kostenzeile across all four Stufen
      * (Verwaltungsgruppe, Verwaltungseinheit, jede Mieteinheit, jeder in diesem
      * Abrechnungsintervall relevante Mietvertrag), then groups them level -> Kategorie
      * -> Buchungen, in this fixed Stufen-Reihenfolge; a level/Kategorie without any
@@ -268,8 +270,7 @@ class BillingStatementController extends Controller
     {
         $withInvoiceIssuer = fn ($query) => $query
             ->with('costCategory', 'invoice.invoiceIssuer')
-            ->where('billing_interval_id', $billingInterval->id)
-            ->whereNotNull('booking_date');
+            ->where('billing_interval_id', $billingInterval->id);
 
         $costs = collect()
             ->merge($withInvoiceIssuer($managementGroup->costs())->get())
@@ -278,12 +279,12 @@ class BillingStatementController extends Controller
             ->merge($leases->flatMap(fn ($entry) => $withInvoiceIssuer($entry['lease']->costs())->get()))
             ->filter(fn (Cost $cost) => $cost->costCategory->is_relevant_for_billing);
 
-        $rows = $costs
-            ->sortBy('booking_date')
+        $rows = app(PaymentShares::class)->paidRows($costs)
+            ->sortBy(fn (Cost $cost) => $cost->getAttribute(PaymentShares::PAID_ON)->toDateString())
             ->map(fn (Cost $cost) => [
                 'level' => $cost->assignmentLevelLabel(),
                 'category' => $cost->costCategory->name,
-                'date' => $cost->booking_date,
+                'date' => $cost->getAttribute(PaymentShares::PAID_ON),
                 'issuer' => $cost->invoice?->invoiceIssuer?->fullName() ?? '–',
                 'description' => $cost->invoice?->description ?: ($cost->note ?? ''),
                 'amount' => (float) $cost->amount,

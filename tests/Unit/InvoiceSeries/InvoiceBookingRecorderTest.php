@@ -42,9 +42,12 @@ class InvoiceBookingRecorderTest extends TestCase
         return app(InvoiceBookingRecorder::class);
     }
 
-    private function book(string $date, float $interest, float $repayment): void
+    /**
+     * KI-generiert: Abbuchung mit Zins und Tilgung – Aufteilung setzen und Termin bezahlen.
+     */
+    private function bookLoan(string $date, float $interest, float $repayment): string
     {
-        $this->recorder()->record($this->series, $this->managementGroup, InvoiceBookingRecorder::anchorOf($this->series->fresh()), $date, [
+        return $this->book($this->series, $this->managementGroup, InvoiceBookingRecorder::anchorOf($this->series->fresh()), $date, [
             new CostAllocation($interest, $this->interest), new CostAllocation($repayment, $this->repayment),
         ]);
     }
@@ -58,28 +61,52 @@ class InvoiceBookingRecorderTest extends TestCase
     }
 
     // KI-generiert
-    public function test_a_booking_upgrades_the_open_row_of_its_nearest_term(): void
+    public function test_a_booking_sets_the_rows_of_its_nearest_term_and_pays_it(): void
     {
-        $this->book('2026-02-27', 59.5, 40.5);
+        $term = $this->bookLoan('2026-02-27', 59.5, 40.5);
 
         $march = Cost::whereDate('period_date', '2026-03-01')->where('cost_category_id', $this->interest->id)->sole();
-        $this->assertSame(['2026-02-27', 59.5], [$march->booking_date->toDateString(), (float) $march->amount]);
+        $this->assertSame(['2026-03-01', 59.5], [$term, (float) $march->amount]);
         $this->assertSame(12, Cost::count());
+        $payment = $this->series->payments()->sole();
+        $this->assertSame(['2026-03-01', '2026-02-27', 100.0], [$payment->period_date->toDateString(), $payment->payment_date->toDateString(), (float) $payment->amount]);
     }
 
     // KI-generiert
     public function test_booking_the_same_date_again_changes_nothing(): void
     {
-        $this->book('2026-02-01', 59.5, 40.5);
-        $this->book('2026-02-01', 1, 1);
+        $this->bookLoan('2026-02-01', 59.5, 40.5);
+        $this->bookLoan('2026-02-01', 59.5, 40.5);
 
-        $this->assertSame(59.5, (float) Cost::whereNotNull('booking_date')->where('cost_category_id', $this->interest->id)->sole()->amount);
+        $this->assertSame(1, $this->series->payments()->count());
+        $this->assertSame(59.5, (float) Cost::whereDate('period_date', '2026-02-01')->where('cost_category_id', $this->interest->id)->sole()->amount);
+    }
+
+    // KI-generiert
+    public function test_a_second_booking_near_a_paid_term_goes_to_the_next_open_term(): void
+    {
+        $this->bookLoan('2026-03-16', 60, 40);
+        $term = $this->bookLoan('2026-04-02', 60, 40);
+
+        $this->assertSame('2026-04-01', $term);
+        $this->assertSame(['2026-03-01', '2026-04-01'], $this->series->payments()->get()->map(fn ($payment) => $payment->period_date->toDateString())->all());
+        $this->assertSame(12, Cost::count());
+    }
+
+    // KI-generiert
+    public function test_a_term_already_paid_on_that_day_keeps_its_rows(): void
+    {
+        $this->bookLoan('2026-02-01', 59.5, 40.5);
+        [$term, $rows] = $this->recorder()->record($this->series, $this->managementGroup, '2026-01-01', '2026-02-01', [new CostAllocation(1, $this->interest)]);
+
+        $this->assertSame('2026-02-01', $term);
+        $this->assertSame([59.5, 40.5], $rows->map(fn (Cost $cost) => (float) $cost->amount)->all());
     }
 
     // KI-generiert
     public function test_a_booking_without_a_forecast_row_creates_one(): void
     {
-        $this->book('2025-11-30', 70, 30);
+        $this->bookLoan('2025-11-30', 70, 30);
 
         $created = Cost::whereDate('period_date', '2025-12-01')->get();
         $this->assertCount(2, $created);

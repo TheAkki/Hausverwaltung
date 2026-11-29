@@ -55,6 +55,12 @@ class InvoiceControllerTest extends TestCase
             'invoice_date' => '2026-01-01', 'periodicity' => 'once',
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
         ]);
+        // KI-generiert: Konten stehen im Zahlungsformular – es braucht einen Termin (Kostenzeile).
+        $invoice->costs()->create([
+            'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
+            'billing_interval_id' => $managementGroup->billingIntervals()->value('id'),
+            'cost_category_id' => CostCategory::firstOrCreate(['name' => 'Sonstiges'])->id, 'amount' => 100, 'period_date' => '2026-01-01',
+        ]);
 
         $response = $this->actingAs($user)->get(route('invoices.show', $invoice));
 
@@ -421,8 +427,9 @@ class InvoiceControllerTest extends TestCase
         $completedInvoice->costs()->create([
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $category->id,
-            'amount' => 100, 'period_date' => '2026-01-01', 'booking_date' => '2026-01-05',
+            'amount' => 100, 'period_date' => '2026-01-01',
         ]);
+        $completedInvoice->payments()->create(['period_date' => '2026-01-01', 'payment_date' => '2026-01-05', 'amount' => 100]);
 
         $openInvoice = Invoice::create([
             'invoice_issuer_id' => $issuer->id, 'amount' => 50, 'description' => 'Offene Rechnung',
@@ -468,8 +475,9 @@ class InvoiceControllerTest extends TestCase
         $completedInvoice->costs()->create([
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $category->id,
-            'amount' => 100, 'period_date' => '2026-01-01', 'booking_date' => '2026-01-05',
+            'amount' => 100, 'period_date' => '2026-01-01',
         ]);
+        $completedInvoice->payments()->create(['period_date' => '2026-01-01', 'payment_date' => '2026-01-05', 'amount' => 100]);
 
         $response = $this->actingAs($user)->get(route('invoices.index', ['show_completed' => 1]));
 
@@ -507,8 +515,9 @@ class InvoiceControllerTest extends TestCase
         $invoiceA->costs()->create([
             'costable_type' => $managementGroup->getMorphClass(), 'costable_id' => $managementGroup->id,
             'billing_interval_id' => $billingInterval->id, 'cost_category_id' => $heizkosten->id,
-            'amount' => 100, 'period_date' => '2026-01-10', 'booking_date' => '2026-01-15',
+            'amount' => 100, 'period_date' => '2026-01-10',
         ]);
+        $invoiceA->payments()->create(['period_date' => '2026-01-10', 'payment_date' => '2026-01-15', 'amount' => 100]);
 
         $invoiceB = Invoice::create([
             'invoice_issuer_id' => $versicherung->id, 'amount' => 500, 'description' => 'Jahresprämie',
