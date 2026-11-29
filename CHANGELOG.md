@@ -50,6 +50,19 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   Backup. Dabei behoben: Beim Anlegen von Verwaltungseinheiten, Wartungsverträgen und
   Kundenaccounts prüfte die Anwendung nur, ob man die Verwaltungsgruppe bzw. den
   Rechnungssteller sehen durfte.
+- **Schnellere Seiten auf schwachen Geräten:** „Offene Buchungen“ (Web und
+  `GET /api/open-bookings`), die Rechnungsliste und „Nicht zugeordnete Buchungen“ prüfen
+  offene Termine mit einer Summe je Rechnung und Termin statt je Kostenzeile; jede
+  Fremdschlüssel-Spalte hat einen Index (Migration, unter MySQL/MariaDB ohne Wirkung).
+  PDFs der Betriebskostenabrechnung reichen Bilder direkt an mPDF weiter – ein großes
+  Kopfbild verlangsamt sie nicht mehr; nebenbei erscheinen Hintergrundbilder aus dem CSS
+  der Vorlage jetzt auch im PDF. Verwaltungsgruppe, Verwaltungseinheit und
+  Steuerübersicht verteilen nur noch die Zahlungen des gewählten Jahres auf die
+  Kategorien; der Backup-Export lädt Tags, Termine und Konten der Mietzahlungen gesammelt.
+  Belege kommen unkomprimiert ins Backup (deutlich schneller, das Archiv wird etwas
+  größer). Auf der Rechnungsseite laden die Auswahllisten der Kosten- und Zahlungszeilen
+  (Kategorie, Ziel-Intervall unter „Teilen“, Termin) ihre Optionen erst beim Anklicken –
+  eine Rechnung mit 132 Zeilen hat statt 2,5 MB noch 1 MB HTML.
 - **Tags** an Rechnungen und Forderungen, je Gruppe sichtbar: Textfeld mit Vorschlägen,
   Anzeige in den Listen, Suchkriterium „Tag“ in „Rechnungen finden“ (zeigt auch die
   Forderungen mit dem Tag), Löschen auf der Administrationsseite der Gruppe (nur Admins).

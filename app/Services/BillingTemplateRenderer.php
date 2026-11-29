@@ -78,10 +78,11 @@ class BillingTemplateRenderer
      */
     public function renderPdf(string $content, ?string $header, ?string $footer, array $data, ?string $cssContent = null): string
     {
-        $bodyDocument = Blade::render($content, $data);
-        $renderedHeader = $header ? Blade::render($header, $data) : null;
-        $renderedFooter = $footer ? Blade::render($footer, $data) : null;
-        $renderedCss = $cssContent ? Blade::render($cssContent, $data) : null;
+        $images = [];
+        $bodyDocument = PdfImageVars::extract(Blade::render($content, $data), $images);
+        $renderedHeader = $header ? PdfImageVars::extract(Blade::render($header, $data), $images) : null;
+        $renderedFooter = $footer ? PdfImageVars::extract(Blade::render($footer, $data), $images) : null;
+        $renderedCss = $cssContent ? PdfImageVars::extract(Blade::render($cssContent, $data), $images) : null;
 
         [$styleCss, $bodyOnly] = $this->splitStyleAndBody($bodyDocument);
         // Konzept.md "### Template": Content und Formatierung ("CSS-Content") sind
@@ -93,6 +94,7 @@ class BillingTemplateRenderer
 
         $config = $this->mpdfConfig($margin);
         $mpdf = new Mpdf($config);
+        $mpdf->imageVars = $images;
         $mpdf->SetDisplayPreferences(self::PRINT_AT_ACTUAL_SIZE);
 
         // Die "@page { margin: ... }"-Regel selbst wird NICHT an mPDF weitergereicht,
@@ -127,7 +129,7 @@ class BillingTemplateRenderer
             $mpdf->SetHTMLFooter($renderedFooter);
         }
         if (ContentStart::isUsedIn($bodyOnly)) {
-            $bodyOnly = ContentStart::forPdf($bodyOnly, $this->contentTop($config, $renderedHeader));
+            $bodyOnly = ContentStart::forPdf($bodyOnly, $this->contentTop($config, $renderedHeader, $images));
         }
 
         $mpdf->WriteHTML($bodyOnly, HTMLParserMode::HTML_BODY);
@@ -182,10 +184,12 @@ class BillingTemplateRenderer
      * an einer Probeseite mit derselben Kopfzeile.
      *
      * @param  array<string, mixed>  $config
+     * @param  array<string, string>  $images  Bilder der Kopfzeile (PdfImageVars::extract())
      */
-    private function contentTop(array $config, ?string $header): float
+    private function contentTop(array $config, ?string $header, array $images): float
     {
         $probe = new Mpdf($config);
+        $probe->imageVars = $images;
 
         if ($header !== null) {
             $probe->SetHTMLHeader($header);

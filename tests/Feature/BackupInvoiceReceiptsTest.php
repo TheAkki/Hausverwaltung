@@ -132,4 +132,23 @@ class BackupInvoiceReceiptsTest extends TestCase
         $this->assertSame(basename($receipt->file_path), $receipt->displayName());
         $this->assertSame('%PDF-a', FileStorage::disk()->get($receipt->file_path));
     }
+
+    // KI-generiert
+    public function test_files_are_stored_uncompressed_and_the_data_is_compressed(): void
+    {
+        $path = app(BackupService::class)->export($this->user->fresh());
+        $zip = new ZipArchive;
+        $zip->open($path);
+
+        try {
+            $this->assertSame(ZipArchive::CM_DEFLATE, $zip->statName('backup.json')['comp_method']);
+            foreach (['files/invoices/a.pdf', 'files/invoices/b.pdf'] as $entry) {
+                $this->assertSame(ZipArchive::CM_STORE, $zip->statName($entry)['comp_method'], $entry);
+            }
+            $this->assertSame('%PDF-a', $zip->getFromName('files/invoices/a.pdf'));
+        } finally {
+            $zip->close();
+            unlink($path);
+        }
+    }
 }

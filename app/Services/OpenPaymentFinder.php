@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Cost;
+use App\Models\Invoice;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
@@ -51,7 +52,12 @@ class OpenPaymentFinder
             ->orderBy('id')
             ->get();
 
-        $open = $costs->filter(fn (Cost $cost) => $this->withOpenAmount($cost))->values();
+        // Termin-Summen einmal je Rechnung: eine Rechnung hat oft viele offene Zeilen, und
+        // jede Berechnung läuft über alle Zeilen und Zahlungen der Rechnung.
+        $terms = [];
+        $open = $costs->filter(function (Cost $cost) use (&$terms) {
+            return $this->withOpenAmount($cost, $terms[$cost->invoice_id] ??= $this->termSums($cost->invoice));
+        })->values();
 
         // Kostenzeilen und Zahlungen der Rechnung wurden nur zum Rechnen gebraucht.
         $open->each(fn (Cost $cost) => $cost->invoice->unsetRelation('costs')->unsetRelation('payments'));
@@ -60,20 +66,31 @@ class OpenPaymentFinder
     }
 
     /**
+     * Offene Reste und fällige Beträge je Termin der Rechnung.
+     *
+     * @return array{open: array<string, float>, due: array<string, float>}
+     */
+    private function termSums(Invoice $invoice): array
+    {
+        return ['open' => InvoiceTerms::openByTerm($invoice), 'due' => InvoiceTerms::dueByTerm($invoice)];
+    }
+
+    /**
      * Setzt "open_amount" (Anteil der Zeile am offenen Rest ihres Termins); false, wenn
      * der Termin bezahlt ist.
+     *
+     * @param  array{open: array<string, float>, due: array<string, float>}  $termSums  Ergebnis von termSums()
      */
-    private function withOpenAmount(Cost $cost): bool
+    private function withOpenAmount(Cost $cost, array $termSums): bool
     {
-        $invoice = $cost->invoice;
-        $key = InvoiceTerms::key($invoice, $cost->period_date);
-        $open = InvoiceTerms::openByTerm($invoice)[$key] ?? null;
+        $key = InvoiceTerms::key($cost->invoice, $cost->period_date);
+        $open = $termSums['open'][$key] ?? null;
 
         if ($open === null) {
             return false;
         }
 
-        $due = InvoiceTerms::dueByTerm($invoice)[$key];
+        $due = $termSums['due'][$key];
         $cost->setAttribute(self::OPEN_AMOUNT, round((float) $cost->amount * $open / $due, InvoiceTerms::DECIMALS));
 
         return true;

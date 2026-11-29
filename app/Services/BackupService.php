@@ -115,6 +115,13 @@ class BackupService
     /** Höchstzahl der Kontakte, die die Warnung zu ungültigen IBANs namentlich nennt. */
     private const MAX_LISTED_INVALID_IBANS = 5;
 
+    private const RELATION_TAGS = 'tags';
+
+    /** Ordner der Dateien im Archiv. */
+    private const FILES_FOLDER = 'files/';
+
+    private const RELATION_OCCURRENCES = 'occurrences';
+
     /**
      * Kontakte, deren IBAN Format oder Prüfsumme nicht erfüllt (ValidIban). Ein Backup
      * stellt den gesicherten Zustand wieder her – sie werden unverändert übernommen und
@@ -495,7 +502,19 @@ class BackupService
      */
     private function tagNames(Invoice|SettlementClaim $record): array
     {
-        return $record->tags()->orderBy('tags.id')->pluck('name')->all();
+        $tags = $record->relationLoaded(self::RELATION_TAGS) ? $record->tags : $record->tags()->orderBy('tags.id')->get();
+
+        return $tags->pluck('name')->all();
+    }
+
+    /**
+     * Tags zum Mitladen, in derselben Reihenfolge wie tagNames() ohne Mitladen.
+     *
+     * @return array<string, \Closure>
+     */
+    private function orderedTags(): array
+    {
+        return [self::RELATION_TAGS => fn ($query) => $query->orderBy('tags.id')];
     }
 
     /**
@@ -620,11 +639,11 @@ class BackupService
                         'start_date' => $interval->start_date?->toDateString(),
                         'end_date' => $interval->end_date?->toDateString(),
                         ...$interval->only(['rent_amount', 'occupant_count', 'utility_advance_payment', 'notes']),
-                        'rent_payments' => $interval->rentPayments()->orderBy('id')->get()->map(fn (RentPayment $payment) => [
+                        'rent_payments' => $interval->rentPayments()->with('accounts')->orderBy('id')->get()->map(fn (RentPayment $payment) => [
                             'period_date' => $payment->period_date?->toDateString(),
                             'booking_date' => $payment->booking_date?->toDateString(),
                             ...$payment->only(['amount', 'rent_amount', 'utility_amount']),
-                            'accounts' => $payment->accounts()->get()
+                            'accounts' => $payment->accounts
                                 ->map(fn (Account $account) => ['ref' => $account->id, 'amount' => $account->pivot->amount])->all(),
                         ])->all(),
                     ])->all(),
@@ -658,7 +677,8 @@ class BackupService
                         fn ($issuer) => $issuer->where('user_group_id', $managementGroup->user_group_id)
                     ));
             })
-            ->with('receipts', 'payments')
+            // Alles Benötigte vorab: sonst je Rechnung eine Abfrage für Tags und Termine.
+            ->with(['receipts', 'payments', ...$this->orderedTags(), self::RELATION_OCCURRENCES => fn ($query) => $query->orderBy('id')])
             ->orderBy('id')
             ->get();
 
@@ -688,7 +708,7 @@ class BackupService
                 'amount' => $payment->amount,
                 'account_ref' => $payment->account_id,
             ])->all(),
-            'occurrences' => $invoice->occurrences()->orderBy('id')->get()
+            'occurrences' => $invoice->occurrences
                 ->map(fn ($occurrence) => [
                     'occurrence_date' => $occurrence->occurrence_date?->toDateString(),
                     'amount' => $occurrence->amount,
@@ -1700,7 +1720,7 @@ class BackupService
             return null;
         }
 
-        $contents = $this->importZip->getFromName('files/'.$entry['path']);
+        $contents = $this->importZip->getFromName(self::FILES_FOLDER.$entry['path']);
 
         if ($contents === false) {
             return null;
@@ -1751,7 +1771,11 @@ class BackupService
             $absolute = FileStorage::disk()->path($filePath);
 
             if (is_file($absolute)) {
-                $zip->addFile($absolute, 'files/'.$filePath);
+                $entry = self::FILES_FOLDER.$filePath;
+                $zip->addFile($absolute, $entry);
+                // Belege (PDF, Bilder) sind meist schon komprimiert: Deflate sparte im
+                // Test rund 20 % Platz, kostete aber das Zwanzigfache an Zeit.
+                $zip->setCompressionName($entry, ZipArchive::CM_STORE);
             }
         }
 

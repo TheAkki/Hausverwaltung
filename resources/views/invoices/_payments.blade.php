@@ -18,6 +18,8 @@
     $unassignedPayments = $terms::unassignedPayments($invoice);
     // Ein Viewer (Konzept.md "### Benutzergruppen") sieht die Zahlungen nur.
     $canEdit = $canEdit ?? true;
+    // Termine der Zahlungszeilen werden nachgeladen (lazy-select.js): einmal JSON statt in jeder Zeile.
+    $termList = \App\Support\LazyOptions::list($termDates, fn ($date) => $date, fn ($date) => \Illuminate\Support\Carbon::parse($date)->format('d.m.Y'));
 @endphp
 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
     <h3 id="{{ \App\Support\PageSection::INVOICE_PAYMENTS }}" class="font-semibold mb-1">{{ __('Zahlungen') }}</h3>
@@ -79,14 +81,14 @@
                                     <x-return-section :name="\App\Support\PageSection::INVOICE_PAYMENTS" />
                                 </form>
                                 @if ($recurring)
-                                    <select name="period_date" form="payment-{{ $payment->id }}" aria-label="{{ __('Termin') }}" class="border-gray-300 rounded-md shadow-sm text-sm">
-                                        @unless ($termDates->contains($payment->period_date->toDateString()))
+                                    {{-- Nur der gewählte Termin; die übrigen setzt lazy-select.js beim Anfassen ein. --}}
+                                    <select name="period_date" form="payment-{{ $payment->id }}" aria-label="{{ __('Termin') }}" class="border-gray-300 rounded-md shadow-sm text-sm" data-lazy-options="terms">
+                                        @if ($termDates->contains($payment->period_date->toDateString()))
+                                            <option value="{{ $payment->period_date->toDateString() }}" selected>{{ $payment->period_date->format('d.m.Y') }}</option>
+                                        @else
                                             {{-- Termin ohne Kostenzeile: bleibt wählbar, damit Speichern die Zahlung nicht still verschiebt. --}}
                                             <option value="{{ $payment->period_date->toDateString() }}" selected>{{ __(':date (ohne Kostenzeile)', ['date' => $payment->period_date->format('d.m.Y')]) }}</option>
-                                        @endunless
-                                        @foreach ($termDates as $date)
-                                            <option value="{{ $date }}" @selected($date === $payment->period_date->toDateString())>{{ \Illuminate\Support\Carbon::parse($date)->format('d.m.Y') }}</option>
-                                        @endforeach
+                                        @endif
                                     </select>
                                 @endif
                             </td>
@@ -121,6 +123,9 @@
                 </tbody>
             </table>
         </div>
+        @if ($canEdit && $recurring)
+            <x-lazy-option-lists :lists="['terms' => $termList]" />
+        @endif
     @endif
 
     @if ($canEdit && $invoice->costs->isNotEmpty())

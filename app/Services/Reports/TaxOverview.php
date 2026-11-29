@@ -50,7 +50,7 @@ class TaxOverview
 
         return [
             'income' => $this->overview->taxOverviewIncomeByFloor($leases, $year),
-            'expenses' => $this->overview->expensesByCategory($this->taxRelevantCosts($managementGroup), $year, self::EXPENSE_DATE_FIELD),
+            'expenses' => $this->overview->expensesByCategory($this->taxRelevantCosts($managementGroup, $year), $year, self::EXPENSE_DATE_FIELD),
         ];
     }
 
@@ -60,7 +60,7 @@ class TaxOverview
      *
      * @return Collection<int, Cost>
      */
-    private function taxRelevantCosts(ManagementGroup $managementGroup): Collection
+    private function taxRelevantCosts(ManagementGroup $managementGroup, int $year): Collection
     {
         $costs = $managementGroup->costs()->with(self::COST_RELATIONS)->get()
             ->merge($managementGroup->managementUnits->flatMap(fn (ManagementUnit $managementUnit) => $managementUnit->costs()->with(self::COST_RELATIONS)->get()
@@ -69,6 +69,6 @@ class TaxOverview
                 ))))
             ->filter(fn (Cost $cost) => $cost->costCategory->is_tax_relevant);
 
-        return $this->paymentShares->paidRows($costs);
+        return $this->paymentShares->paidRows($costs, $year);
     }
 }

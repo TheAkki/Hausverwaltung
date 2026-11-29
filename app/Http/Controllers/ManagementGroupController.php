@@ -112,7 +112,7 @@ class ManagementGroupController extends Controller
                     ));
             }));
         $expenses = $overview->expensesByCategory($costs, $year);
-        $bookedExpenses = $overview->expensesByCategory(app(PaymentShares::class)->paidRows($costs), $year, PaymentShares::PAID_ON);
+        $bookedExpenses = $overview->expensesByCategory(app(PaymentShares::class)->paidRows($costs, $year), $year, PaymentShares::PAID_ON);
 
         // "Übersicht aller Buchungen" (Konzept.md "### Betriebskostenabrechnung"): gibt
         // es sowohl für die Verwaltungsgruppe als auch für die Verwaltungseinheit (siehe

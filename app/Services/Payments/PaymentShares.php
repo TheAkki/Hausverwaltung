@@ -25,13 +25,21 @@ final class PaymentShares
     /** Attribut der Kopien mit dem Konto der Zahlung. */
     public const ACCOUNT = 'paid_from_account_id';
 
+    private const INVOICE = 'invoice';
+
+    private const COSTS = 'costs';
+
+    private const PAYMENTS = 'payments';
+
     /**
      * Bezahlte Anteile der übergebenen Kostenzeilen (Prognosezeilen von Serien haben keine).
+     * Mit $paymentYear nur die Anteile der Zahlungen dieses Jahres – Jahresübersichten
+     * brauchen die übrigen nicht, und je Zahlung und Zeile entsteht eine Kopie.
      *
      * @param  Collection<int, Cost>  $costs
      * @return Collection<int, Cost>
      */
-    public function paidRows(Collection $costs): Collection
+    public function paidRows(Collection $costs, ?int $paymentYear = null): Collection
     {
         $wanted = $costs->keyBy('id');
         $invoiceIds = $costs->pluck('invoice_id')->filter()->unique()->values();
@@ -40,11 +48,11 @@ final class PaymentShares
             return collect();
         }
 
-        $invoices = Invoice::with('costs', 'payments')->whereIn('id', $invoiceIds)->get();
+        $invoices = $this->invoicesWithTerms($costs, $invoiceIds);
         $rows = collect();
 
         foreach ($invoices as $invoice) {
-            foreach ($this->sharesOf($invoice) as [$costId, $share, $payment]) {
+            foreach ($this->sharesOf($invoice, $paymentYear) as [$costId, $share, $payment]) {
                 if ($wanted->has($costId)) {
                     $rows->push($this->copy($wanted[$costId], $share, $payment));
                 }
@@ -55,16 +63,49 @@ final class PaymentShares
     }
 
     /**
+     * Die Rechnungen der Kostenzeilen mit allen ihren Kostenzeilen und Zahlungen. Hat der
+     * Aufrufer sie schon mitgeladen ("invoice.costs", "invoice.payments"), werden sie
+     * wiederverwendet; nur fehlende werden nachgeladen.
+     *
+     * @param  Collection<int, Cost>  $costs
+     * @param  Collection<int, int>  $invoiceIds
+     * @return Collection<int, Invoice>
+     */
+    private function invoicesWithTerms(Collection $costs, Collection $invoiceIds): Collection
+    {
+        $loaded = $costs
+            ->filter(fn (Cost $cost) => $cost->relationLoaded(self::INVOICE) && $cost->invoice !== null
+                && $cost->invoice->relationLoaded(self::COSTS) && $cost->invoice->relationLoaded(self::PAYMENTS))
+            ->map(fn (Cost $cost) => $cost->invoice)
+            ->keyBy('id');
+        $missing = $invoiceIds->diff($loaded->keys())->values();
+
+        if ($missing->isEmpty()) {
+            return $loaded->values();
+        }
+
+        return $loaded->values()->concat(Invoice::with(self::COSTS, self::PAYMENTS)->whereIn('id', $missing)->get());
+    }
+
+    /**
      * @return list<array{0: int, 1: float, 2: InvoicePayment}>
      */
-    private function sharesOf(Invoice $invoice): array
+    private function sharesOf(Invoice $invoice, ?int $paymentYear): array
     {
-        $termRows = $invoice->costs->groupBy(fn (Cost $cost) => InvoiceTerms::key($invoice, $cost->period_date));
+        $payments = $paymentYear === null
+            ? $invoice->payments
+            : $invoice->payments->filter(fn (InvoicePayment $payment) => $payment->payment_date->year === $paymentYear);
+
+        if ($payments->isEmpty()) {
+            return [];
+        }
+
+        $termRows = $invoice->costs->groupBy(fn (Cost $cost) => InvoiceTerms::keyOf($invoice, $cost));
         $dueByTerm = InvoiceTerms::dueByTerm($invoice);
         $shares = [];
 
-        foreach ($invoice->payments as $payment) {
-            $key = InvoiceTerms::key($invoice, $payment->period_date);
+        foreach ($payments as $payment) {
+            $key = InvoiceTerms::keyOf($invoice, $payment);
 
             // Zahlung ohne Kategorie (UnassignedPaymentFinder): nichts zum Umlegen.
             if (! InvoiceTerms::hasAllocation($dueByTerm, $key)) {
@@ -88,12 +129,14 @@ final class PaymentShares
         return $shares;
     }
 
+    /**
+     * Ungespeicherte Kopie (clone statt replicate(): eine Kopie je Zahlung und Zeile, in
+     * Jahresübersichten tausende – replicate() baut jedes Mal ein neues Model auf).
+     */
     private function copy(Cost $cost, float $share, InvoicePayment $payment): Cost
     {
-        $row = $cost->replicate();
-        $row->id = $cost->id;
+        $row = clone $cost;
         $row->exists = false;
-        $row->setRelations($cost->getRelations());
         $row->amount = $share;
         $row->setAttribute(self::PAID_ON, $payment->payment_date->copy());
         $row->setAttribute(self::ACCOUNT, $payment->account_id);

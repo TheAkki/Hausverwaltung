@@ -7,6 +7,9 @@
         $paidTerms = \App\Services\Payments\InvoiceTerms::paidByTerm($invoice);
         // Ein Viewer (Konzept.md "### Benutzergruppen") sieht die Kosten nur.
         $canEdit = $canEdit ?? true;
+        // Auswahllisten der Zeilen werden nachgeladen (lazy-select.js): je Liste einmal JSON
+        // auf der Seite statt derselben Optionen in jeder Zeile.
+        $lazyLists = ['categories' => \App\Support\LazyOptions::list($costCategories, fn ($category) => $category->id, fn ($category) => $category->name)];
     @endphp
     <div class="overflow-x-auto mb-4">
     <table class="w-full text-sm text-left">
@@ -25,18 +28,21 @@
         <tbody class="divide-y">
             @foreach ($invoice->costs as $cost)
                 @php
-                    $costManagementGroup = $cost->managementGroup();
                     $costableIsLease = $cost->costable instanceof \App\Models\Lease;
-                    $selectableCategories = $costableIsLease
-                        ? $costManagementGroup?->costCategories()->wherePivot('allocation_key', 'individual')->orderBy('name')->get() ?? collect()
-                        : $costCategories;
-                    // Eine bereits bestehende, nicht-individuelle Kategorie (z. B. aus einem
-                    // Import/Seed, der diese Prüfung nicht kennt) muss trotzdem als aktuell
-                    // ausgewählt sichtbar bleiben, sonst würde ein Speichern eines anderen
-                    // Feldes in dieser Zeile die Kategorie stillschweigend auf die erste
-                    // Option der gefilterten Liste umstellen.
-                    if ($costableIsLease && ! $selectableCategories->contains('id', $cost->cost_category_id)) {
-                        $selectableCategories = $selectableCategories->push($cost->costCategory)->sortBy('name')->values();
+                    // Am Mietvertrag nur Kategorien mit Abrechnungsart "Individuell" – je
+                    // Verwaltungsgruppe einmal geladen. Die gewählte Kategorie wird immer
+                    // vorgerendert: Eine bestehende, nicht-individuelle (z. B. aus einem
+                    // Import) bleibt so ausgewählt sichtbar und wird beim Speichern eines
+                    // anderen Feldes nicht still auf die erste Option umgestellt.
+                    $categoryList = 'categories';
+                    if ($costableIsLease) {
+                        $costManagementGroup = $cost->managementGroup();
+                        $categoryList = 'categories:'.($costManagementGroup?->id ?? 0);
+                        $lazyLists[$categoryList] ??= \App\Support\LazyOptions::list(
+                            $costManagementGroup?->costCategories()->wherePivot('allocation_key', 'individual')->orderBy('name')->get() ?? [],
+                            fn ($category) => $category->id,
+                            fn ($category) => $category->name,
+                        );
                     }
                 @endphp
                 <tr>
@@ -58,10 +64,11 @@
                         @if (! $canEdit)
                             {{ $cost->costCategory?->name }}
                         @else
-                            <select name="cost_category_id" class="border-gray-300 rounded-md shadow-sm text-sm" onchange="this.form.submit()">
-                                @foreach ($selectableCategories as $category)
-                                    <option value="{{ $category->id }}" @selected($category->id === $cost->cost_category_id)>{{ $category->name }}</option>
-                                @endforeach
+                            <select name="cost_category_id" class="border-gray-300 rounded-md shadow-sm text-sm" onchange="this.form.submit()" data-lazy-options="{{ $categoryList }}">
+                                @if ($cost->costCategory)
+                                    <option value="{{ $cost->costCategory->id }}" selected>{{ $cost->costCategory->name }}</option>
+                                @endif
+                                <x-lazy-placeholder :label="\App\Support\LazyOptions::longestLabel($lazyLists[$categoryList])" />
                             </select>
                             @if ($costableIsLease)
                                 <p class="text-xs text-gray-500 mt-1">{{ __('Nur Kategorien mit Abrechnungsart "Individuell".') }}</p>
@@ -90,8 +97,13 @@
                     </td>
                     <td class="py-2">
                         @php
-                            $otherIntervals = ($billingIntervalsByCostable[$cost->costable_type.':'.$cost->costable_id] ?? [])
+                            $costableKey = $cost->costable_type.':'.$cost->costable_id;
+                            $otherIntervals = ($billingIntervalsByCostable[$costableKey] ?? collect())
                                 ->reject(fn ($bi) => $bi['id'] === $cost->billing_interval_id);
+                            $intervalList = 'intervals:'.$costableKey;
+                            if ($canEdit && $otherIntervals->isNotEmpty()) {
+                                $lazyLists[$intervalList] ??= \App\Support\LazyOptions::list($billingIntervalsByCostable[$costableKey], fn ($bi) => $bi['id'], fn ($bi) => $bi['label']);
+                            }
                         @endphp
                         @if ($canEdit && $otherIntervals->isNotEmpty())
                             <details>
@@ -106,10 +118,10 @@
                                     </label>
                                     <label class="text-xs text-gray-500">
                                         {{ __('Ziel-Abrechnungsintervall') }}
-                                        <select name="billing_interval_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm" required>
-                                            @foreach ($otherIntervals as $interval)
-                                                <option value="{{ $interval['id'] }}">{{ $interval['label'] }}</option>
-                                            @endforeach
+                                        {{-- Gefüllt beim Aufklappen von "Teilen" (lazy-select.js), ohne das eigene Intervall. --}}
+                                        <select name="billing_interval_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm" required
+                                            data-lazy-options="{{ $intervalList }}" data-lazy-exclude="{{ $cost->billing_interval_id }}">
+                                            <x-lazy-placeholder :label="\App\Support\LazyOptions::longestLabel($lazyLists[$intervalList])" />
                                         </select>
                                     </label>
                                     <button type="submit" class="self-start text-indigo-600 hover:underline">{{ __('Aufteilen') }}</button>
@@ -132,6 +144,9 @@
         </tbody>
     </table>
     </div>
+    @if ($canEdit)
+        <x-lazy-option-lists :lists="$lazyLists" />
+    @endif
 
     @if ($canEdit && $invoice->costable && in_array($invoice->periodicity, ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'], true))
         <div class="mb-6 p-4 bg-gray-50 rounded-lg">

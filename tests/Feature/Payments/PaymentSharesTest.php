@@ -16,6 +16,7 @@ use App\Services\Payments\PaymentInput;
 use App\Services\Payments\PaymentShares;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
@@ -114,5 +115,90 @@ class PaymentSharesTest extends TestCase
         $invoice->payments()->create(['period_date' => '2020-09-01', 'payment_date' => '2020-09-02', 'amount' => 5]);
 
         $this->assertSame([], $this->shares($invoice));
+    }
+
+    // KI-generiert
+    public function test_a_payment_year_keeps_only_the_shares_of_payments_in_that_year(): void
+    {
+        $invoice = $this->invoice([['Sach- und Haftpflichtversicherung', 12], ['Zinsen', 24]]);
+        app(InvoicePayments::class)->record($invoice, [new PaymentInput('2020-12-30', 18), new PaymentInput('2021-01-04', 18)]);
+        $costs = $invoice->costs()->with('costCategory')->get();
+
+        $all = app(PaymentShares::class)->paidRows($costs);
+        $only2021 = app(PaymentShares::class)->paidRows($costs, 2021);
+
+        $this->assertCount(4, $all);
+        $this->assertSame(['2021-01-04', '2021-01-04'], $only2021->map(fn (Cost $row) => $row->getAttribute(PaymentShares::PAID_ON)->toDateString())->all());
+        // Dieselben Anteile wie ohne Filter – der Filter lässt nur Zahlungen weg.
+        $this->assertSame(
+            $all->filter(fn (Cost $row) => $row->getAttribute(PaymentShares::PAID_ON)->year === 2021)->map(fn (Cost $row) => (float) $row->amount)->values()->all(),
+            $only2021->map(fn (Cost $row) => (float) $row->amount)->all(),
+        );
+        $this->assertCount(0, app(PaymentShares::class)->paidRows($costs, 2019));
+    }
+
+    // KI-generiert
+    public function test_invoices_already_loaded_with_costs_and_payments_are_not_queried_again(): void
+    {
+        $invoice = $this->invoice([['Zinsen', 50]]);
+        app(InvoicePayments::class)->record($invoice, [new PaymentInput('2020-09-13', 50)]);
+        $costs = $invoice->costs()->with('costCategory', 'invoice.costs', 'invoice.payments')->get();
+
+        $invoiceQueries = $this->countQueriesOn('invoices', fn () => $this->assertCount(1, app(PaymentShares::class)->paidRows($costs)));
+
+        $this->assertSame(0, $invoiceQueries);
+    }
+
+    // KI-generiert
+    public function test_invoices_loaded_without_their_payments_are_loaded_once(): void
+    {
+        $first = $this->invoice([['Zinsen', 50]]);
+        $second = $this->invoice([['Zinsen', 30]]);
+        app(InvoicePayments::class)->record($first, [new PaymentInput('2020-09-13', 50)]);
+        app(InvoicePayments::class)->record($second, [new PaymentInput('2020-09-14', 30)]);
+        // Nur die erste Rechnung mit Zeilen und Zahlungen, die zweite nur mit Zeilen geladen.
+        $costs = Cost::with('costCategory', 'invoice.costs', 'invoice.payments')->where('invoice_id', $first->id)->get()
+            ->concat(Cost::with('costCategory', 'invoice.costs')->where('invoice_id', $second->id)->get());
+
+        $rows = null;
+        $invoiceQueries = $this->countQueriesOn('invoices', function () use ($costs, &$rows) {
+            $rows = app(PaymentShares::class)->paidRows($costs);
+        });
+
+        $this->assertSame(1, $invoiceQueries);
+        $this->assertEqualsCanonicalizing([50.0, 30.0], $rows->map(fn (Cost $row) => (float) $row->amount)->all());
+    }
+
+    // KI-generiert
+    public function test_the_shares_are_unsaved_copies_that_leave_the_cost_rows_untouched(): void
+    {
+        $invoice = $this->invoice([['Zinsen', 50]]);
+        app(InvoicePayments::class)->record($invoice, [new PaymentInput('2020-09-13', 20)]);
+        $cost = $invoice->costs()->with('costCategory')->sole();
+
+        $share = app(PaymentShares::class)->paidRows(collect([$cost]))->sole();
+
+        $this->assertNotSame($cost, $share);
+        $this->assertFalse($share->exists);
+        $this->assertSame($cost->id, $share->id);
+        $this->assertSame(20.0, (float) $share->amount);
+        $this->assertSame(50.0, (float) $cost->amount);
+        $this->assertFalse($cost->isDirty());
+        $this->assertTrue($share->relationLoaded('costCategory'));
+        $this->assertNull($cost->getAttribute(PaymentShares::PAID_ON));
+    }
+
+    /**
+     * Anzahl der Abfragen auf eine Tabelle während $callback.
+     */
+    private function countQueriesOn(string $table, callable $callback): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $callback();
+        $count = collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'from "'.$table.'"'))->count();
+        DB::disableQueryLog();
+
+        return $count;
     }
 }

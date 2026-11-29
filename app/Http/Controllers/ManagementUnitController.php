@@ -120,7 +120,7 @@ class ManagementUnitController extends Controller
                 fn ($ru) => $ru->costs()->with('costCategory', 'billingInterval', 'invoice.invoiceIssuer', 'invoice.invoiceIssuerAccount', 'invoice.costs', 'invoice.payments', 'invoiceSeries.invoiceIssuer', 'invoiceSeries.invoiceIssuerAccount')->get()
             ));
         $expenses = $overview->expensesByCategory($costs, $year);
-        $bookedExpenses = $overview->expensesByCategory(app(PaymentShares::class)->paidRows($costs), $year, PaymentShares::PAID_ON);
+        $bookedExpenses = $overview->expensesByCategory(app(PaymentShares::class)->paidRows($costs, $year), $year, PaymentShares::PAID_ON);
 
         $billingIntervals = $managementUnit->managementGroup->billingIntervals()->orderBy('start_date', 'desc')->get();
         $billingStatementLeases = $billingIntervals->mapWithKeys(

@@ -26,6 +26,9 @@ use ZipArchive;
  */
 class BillingStatementController extends Controller
 {
+    /** Relation einer Kostenzeile zu ihrer Kostenstelle (Cost::costable()). */
+    private const COSTABLE_RELATION = 'costable';
+
     /**
      * Preview the combined rendered billing statement (all relevant Mieter) as HTML.
      */
@@ -268,7 +271,10 @@ class BillingStatementController extends Controller
      */
     private function bookingsByAssignmentLevel(ManagementGroup $managementGroup, ManagementUnit $managementUnit, BillingInterval $billingInterval, $leases): Collection
     {
+        // chaperone(): jede Zeile kennt ihre Kostenstelle (für assignmentLevelLabel())
+        // ohne eigene Abfrage – es ist ja das Model, über das geladen wird.
         $withInvoiceIssuer = fn ($query) => $query
+            ->chaperone(self::COSTABLE_RELATION)
             ->with('costCategory', 'invoice.invoiceIssuer')
             ->where('billing_interval_id', $billingInterval->id);
 

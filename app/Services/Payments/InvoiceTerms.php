@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,12 @@ final class InvoiceTerms
 
     private const DATE_LENGTH = 10;
 
+    /** Spalte mit dem Periodendatum (Kostenzeilen und Zahlungen). */
+    private const PERIOD_DATE = 'period_date';
+
+    /** Spalte mit dem Betrag (Kostenzeilen und Zahlungen). */
+    private const AMOUNT = 'amount';
+
     /**
      * Termin-Schlüssel eines Periodendatums dieser Rechnung.
      */
@@ -51,13 +58,25 @@ final class InvoiceTerms
     }
 
     /**
+     * Termin-Schlüssel einer Kostenzeile oder Zahlung dieser Rechnung. Liest das
+     * gespeicherte Periodendatum direkt (wie date() im SQL-Gegenstück), ohne es bei
+     * jedem Zugriff erneut in ein Datum umzuwandeln – das ist in Listen der teure Teil.
+     */
+    public static function keyOf(Invoice $invoice, Cost|InvoicePayment $row): string
+    {
+        $raw = $row->getAttributes()[self::PERIOD_DATE] ?? null;
+
+        return self::key($invoice, $raw === null ? null : (string) $raw);
+    }
+
+    /**
      * Fällige Beträge je Termin (nach Datum sortiert).
      *
      * @return array<string, float>
      */
     public static function dueByTerm(Invoice $invoice): array
     {
-        return self::sumByTerm($invoice, $invoice->costs, fn (Cost $cost) => $cost->period_date);
+        return self::sumByTerm($invoice, $invoice->costs);
     }
 
     /**
@@ -67,7 +86,7 @@ final class InvoiceTerms
      */
     public static function paidByTerm(Invoice $invoice): array
     {
-        return self::sumByTerm($invoice, $invoice->payments, fn (InvoicePayment $payment) => $payment->period_date);
+        return self::sumByTerm($invoice, $invoice->payments);
     }
 
     /**
@@ -226,17 +245,18 @@ final class InvoiceTerms
      */
     public static function whereHasOpenTerm(Builder $query): Builder
     {
-        // Ohne GROUP BY (portabel für SQLite und MariaDB im strikten Modus): je Kostenzeile
-        // die Summen ihres Termins als korrelierte Unterabfragen.
+        // Summen je Rechnung und Termin einmal gruppiert statt als korrelierte Unterabfragen
+        // je Kostenzeile – die wuchsen mit der dritten Potenz der Zeilen einer Rechnung.
         $epsilon = self::EPSILON;
-        $sameTerm = fn (string $alias) => "(invoices.periodicity = '".Invoice::PERIODICITY_ONCE."' or date({$alias}.period_date) = date(c.period_date))";
-        $due = "(select sum(c2.amount) from costs c2 where c2.invoice_id = invoices.id and {$sameTerm('c2')})";
-        $paid = "coalesce((select sum(p.amount) from invoice_payments p where p.invoice_id = invoices.id and {$sameTerm('p')}), 0)";
+        $open = DB::query()
+            ->fromSub(self::sumsByTermQuery('costs', 'due'), 'd')
+            ->leftJoinSub(self::sumsByTermQuery('invoice_payments', 'paid'), 'pd', fn ($join) => $join
+                ->on('pd.invoice_id', '=', 'd.invoice_id')
+                ->on('pd.term', '=', 'd.term'))
+            ->whereRaw("((d.due > {$epsilon} and d.due - coalesce(pd.paid, 0) > {$epsilon}) or (d.due < -{$epsilon} and d.due - coalesce(pd.paid, 0) < -{$epsilon}))")
+            ->select('d.invoice_id');
 
-        return $query->whereExists(fn ($sub) => $sub->select(DB::raw(1))
-            ->from('costs as c')
-            ->whereColumn('c.invoice_id', 'invoices.id')
-            ->whereRaw("(({$due} > {$epsilon} and {$due} - {$paid} > {$epsilon}) or ({$due} < -{$epsilon} and {$due} - {$paid} < -{$epsilon}))"));
+        return $query->whereIn($query->qualifyColumn('id'), $open);
     }
 
     /**
@@ -249,28 +269,60 @@ final class InvoiceTerms
     public static function whereHasUnassignedPayment(Builder $query): Builder
     {
         $epsilon = self::EPSILON;
-        $due = "coalesce((select sum(c.amount) from costs c where c.invoice_id = invoices.id and (invoices.periodicity = '".Invoice::PERIODICITY_ONCE."' or date(c.period_date) = date(p.period_date))), 0)";
+        $unassigned = DB::query()
+            ->fromSub(self::termsQuery('invoice_payments'), 'pt')
+            ->leftJoinSub(self::sumsByTermQuery('costs', 'due'), 'd', fn ($join) => $join
+                ->on('d.invoice_id', '=', 'pt.invoice_id')
+                ->on('d.term', '=', 'pt.term'))
+            ->whereRaw("abs(coalesce(d.due, 0)) <= {$epsilon}")
+            ->select('pt.invoice_id');
 
-        return $query->whereExists(fn ($sub) => $sub->select(DB::raw(1))
-            ->from('invoice_payments as p')
-            ->whereColumn('p.invoice_id', 'invoices.id')
-            ->whereRaw("abs({$due}) <= {$epsilon}"));
+        return $query->whereIn($query->qualifyColumn('id'), $unassigned);
     }
 
     /**
-     * @template T of \Illuminate\Database\Eloquent\Model
-     *
-     * @param  Collection<int, T>  $items
-     * @param  callable(T): (CarbonInterface|string|null)  $dateOf
+     * Termin-Schlüssel einer Zeile in SQL (Gegenstück zu key()): bei einer einmaligen
+     * Rechnung immer derselbe, sonst das Periodendatum. Ein fehlendes Periodendatum einer
+     * wiederkehrenden Rechnung ergibt NULL und gehört damit zu keinem Termin.
+     */
+    private static function termSql(string $alias): string
+    {
+        return "case when i.periodicity = '".Invoice::PERIODICITY_ONCE."' then '".self::SINGLE_TERM."' else date({$alias}.period_date) end";
+    }
+
+    /**
+     * Rechnung und Termin jeder Zeile der Tabelle (costs oder invoice_payments).
+     */
+    private static function termsQuery(string $table): QueryBuilder
+    {
+        return DB::table($table.' as t')
+            ->join('invoices as i', 'i.id', '=', 't.invoice_id')
+            ->select('t.invoice_id')
+            ->selectRaw(self::termSql('t').' as term');
+    }
+
+    /**
+     * Summe der Beträge je Rechnung und Termin; Zeilen ohne Termin fehlen.
+     */
+    private static function sumsByTermQuery(string $table, string $sumAlias): QueryBuilder
+    {
+        return self::termsQuery($table)
+            ->selectRaw("sum(t.amount) as {$sumAlias}")
+            ->where(fn ($q) => $q->where('i.periodicity', Invoice::PERIODICITY_ONCE)->orWhereNotNull('t.period_date'))
+            ->groupBy('t.invoice_id', DB::raw(self::termSql('t')));
+    }
+
+    /**
+     * @param  Collection<int, Cost>|Collection<int, InvoicePayment>  $items
      * @return array<string, float>
      */
-    private static function sumByTerm(Invoice $invoice, Collection $items, callable $dateOf): array
+    private static function sumByTerm(Invoice $invoice, Collection $items): array
     {
         $sums = [];
 
         foreach ($items as $item) {
-            $key = self::key($invoice, $dateOf($item));
-            $sums[$key] = ($sums[$key] ?? 0.0) + (float) $item->amount;
+            $key = self::keyOf($invoice, $item);
+            $sums[$key] = ($sums[$key] ?? 0.0) + (float) ($item->getAttributes()[self::AMOUNT] ?? 0);
         }
 
         ksort($sums);
