@@ -17,7 +17,7 @@ use Tests\TestCase;
 /**
  * Covers "Kostenzuweisung": Kosten mit einer Kategorie der Abrechnungsart
  * "individual" können direkt einem Mietvertrag (statt Verwaltungsgruppe/-einheit/
- * Mieteinheit) zugewiesen werden, gehen aber nie in die Kontensystem-Bilanzierung ein.
+ * Mieteinheit) zugewiesen werden; ihre Zahlungen gehen wie überall auf ein Konto.
  */
 class LeaseCostAssignmentTest extends TestCase
 {
@@ -125,12 +125,13 @@ class LeaseCostAssignmentTest extends TestCase
         $response->assertSessionHasErrors('cost_category_id');
     }
 
-    // KI-generiert: Zahlungen einer Rechnung an einem Mietvertrag haben kein Konto.
-    public function test_a_payment_of_a_lease_invoice_cannot_go_to_an_account_even_with_kontosystem_enabled(): void
+    // KI-generiert: Bezahlt wird vom Konto, angerechnet dem Mieter (Konzept.md "### Kostenzuweisung").
+    public function test_a_payment_of_a_lease_invoice_goes_to_the_chosen_or_the_default_account(): void
     {
         [$user, $managementGroup, , $lease, $invoice] = $this->makeLeaseSetup(kontosystemEnabled: true);
         $billingInterval = $managementGroup->billingIntervals()->first();
-        $account = $managementGroup->accounts()->create(['name' => 'Girokonto']);
+        $default = $managementGroup->accounts()->create(['name' => 'Girokonto', 'is_default' => true]);
+        $cash = $managementGroup->accounts()->create(['name' => 'Kasse']);
         $category = CostCategory::create(['name' => 'Individuelle Kategorie', 'is_relevant_for_billing' => true]);
         $managementGroup->costCategories()->attach($category->id, ['allocation_key' => 'individual']);
         $invoice->update(['costable_type' => 'lease', 'costable_id' => $lease->id]);
@@ -140,13 +141,31 @@ class LeaseCostAssignmentTest extends TestCase
         ]);
 
         $this->actingAs($user)->post(route('invoices.payments.store', $invoice), [
-            'payment_date' => '2026-01-02', 'amount' => 100, 'account_id' => $account->id,
-        ])->assertSessionHasErrors('account_id');
-        $this->assertSame(0, $invoice->payments()->count());
-
-        $this->actingAs($user)->post(route('invoices.payments.store', $invoice), ['payment_date' => '2026-01-02', 'amount' => 100])
+            'payment_date' => '2026-01-02', 'amount' => 60, 'account_id' => $cash->id,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($user)->post(route('invoices.payments.store', $invoice), ['payment_date' => '2026-01-03', 'amount' => 40])
             ->assertSessionHasNoErrors();
-        $this->assertNull($invoice->payments()->sole()->account_id);
+
+        $this->assertSame([$cash->id, $default->id], $invoice->payments()->orderBy('payment_date')->pluck('account_id')->all());
+    }
+
+    // KI-generiert: Die Rechnungsseite bietet bei einem Mietvertrag die Konten zur Auswahl an.
+    public function test_the_invoice_page_of_a_lease_invoice_offers_the_accounts(): void
+    {
+        [$user, $managementGroup, , $lease, $invoice] = $this->makeLeaseSetup(kontosystemEnabled: true);
+        $managementGroup->accounts()->create(['name' => 'Girokonto', 'is_default' => true]);
+        $category = CostCategory::create(['name' => 'Individuelle Kategorie', 'is_relevant_for_billing' => true]);
+        $managementGroup->costCategories()->attach($category->id, ['allocation_key' => 'individual']);
+        $invoice->update(['costable_type' => 'lease', 'costable_id' => $lease->id]);
+        $invoice->costs()->create([
+            'costable_type' => 'lease', 'costable_id' => $lease->id, 'billing_interval_id' => $managementGroup->billingIntervals()->first()->id,
+            'cost_category_id' => $category->id, 'amount' => 100, 'period_date' => '2026-01-01',
+        ]);
+
+        $this->actingAs($user)->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('id="new_payment_account_id"', false)
+            ->assertSee('Girokonto');
     }
 
     public function test_a_lease_assigned_cost_does_not_require_an_account_even_with_kontosystem_enabled(): void

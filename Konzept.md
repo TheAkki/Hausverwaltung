@@ -203,7 +203,7 @@ Zusätzlich gibt es den Abrechnungsschlüssel Mieteinheit. Damit werden die Ausg
 Zu den genannten Kategorien ist es möglich auch Unterkategorien anzulegen. Diese Subkategorie wird dann durch ein "::" von der Überkategorie getrennt. Die Schachteltiefe ist prinzipiell unbegrenzt. Ob eine Unterkategorie abrechnungsrelevant bzw. steuerrelevant ist bestimmt die Hauptkategorie.
 
 ### Kostenzuweisung
-Wenn eine Katgorie die Abrechnungsart "Individuell" hat, dann auch einen einen Mietvertrag Kostenpunkte zugewiesen werden. Die Kostenzuweisungen gehen nicht in die Bilanzzierung ein, da diese nur extern ermittelt wurden.
+Wenn eine Kategorie die Abrechnungsart "Individuell" hat, können auch einem Mietvertrag Kostenpunkte zugewiesen werden. Die Zuordnung zum Mietvertrag bestimmt nur, wem die Kosten in der Betriebskostenabrechnung angerechnet werden. Für die Zahlungen gilt dasselbe wie bei jeder anderen Zuordnung: Sie gehen auf das gewählte Konto, ohne Angabe auf das Defaultkonto. Kosten, die nur extern ermittelt wurden (z. B. der Anteil eines Mieters aus einer Heizkostenabrechnung, deren Rechnung schon auf anderer Ebene bezahlt ist), erfasst man ohne Zahlung, also ohne Buchungsdatum. Sie erscheinen dann in keinem Kontostand.
 
 ## Rechnungsstruktur
 ### Kontensystem
@@ -216,7 +216,7 @@ Wenn das Kontosystems aktiv ist sollen unterschiedliche Konten angelegt werden k
 Ein Konto soll als das Defaultkonto markiert werden können. Wenn das erste Konto dieser Verwaltung erstellt wird soll die Option "Defaultkonto" angewählt sein.
 Zwischen den Konten kann buchungsneutral Geld verschoben werden. Dieser Buchung kann ein Kommentar angefügt werden.
 
-Eine Rechnung kann aus mehreren Konten bezahlt werden, wobei im allgemeinen nur ein Konto benutzt wird: Jede Zahlung (siehe "#### Zahlungen") hat ihr eigenes Konto, das bei der Zahlung ausgewählt wird (ohne Angabe das Konto der Rechnung bzw. das Defaultkonto). Kosten an einem Mietvertrag haben kein Konto.
+Eine Rechnung kann aus mehreren Konten bezahlt werden, wobei im allgemeinen nur ein Konto benutzt wird: Jede Zahlung (siehe "#### Zahlungen") hat ihr eigenes Konto, das bei der Zahlung ausgewählt wird (ohne Angabe das Konto der Rechnung bzw. das Defaultkonto).
 
 Alle Konten zwischen denen gebucht wird müssen sich in der selben Verwaltungsgruppe befinden.
 

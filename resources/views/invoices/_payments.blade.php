@@ -5,7 +5,8 @@
 @php
     $terms = \App\Services\Payments\InvoiceTerms::class;
     $recurring = $invoice->periodicity !== \App\Models\Invoice::PERIODICITY_ONCE;
-    $paymentGroup = $invoice->costable && ! ($invoice->costable instanceof \App\Models\Lease)
+    // Auch bei einem Mietvertrag: bezahlt wird vom Konto, angerechnet dem Mieter.
+    $paymentGroup = $invoice->costable
         ? \App\Services\InvoiceSeries\CostableManagementGroup::of($invoice->costable)
         : null;
     $paymentAccounts = $paymentGroup?->kontosystemEnabled() ? $paymentGroup->accounts()->orderBy('name')->get() : collect();

@@ -264,6 +264,14 @@ trait SeedsBuchungen
         [$a, $b] = $this->separateSelfContainedRechnungCollisions($a, $b);
 
         foreach ($b as $key => $value) {
+            // Ein leerer Knoten (z. B. "Verwaltungseinheit-1:" ohne Inhalt in einer
+            // späteren Jahresdatei) fügt nichts hinzu – er darf die Einträge der früheren
+            // Dateien nicht still ersetzen (Nutzerreport: alle Buchungen 2020–2022 unter
+            // einer Verwaltungseinheit fehlten nach dem Seed).
+            if ($value === null && isset($a[$key]) && is_array($a[$key])) {
+                continue;
+            }
+
             if (is_array($value) && isset($a[$key]) && is_array($a[$key])) {
                 $a[$key] = array_is_list($value) && array_is_list($a[$key])
                     ? array_merge($a[$key], $value)
@@ -432,7 +440,9 @@ trait SeedsBuchungen
      * Mietvertrag (`coupled_to_lease_id !== null`) may not declare its own "Zahlungen";
      * the tenant only transfers rent once, booked against the referenced Mietvertrag.
      *
-     * A date that doesn't fall into any of this Mietvertrag's Mietintervalle (e.g. it
+     * A date whose month lies after the end of the Mietvertrag (a late rent, e.g. of a
+     * Vorvertrag) pays its oldest still open rent (RentPaymentBooker::bookLate()).
+     * Any other date that doesn't fall into any of this Mietvertrag's Mietintervalle (e.g. it
      * was meant for a different, neighbouring Mietvertrag – a Vorvertrag/Nachfolger
      * boundary being the usual cause) is deliberately left unbooked rather than
      * aborting the whole seed run: unlike a Rechnung that vanishes without a trace,

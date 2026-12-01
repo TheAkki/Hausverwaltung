@@ -1850,7 +1850,9 @@ paths:
         Der Server bestimmt den bezahlten Monat: Eine Zahlung nach dem erwarteten Zahltag
         (Tag des Mietbeginns) und höchstens 15 Tage vor dem des Folgemonats gilt für den
         Folgemonat, sonst für den eigenen Monat. Gebucht wird die erste offene Mietzahlung
-        dieses Monats; passt keine, ist rent_payment null. Ein gekoppelter Mietvertrag bucht
+        dieses Monats. Liegt der Monat nach dem Ende des Mietvertrags (nachträglich bezahlte
+        Miete), wird die älteste offene Mietzahlung des Mietvertrags gebucht. Passt keine,
+        ist rent_payment null. Ein gekoppelter Mietvertrag bucht
         keine eigenen Zahlungen (422).
       parameters:
         - { name: lease, in: path, required: true, schema: { type: integer } }
@@ -2965,7 +2967,7 @@ components:
         costable: { type: string, example: 'management_unit:3', description: 'Zuordnung "<typ>:<id>", typ = management_group | management_unit | rental_unit | lease' }
         billing_interval_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
         cost_category_id: { type: integer, description: 'Pflicht, außer bei generate_costs: false' }
-        account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
+        account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Auch bei einem Mietvertrag (bezahlt vom Konto, angerechnet dem Mieter). Verboten ohne Kontensystem (422)' }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
         settled_via_billing:
@@ -3003,7 +3005,7 @@ components:
         recurrence_end: { type: string, format: date, nullable: true, description: 'Letzter möglicher Termin; ohne: bis Ende des Folgejahres. Verboten mit segments' }
         costable: { type: string, example: 'lease:7' }
         billing_interval_id: { type: integer, nullable: true, description: Alle Termine an dieses Abrechnungsintervall heften }
-        account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
+        account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Auch bei einem Mietvertrag (bezahlt vom Konto, angerechnet dem Mieter). Verboten ohne Kontensystem (422)' }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
         settled_via_billing:
@@ -3106,7 +3108,7 @@ components:
       properties:
         payment_date: { type: string, format: date }
         amount: { type: number, description: Vorzeichen wie die Rechnung (negativ bei Rückzahlungen) }
-        account_id: { type: integer, nullable: true, description: 'Konto (Kontensystem); ohne Angabe das Defaultkonto. Verboten ohne Kontensystem und bei einem Mietvertrag (422)' }
+        account_id: { type: integer, nullable: true, description: 'Konto (Kontensystem); ohne Angabe das Defaultkonto. Auch bei einem Mietvertrag (bezahlt vom Konto, angerechnet dem Mieter). Verboten ohne Kontensystem (422)' }
         period_date: { type: string, format: date, nullable: true, description: 'Termin; nur bei wiederkehrenden Rechnungen, ohne Angabe der nächstgelegene offene' }
     RentPayment:
       allOf:

@@ -108,6 +108,17 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   Rechnung auf das angegebene Konto (`Konto` im Seed, `account_id` in der API), sonst auf
   das Defaultkonto – wie die Mietzahlungen. Bisher blieben geseedete und über die API
   gebuchte Kosten ohne Konto und fehlten im Kontostand.
+- **Konto bei Kosten am Mietvertrag:** Auch eine Rechnung, die einem Mietvertrag
+  zugeordnet ist, wird von einem Konto bezahlt (Weboberfläche, API, Seed); angerechnet
+  wird sie weiter nur dem Mieter. Ohne Angabe gilt das Defaultkonto. Nur extern
+  ermittelte Kosten erfasst man ohne Zahlung. Bisher brach ein `Konto` am Mietvertrag ab.
+- **Miete nach Vertragsende:** Eine Mietzahlung, die erst nach dem Ende des Mietvertrags
+  eingeht (z. B. die Miete eines Vorvertrags), bezahlt beim Buchen nach Zahlungsdatum
+  (Seed `Zahlungen`, API `POST /api/leases/{id}/rent-payments/book`) die älteste offene
+  Miete dieses Vertrags. Bisher blieb sie ohne Meldung ungebucht.
+- **Leere Knoten in Jahresdateien:** Ein leerer Eintrag (z. B. `Verwaltungseinheit-1:`
+  ohne Inhalt) in einer späteren Buchungsdatei löscht beim Seeden nicht mehr still die
+  Einträge der früheren Dateien unter diesem Knoten.
 - **Dateien beim Seeden:** Dokumente eines Mietvertrags (`Dateien`, Liste oder ein
   einzelner Pfad) und der Beleg einer Forderung (`Forderung`) werden hochgeladen; ein
   erneuter Lauf legt keine Kopien an. Dieselbe Logik nutzen Weboberfläche und API; die

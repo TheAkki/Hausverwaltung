@@ -138,8 +138,8 @@ class Lease extends Model
     /**
      * Individuell zugewiesene Kosten (Kostenzuweisung): nur für Kategorien mit
      * Abrechnungsart "individuell" nutzbar, siehe CostCategoryMatchesCostableAllocation.
-     * Diese Kosten gehen nicht in die Kontensystem-Bilanzierung ein, da sie nur extern
-     * ermittelt wurden (siehe CostController).
+     * Ihre Zahlungen gehen wie bei jeder Zuordnung auf ein Konto (PaymentAccounts);
+     * nur extern ermittelte Kosten haben keine Zahlung (Konzept.md "### Kostenzuweisung").
      *
      * @return MorphMany<Cost, $this>
      */

@@ -143,7 +143,7 @@ class InvoiceCostAccountsApiTest extends TestCase
     }
 
     // KI-generiert
-    public function test_an_account_is_rejected_without_kontosystem_and_for_a_lease(): void
+    public function test_an_account_is_rejected_without_kontosystem(): void
     {
         $plain = $this->makeManagementGroup($this->user);
         $plainAccount = $this->account('Ohne', managementGroup: $plain);
@@ -151,22 +151,42 @@ class InvoiceCostAccountsApiTest extends TestCase
             'account_id' => $plainAccount->id, 'costable' => "management_group:{$plain->id}",
         ]))->assertUnprocessable()->assertJsonValidationErrors(['account_id' => 'nicht aktiv']);
 
-        $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, managementUnit: $this->makeManagementUnit($this->user, $this->managementGroup)));
-        $this->postJson(route('api.invoices.store'), $this->bookedOnce([
-            'account_id' => $this->cash->id, 'costable' => "lease:{$lease->id}",
-        ]))->assertUnprocessable()->assertJsonValidationErrors(['account_id' => 'Mietvertrag']);
-
         $this->assertSame(0, Invoice::count());
     }
 
-    // KI-generiert
-    public function test_a_booked_lease_invoice_gets_no_account(): void
+    // KI-generiert: Bezahlt wird vom Konto, angerechnet dem Mieter (Konzept.md "### Kostenzuweisung").
+    public function test_a_booked_lease_invoice_goes_to_the_given_account(): void
+    {
+        $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, managementUnit: $this->makeManagementUnit($this->user, $this->managementGroup)));
+
+        $id = $this->postJson(route('api.invoices.store'), $this->bookedOnce([
+            'account_id' => $this->cash->id, 'costable' => "lease:{$lease->id}",
+        ]))->assertCreated()->json('id');
+
+        $this->assertSame(['Kasse'], $this->accountNames(Invoice::findOrFail($id)));
+    }
+
+    // KI-generiert: ohne Angabe wie bei jeder anderen Zuordnung das Defaultkonto.
+    public function test_a_booked_lease_invoice_without_account_goes_to_the_default_account(): void
     {
         $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, managementUnit: $this->makeManagementUnit($this->user, $this->managementGroup)));
 
         $id = $this->postJson(route('api.invoices.store'), $this->bookedOnce(['costable' => "lease:{$lease->id}"]))->assertCreated()->json('id');
 
-        $this->assertSame([null], $this->accountNames(Invoice::findOrFail($id)));
+        $this->assertSame(['Giro'], $this->accountNames(Invoice::findOrFail($id)));
+    }
+
+    // KI-generiert: Ein Konto einer fremden Verwaltungsgruppe bleibt auch beim Mietvertrag verboten.
+    public function test_a_lease_invoice_rejects_an_account_of_another_management_group(): void
+    {
+        $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, managementUnit: $this->makeManagementUnit($this->user, $this->managementGroup)));
+        $other = $this->account('Fremd', managementGroup: $this->makeManagementGroup($this->user, kontosystem: true));
+
+        $this->postJson(route('api.invoices.store'), $this->bookedOnce([
+            'account_id' => $other->id, 'costable' => "lease:{$lease->id}",
+        ]))->assertUnprocessable()->assertJsonValidationErrors('account_id');
+
+        $this->assertSame(0, Invoice::count());
     }
 
     // KI-generiert

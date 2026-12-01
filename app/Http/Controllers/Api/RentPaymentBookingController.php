@@ -12,7 +12,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Eingegangene Mietzahlungen eines Mietvertrags anhand ihres Zahlungsdatums buchen
  * (z. B. vom Kontoauszug). Welcher Monat bezahlt wurde, entscheidet der Server
- * (Halbmonatsregel, RentPaymentBooker) – dieselbe Logik wie der Seeder. Ein Datum, zu
+ * (Halbmonatsregel, RentPaymentBooker) – dieselbe Logik wie der Seeder. Eine Zahlung
+ * nach Vertragsende bezahlt die älteste offene Miete des Mietvertrags. Ein Datum, zu
  * dem keine offene Mietzahlung passt, wird mit "rent_payment": null zurückgemeldet.
  */
 class RentPaymentBookingController extends Controller

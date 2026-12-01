@@ -5,7 +5,6 @@ namespace App\Services\Accounts;
 use App\Exceptions\AccountBookingException;
 use App\Models\Account;
 use App\Models\Invoice;
-use App\Models\Lease;
 use App\Services\GroupOwnership\ReferenceIntegrity;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use Illuminate\Database\Eloquent\Model;
@@ -17,16 +16,18 @@ use Illuminate\Database\Eloquent\Model;
  * - Mit aktivem Kontensystem geht eine Zahlung auf das angegebene Konto, sonst auf das
  *   Defaultkonto der Verwaltungsgruppe – wie bei den Mietzahlungen
  *   (RentPaymentGenerator). Hat die Verwaltungsgruppe kein Konto, ist das ein Fehler.
- * - Ohne Kontensystem und bei einer Rechnung an einem Mietvertrag gibt es kein Konto;
- *   ein angegebenes Konto ist dann ein Fehler, statt still übergangen zu werden.
+ * - Das gilt für jede Zuordnung, auch für einen Mietvertrag: Bezahlt wird vom Konto,
+ *   angerechnet wird dem Mieter. Kosten, die nur extern ermittelt wurden, haben einfach
+ *   keine Zahlung und erscheinen deshalb in keinem Kontostand.
+ * - Ohne Kontensystem gibt es kein Konto; ein angegebenes Konto ist dann ein Fehler,
+ *   statt still übergangen zu werden.
  */
 final class PaymentAccounts
 {
     public const FIELD_ACCOUNT = 'account_id';
 
     /**
-     * Konto für Zahlungen dieser Zuordnung; null ohne Kontensystem bzw. bei einem
-     * Mietvertrag.
+     * Konto für Zahlungen dieser Zuordnung; null ohne Kontensystem.
      *
      * @throws AccountBookingException wenn ein Konto angegeben ist, aber keins erlaubt ist,
      *                                 oder die Verwaltungsgruppe kein Konto hat
@@ -34,12 +35,6 @@ final class PaymentAccounts
     public function accountFor(Model $costable, ?Account $requested): ?Account
     {
         $managementGroup = CostableManagementGroup::of($costable);
-
-        if ($costable instanceof Lease) {
-            $this->rejectRequested($requested, __('Einem Mietvertrag zugewiesene Kosten gehen nicht in die Kontensystem-Bilanzierung ein und können keinem Konto zugeordnet werden.'));
-
-            return null;
-        }
 
         if (! $managementGroup->kontosystemEnabled()) {
             $this->rejectRequested($requested, __('In der Verwaltungsgruppe „:management_group“ ist das Kontensystem nicht aktiv; Kosten können keinem Konto zugeordnet werden.', [
@@ -62,13 +57,13 @@ final class PaymentAccounts
     }
 
     /**
-     * Defaultkonto für eine Zahlung ohne Angabe, ohne Fehler: null ohne Kontensystem, bei
-     * einem Mietvertrag oder wenn die Verwaltungsgruppe (noch) kein Konto hat – dann
-     * bleibt die Zahlung ohne Konto, wie bisher eine gebuchte Kostenzeile.
+     * Defaultkonto für eine Zahlung ohne Angabe, ohne Fehler: null ohne Kontensystem oder
+     * wenn die Verwaltungsgruppe (noch) kein Konto hat – dann bleibt die Zahlung ohne
+     * Konto, wie bisher eine gebuchte Kostenzeile.
      */
     public function defaultFor(?Model $costable): ?Account
     {
-        if ($costable === null || $costable instanceof Lease) {
+        if ($costable === null) {
             return null;
         }
 

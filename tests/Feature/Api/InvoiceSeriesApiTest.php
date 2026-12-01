@@ -335,6 +335,20 @@ class InvoiceSeriesApiTest extends TestCase
         $this->assertSame('2026-01-29', RentPayment::whereNotNull('booking_date')->sole()->booking_date->toDateString());
     }
 
+    // KI-generiert: Eine Miete, die erst nach Vertragsende eingeht, bezahlt die älteste offene Miete.
+    public function test_a_rent_paid_after_the_end_of_the_lease_is_booked_on_its_oldest_open_month(): void
+    {
+        $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, true, $this->makeManagementUnit($this->user, $this->managementGroup)), [
+            'start_date' => '2026-01-07', 'end_date' => '2026-01-31',
+        ]);
+
+        $result = $this->postJson(route('api.leases.rent-payments.book', $lease), ['booking_dates' => ['2026-02-20']])
+            ->assertOk()->json();
+
+        $this->assertSame('2026-01-01', substr($result[0]['rent_payment']['period_date'], 0, 10));
+        $this->assertSame('2026-02-20', RentPayment::whereNotNull('booking_date')->sole()->booking_date->toDateString());
+    }
+
     // KI-generiert
     public function test_coupled_and_foreign_leases_cannot_be_booked(): void
     {

@@ -102,4 +102,40 @@ class RentPaymentBookerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         app(RentPaymentBooker::class)->bookAll($coupled, ['2026-02-01']);
     }
+
+    // KI-generiert: Eine nach Vertragsende eingegangene Miete bezahlt die älteste offene Miete des Vertrags.
+    public function test_a_payment_after_the_end_of_the_lease_pays_its_oldest_open_rent(): void
+    {
+        $lease = $this->lease('2026-01-07', ['end_date' => '2026-02-28']);
+        $booker = app(RentPaymentBooker::class);
+
+        $result = $booker->bookAll($lease, ['2026-03-20', '2026-04-10']);
+
+        $this->assertSame('2026-01-01', $result['2026-03-20']->period_date->toDateString());
+        $this->assertSame('2026-02-01', $result['2026-04-10']->period_date->toDateString());
+        $this->assertSame(['2026-03-20', '2026-04-10'], RentPayment::orderBy('period_date')->get()->map(fn ($p) => $p->booking_date->toDateString())->all());
+    }
+
+    // KI-generiert: Erneutes Buchen derselben späten Zahlung ändert nichts; ohne offene Miete bleibt sie ungebucht.
+    public function test_a_late_payment_is_idempotent_and_needs_an_open_rent(): void
+    {
+        $lease = $this->lease('2026-01-01', ['end_date' => '2026-01-31']);
+        $booker = app(RentPaymentBooker::class);
+        $first = $booker->bookAll($lease, ['2026-03-20'])['2026-03-20'];
+
+        $again = $booker->bookAll($lease, ['2026-03-20', '2026-03-25']);
+
+        $this->assertSame($first->id, $again['2026-03-20']->id);
+        $this->assertNull($again['2026-03-25']);
+        $this->assertSame(1, RentPayment::whereNotNull('booking_date')->count());
+    }
+
+    // KI-generiert: Vor Vertragsbeginn und bei laufendem Vertrag gilt weiter die Halbmonatsregel.
+    public function test_dates_before_the_start_are_not_treated_as_late_payments(): void
+    {
+        $lease = $this->lease('2026-02-01', ['end_date' => '2026-02-28']);
+
+        $this->assertNull(app(RentPaymentBooker::class)->bookAll($lease, ['2026-01-05'])['2026-01-05']);
+        $this->assertSame(0, RentPayment::whereNotNull('booking_date')->count());
+    }
 }

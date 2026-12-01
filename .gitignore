@@ -37,3 +37,7 @@ __pycache__/
 /Entwicklungsprotokoll.md
 # Lokale Einstellungen von Claude Code (enthalten lokale Pfade)
 /.claude/settings.local.json
+
+# Projektinterner Skill für private Daten (Seed, meine_daten) – nicht veröffentlichen
+/.claude/skills/hv-datenpflege/
+/.claude/skills/hv-datenpflege-workspace/

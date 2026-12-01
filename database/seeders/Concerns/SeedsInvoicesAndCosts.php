@@ -504,8 +504,8 @@ trait SeedsInvoicesAndCosts
      * Verwaltungsgruppe. Ohne eigene Abbuchungen gehen die Zahlungen der Rechnung (die
      * automatische Zahlung aus dem Buchungsdatum) auf dieses Konto, ohne Angabe auf das
      * Defaultkonto (PaymentAccounts – dieselbe Logik wie die REST-API). Mit Abbuchungen
-     * bekommt jede ihre Zahlung mit dem Konto ihrer Buchung-* bzw. diesem. Ohne
-     * Kontensystem oder bei einem Mietvertrag bricht ein "Konto" das Seeden ab.
+     * bekommt jede ihre Zahlung mit dem Konto ihrer Buchung-* bzw. diesem. Das gilt
+     * auch an einem Mietvertrag; ohne Kontensystem bricht ein "Konto" das Seeden ab.
      */
     private function seedInvoiceAccount(Invoice $invoice, ?Account $account, bool $explicitPayments, string $context): void
     {

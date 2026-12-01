@@ -212,7 +212,9 @@ def importieren(hv):
 
 `rent_payments` bucht Mieteingänge nach ihrem Zahlungsdatum. Eine Zahlung kurz vor dem
 Monatswechsel zählt für den Folgemonat. Maßgeblich ist der Tag des Mietbeginns, höchstens
-15 Tage vorher. Gibt es für ein Datum keine offene Miete, steht ein Hinweis im Bericht.
+15 Tage vorher. Eine Zahlung nach dem Ende des Mietvertrags (z. B. die nachträglich
+überwiesene Miete eines Vorvertrags) bezahlt die älteste offene Miete dieses Vertrags.
+Gibt es für ein Datum keine offene Miete, steht ein Hinweis im Bericht.
 
 ### Gemeinsame Gruppen
 

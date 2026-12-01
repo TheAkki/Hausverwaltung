@@ -246,4 +246,46 @@ class TestDataSeederKontensystemTest extends TestDataSeederTestCase
         $this->assertSame(['2026-02-01', '2026-03-01'], AccountTransfer::orderBy('transfer_date')->get()->map(fn ($t) => $t->transfer_date->toDateString())->all());
         $this->assertSame(['2026-02-01', '2026-03-01'], AccountBalanceBooking::orderBy('booking_date')->get()->map(fn ($b) => $b->booking_date->toDateString())->all());
     }
+
+    // KI-generiert: Ein leerer Knoten in einer späteren Jahresdatei darf die Einträge der früheren nicht löschen.
+    public function test_an_empty_node_in_a_later_year_file_keeps_the_earlier_entries(): void
+    {
+        file_put_contents($this->fixturePath('jahr-1.yaml'), <<<'YAML'
+        Buchungen:
+            Verwaltungsgruppe-1:
+                Umbuchungen:
+                    Umbuchung-1:
+                        Von: Konto-1
+                        Nach: Konto-2
+                        Datum: 2026-02-01
+                        Betrag: 100,00
+        YAML);
+        file_put_contents($this->fixturePath('jahr-2.yaml'), <<<'YAML'
+        Buchungen:
+            Verwaltungsgruppe-1:
+                Umbuchungen:
+        YAML);
+
+        $konten = self::KONTEN;
+        $files = "    Buchungen:\n        from-File:\n            - \"".$this->fixturePath('jahr-1.yaml')."\"\n            - \"".$this->fixturePath('jahr-2.yaml').'"';
+        file_put_contents($this->path, <<<YAML
+        lang: "de"
+
+        Account-1:
+            Name: "Konto User"
+            Passwort: "geheim123"
+
+            Verwaltungsgruppe-1:
+                Beschreibung: "Konten"
+                Kontosystem: true
+
+        {$konten}
+
+        {$files}
+        YAML);
+
+        $this->seed(TestDataSeeder::class);
+
+        $this->assertSame(['2026-02-01'], AccountTransfer::get()->map(fn ($t) => $t->transfer_date->toDateString())->all());
+    }
 }
