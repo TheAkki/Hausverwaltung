@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Konto der Zahlungen einer Rechnung (Konzept.md "### Kontosystem": "Jede Zahlung hat
- * ihr eigenes Konto"). Gemeinsame Logik für Seeder, Web und REST-API:
+ * ihr eigenes Konto") und einer gebuchten Forderung. Gemeinsame Logik für Seeder, Web
+ * und REST-API:
  *
  * - Mit aktivem Kontensystem geht eine Zahlung auf das angegebene Konto, sonst auf das
  *   Defaultkonto der Verwaltungsgruppe – wie bei den Mietzahlungen
@@ -54,6 +55,34 @@ final class PaymentAccounts
             'In der Verwaltungsgruppe „:management_group“ ist das Kontensystem aktiv, es gibt aber kein Konto, auf das gebucht werden kann.',
             ['management_group' => $managementGroup->description],
         ));
+    }
+
+    /**
+     * Validierungsregel für ein angegebenes Konto ("account_id"); ob es zur
+     * Verwaltungsgruppe passt, prüft requestedId().
+     *
+     * @return array<string, list<string>>
+     */
+    public static function accountRules(): array
+    {
+        return [self::FIELD_ACCOUNT => ['nullable', 'integer']];
+    }
+
+    /**
+     * Id des angegebenen Kontos, geprüft wie accountFor(); null ohne Angabe.
+     *
+     * @throws AccountBookingException wenn es das Konto nicht gibt oder es nicht erlaubt ist
+     */
+    public function requestedId(Model $costable, mixed $accountId): ?int
+    {
+        if ($accountId === null) {
+            return null;
+        }
+
+        $account = Account::find($accountId)
+            ?? throw new AccountBookingException(self::FIELD_ACCOUNT, __('Das Konto gibt es nicht.'));
+
+        return $this->accountFor($costable, $account)?->id;
     }
 
     /**

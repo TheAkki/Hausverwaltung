@@ -7,6 +7,7 @@ namespace Tests\Feature\Accounts;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
+use App\Models\SettlementClaim;
 use App\Services\BackupService;
 use App\Services\FinancialOverviewService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -64,6 +65,66 @@ class AccountBackupAndMigrationTest extends TestCase
             $restored->balanceBookings->sole()->booking_date->toDateString(), $restored->balanceBookings->sole()->position,
             $restored->balanceBookings->sole()->balance, $restored->balanceBookings->sole()->comment,
         ]);
+    }
+
+    // KI-generiert: Das Konto einer Forderung bleibt erhalten; ein Backup ohne Konto (vor Version 5) bekommt das Defaultkonto.
+    public function test_the_account_of_a_settlement_claim_survives_export_and_import(): void
+    {
+        $giro = $this->makeAccount('Giro');
+        $giro->update(['is_default' => true]);
+        $reserve = $this->makeAccount('Rücklage');
+        SettlementClaim::create([
+            'lease_id' => $this->makeLease()->id, 'billing_interval_id' => $this->managementGroup->billingIntervals()->first()->id,
+            'date' => '2026-03-01', 'amount' => -30, 'booking_date' => '2026-03-10', 'account_id' => $reserve->id,
+        ]);
+        $zipPath = app(BackupService::class)->export($this->owner);
+        $this->assertSame($reserve->id, $this->exportedClaims($zipPath)[0]['account_ref']);
+
+        app(BackupService::class)->import($this->owner, $zipPath);
+        $this->withoutClaimAccounts($zipPath);
+        app(BackupService::class)->import($this->owner, $zipPath);
+        unlink($zipPath);
+
+        $restored = SettlementClaim::orderBy('id')->with('account')->get()->slice(1)->map(fn ($claim) => $claim->account?->name);
+        $this->assertSame(['Rücklage', 'Giro'], $restored->values()->all());
+        $this->assertNotContains($reserve->id, SettlementClaim::orderBy('id')->get()->slice(1)->pluck('account_id')->all());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function exportedClaims(string $zipPath): array
+    {
+        return collect($this->exportedManagementGroup($zipPath)['management_units'])
+            ->flatMap(fn (array $unit) => $unit['rental_units'])->flatMap(fn (array $unit) => $unit['leases'])
+            ->flatMap(fn (array $lease) => $lease['settlement_claims'])->values()->all();
+    }
+
+    /** Macht aus dem Backup eines vor Version 5: Forderungen ohne "account_ref". */
+    private function withoutClaimAccounts(string $zipPath): void
+    {
+        $zip = new ZipArchive;
+        $zip->open($zipPath);
+        $backup = json_decode($zip->getFromName('backup.json'), true);
+        $zip->addFromString('backup.json', json_encode($this->stripClaimAccounts($backup)));
+        $zip->close();
+    }
+
+    /**
+     * @param  array<mixed>  $node
+     * @return array<mixed>
+     */
+    private function stripClaimAccounts(array $node): array
+    {
+        foreach ($node as $key => $value) {
+            if ($key === 'settlement_claims' && is_array($value)) {
+                $node[$key] = array_map(fn (array $claim) => array_diff_key($claim, ['account_ref' => true]), $value);
+            } elseif (is_array($value)) {
+                $node[$key] = $this->stripClaimAccounts($value);
+            }
+        }
+
+        return $node;
     }
 
     public function test_an_older_backup_without_start_date_starts_the_account_at_its_first_booking(): void

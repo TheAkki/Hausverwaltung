@@ -7,6 +7,7 @@ use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
 use App\Models\InvoicePayment;
 use App\Models\RentPayment;
+use App\Models\SettlementClaim;
 
 /**
  * Beschriftung und Verweis je Buchung der Feinübersicht. Lädt die beteiligten
@@ -32,6 +33,7 @@ final class AccountLedgerLabels
         $payments = RentPayment::with('leaseInterval.lease.tenants')->findMany($ids[AccountLedger::TYPE_RENT] ?? [])->keyBy('id');
         $transfers = AccountTransfer::with('fromAccount', 'toAccount')
             ->findMany([...($ids[AccountLedger::TYPE_TRANSFER_IN] ?? []), ...($ids[AccountLedger::TYPE_TRANSFER_OUT] ?? [])])->keyBy('id');
+        $claims = SettlementClaim::with('lease.tenants', 'rentalUnit')->findMany($ids[AccountLedger::TYPE_SETTLEMENT_CLAIM] ?? [])->keyBy('id');
         $balances = AccountBalanceBooking::findMany($ids[AccountLedger::TYPE_BALANCE] ?? [])->keyBy('id');
 
         $labels = [];
@@ -39,6 +41,7 @@ final class AccountLedgerLabels
             $labels[self::key($entry)] = match ($entry['type']) {
                 AccountLedger::TYPE_INVOICE_PAYMENT => $this->invoicePayment($invoicePayments->get($entry['id'])),
                 AccountLedger::TYPE_RENT => $this->rent($payments->get($entry['id'])),
+                AccountLedger::TYPE_SETTLEMENT_CLAIM => $this->claim($claims->get($entry['id'])),
                 AccountLedger::TYPE_TRANSFER_IN => $this->transfer($transfers->get($entry['id']), incoming: true),
                 AccountLedger::TYPE_TRANSFER_OUT => $this->transfer($transfers->get($entry['id']), incoming: false),
                 AccountLedger::TYPE_BALANCE => $this->balance($balances->get($entry['id'])),
@@ -84,6 +87,24 @@ final class AccountLedgerLabels
             'detail' => $payment === null ? null : __('Miete :period', ['period' => $payment->period_date->format(self::PERIOD_FORMAT)]),
             'url' => $lease === null ? null : route('leases.show', $lease),
             'edits' => false,
+        ];
+    }
+
+    /**
+     * Forderung: Mieter (bzw. die leerstehende Mieteinheit) und ihre Notiz.
+     *
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
+     */
+    private function claim(?SettlementClaim $claim): array
+    {
+        $label = $claim?->lease?->tenantNames() ?: $claim?->rentalUnit?->label();
+        $kind = $claim !== null && (float) $claim->amount < 0 ? __('Rückzahlung') : __('Nachzahlung');
+
+        return [
+            'label' => $label ? $kind.' '.$label : __('Forderung'),
+            'detail' => $claim?->notes ?: null,
+            'url' => $claim === null ? null : route('settlement-claims.edit', $claim),
+            'edits' => true,
         ];
     }
 

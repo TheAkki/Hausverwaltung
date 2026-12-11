@@ -7,6 +7,7 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Services\Accounts\PaymentAccounts;
 use App\Services\RecordReceipt;
 use App\Services\Tags\RecordTags;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * REST-API für Forderungen (Nachzahlung/Guthaben aus einer Abrechnung),
  * gespiegelt von SettlementClaimController: eine Forderung gehört entweder zu
- * einem Mietvertrag oder – bei Leerstand – zu einer Mieteinheit.
+ * einem Mietvertrag oder – bei Leerstand – zu einer Mieteinheit. "account_id" ist das
+ * Konto, auf dem die gebuchte Forderung zählt (Kontensystem; ohne Angabe das
+ * Defaultkonto, bei einer Änderung bleibt das bisherige).
  */
 class SettlementClaimController extends Controller
 {
@@ -27,6 +30,7 @@ class SettlementClaimController extends Controller
 
         $validated = $request->validate($this->rules($managementGroup));
         $tags = app(RecordTags::class)->fromRequest($request);
+        $validated[SettlementClaim::FIELD_ACCOUNT] = app(PaymentAccounts::class)->requestedId($lease ?? $rentalUnit, $validated[SettlementClaim::FIELD_ACCOUNT] ?? null);
 
         $claim = SettlementClaim::create([
             ...$validated,
@@ -44,6 +48,8 @@ class SettlementClaimController extends Controller
 
         $validated = $request->validate($this->rules($settlementClaim->managementGroup()));
         $tags = app(RecordTags::class)->fromRequest($request);
+        $validated[SettlementClaim::FIELD_ACCOUNT] = app(PaymentAccounts::class)->requestedId($settlementClaim->owner(), $validated[SettlementClaim::FIELD_ACCOUNT] ?? null)
+            ?? $settlementClaim->account_id;
 
         $settlementClaim->update($validated);
         app(RecordTags::class)->syncIfGiven($settlementClaim, $tags);
@@ -72,6 +78,7 @@ class SettlementClaimController extends Controller
             'amount' => ['required', 'numeric'],
             'booking_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
+            ...PaymentAccounts::accountRules(),
         ];
     }
 

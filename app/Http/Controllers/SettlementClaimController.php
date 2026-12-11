@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Account;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Services\Accounts\PaymentAccounts;
 use App\Services\RecordReceipt;
 use App\Services\Tags\RecordTags;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -22,6 +25,9 @@ use Illuminate\View\View;
  * "#### Berechnung": Forderungen z. B. einer Abrechnungsgesellschaft für den
  * Leerstand) – "create"/"store" unterscheiden anhand von "lease_id" vs.
  * "rental_unit_id", welcher der beiden Fälle gemeint ist.
+ *
+ * Mit Kontensystem wählt man das Konto, auf dem die gebuchte Forderung zählt (ohne
+ * Angabe das Defaultkonto, siehe SettlementClaim).
  */
 class SettlementClaimController extends Controller
 {
@@ -34,8 +40,10 @@ class SettlementClaimController extends Controller
 
         $billingIntervals = $managementGroup->billingIntervals()->orderByDesc('start_date')->get();
         $tagSuggestions = app(RecordTags::class)->suggestions($request->user());
+        $accounts = $this->accountsOf($managementGroup);
+        $defaultAccountId = $managementGroup->kontosystemEnabled() ? $managementGroup->defaultAccount()?->id : null;
 
-        return view('settlement-claims.create', compact('lease', 'rentalUnit', 'billingIntervals', 'tagSuggestions'));
+        return view('settlement-claims.create', compact('lease', 'rentalUnit', 'billingIntervals', 'tagSuggestions', 'accounts', 'defaultAccountId'));
     }
 
     /**
@@ -51,9 +59,11 @@ class SettlementClaimController extends Controller
             'amount' => ['required', 'numeric'],
             'booking_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
+            ...PaymentAccounts::accountRules(),
             ...RecordReceipt::rules(),
         ]);
         $tags = app(RecordTags::class)->fromRequest($request);
+        $validated[SettlementClaim::FIELD_ACCOUNT] = app(PaymentAccounts::class)->requestedId($lease ?? $rentalUnit, $validated[SettlementClaim::FIELD_ACCOUNT] ?? null);
 
         $claim = SettlementClaim::create([
             ...collect($validated)->except(array_keys(RecordReceipt::rules()))->all(),
@@ -79,8 +89,10 @@ class SettlementClaimController extends Controller
         $rentalUnit = $settlementClaim->rentalUnit;
         $settlementClaim->load('tags');
         $tagSuggestions = app(RecordTags::class)->suggestions($request->user());
+        $accounts = $this->accountsOf($managementGroup);
+        $defaultAccountId = $settlementClaim->account_id ?? ($managementGroup->kontosystemEnabled() ? $managementGroup->defaultAccount()?->id : null);
 
-        return view('settlement-claims.edit', compact('settlementClaim', 'lease', 'rentalUnit', 'billingIntervals', 'tagSuggestions'));
+        return view('settlement-claims.edit', compact('settlementClaim', 'lease', 'rentalUnit', 'billingIntervals', 'tagSuggestions', 'accounts', 'defaultAccountId'));
     }
 
     /**
@@ -98,9 +110,11 @@ class SettlementClaimController extends Controller
             'amount' => ['required', 'numeric'],
             'booking_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
+            ...PaymentAccounts::accountRules(),
             ...RecordReceipt::rules(),
         ]);
         $tags = app(RecordTags::class)->fromRequest($request);
+        $validated[SettlementClaim::FIELD_ACCOUNT] = app(PaymentAccounts::class)->requestedId($settlementClaim->owner(), $validated[SettlementClaim::FIELD_ACCOUNT] ?? null) ?? $settlementClaim->account_id;
 
         $settlementClaim->update(collect($validated)->except(array_keys(RecordReceipt::rules()))->all());
         $receipt->applyUpload($settlementClaim, $request->file(RecordReceipt::FIELD_FILE), $request->boolean(RecordReceipt::FIELD_REMOVE));
@@ -120,6 +134,16 @@ class SettlementClaimController extends Controller
         $settlementClaim->delete();
 
         return $this->redirectTo($settlementClaim);
+    }
+
+    /**
+     * Konten zur Auswahl: nur mit aktivem Kontensystem.
+     *
+     * @return Collection<int, Account>
+     */
+    private function accountsOf(ManagementGroup $managementGroup): Collection
+    {
+        return $managementGroup->kontosystemEnabled() ? $managementGroup->accounts()->orderBy('name')->get() : collect();
     }
 
     /**

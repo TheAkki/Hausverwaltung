@@ -116,6 +116,13 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   eingeht (z. B. die Miete eines Vorvertrags), bezahlt beim Buchen nach Zahlungsdatum
   (Seed `Zahlungen`, API `POST /api/leases/{id}/rent-payments/book`) die älteste offene
   Miete dieses Vertrags. Bisher blieb sie ohne Meldung ungebucht.
+- **Forderungen im Kontostand:** Eine Forderung (Nachzahlung oder Rückzahlung aus der
+  Betriebskostenabrechnung) hat jetzt ein Konto, ohne Angabe das Defaultkonto. Mit
+  Buchungsdatum zählt sie an diesem Tag im Kontostand, in der Kontoübersicht und der
+  Feinübersicht. Das Konto wählt man im Formular der Forderung, im Seed mit `Konto`, in
+  der API mit `account_id` und im Python-Client mit `account=`. Bisher fehlten
+  Forderungen in jedem Kontostand. Backups enthalten das Konto (Version 5); ältere
+  bekommen beim Import das Defaultkonto.
 - **Mehrere Mieten im selben Monat:** Ist der Monat einer Mietzahlung schon bezahlt
   (z. B. zwei Mieten am selben Tag), bezahlt sie die älteste offene Miete bis zum
   Zahlungsdatum. Bisher blieb die zweite Zahlung ohne Meldung ungebucht. Wo das nicht

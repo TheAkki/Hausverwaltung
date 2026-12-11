@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
+use App\Models\SettlementClaim;
 use Database\Seeders\TestDataSeeder;
 
 /**
@@ -248,6 +249,77 @@ class TestDataSeederKontensystemTest extends TestDataSeederTestCase
     }
 
     // KI-generiert: Ein leerer Knoten in einer späteren Jahresdatei darf die Einträge der früheren nicht löschen.
+    /** KI-generiert: Konten plus ein Mietvertrag für Forderungen. */
+    private const KONTEN_MIT_MIETVERTRAG = self::KONTEN.<<<'YAML'
+
+                Intervall-0:
+                    Start: 1.1.2026
+                    Ende: 31.12.2026
+
+                Verwaltungseinheit-1:
+                    Straße: "Weg 1"
+                    PLZ: 11111
+                    Stadt: "Ort"
+                    Mieteinheit-1:
+                        Typ: "Wohnung"
+                        Mietvertrag-1:
+                            MieterId: Mieter-1
+                            Beginn: 1.1.2026
+                            Mietpreistyp: "Fix"
+                            Kaltmiete: 500
+
+            Mieter-1:
+                Vorname: "Max"
+                Name: "Muster"
+                Straße: "A"
+                PLZ: 1
+                Ort: "B"
+        YAML;
+
+    private function forderungen(string $forderungen): string
+    {
+        return "Verwaltungseinheit-1:\n    Mieteinheit-1:\n        Mietvertrag-1:\n".preg_replace('/^/m', '            ', $forderungen);
+    }
+
+    // KI-generiert: "Konto" an der Forderung, ohne Angabe das Defaultkonto (Konzept.md "### Buchungen").
+    public function test_forderungen_are_booked_on_their_konto_or_the_default_account(): void
+    {
+        $this->seedWith($this->forderungen(<<<'YAML'
+        Forderung-0:
+            Abrechnungsintervall: Intervall-0
+            Datum: 1.3.2026
+            Betrag: -30,00
+            Buchungsdatum: 10.3.2026
+            Konto: Konto-2
+        Forderung-1:
+            Abrechnungsintervall: Intervall-0
+            Datum: 2.3.2026
+            Betrag: 20,00
+            Buchungsdatum: 12.3.2026
+        YAML), self::KONTEN_MIT_MIETVERTRAG);
+
+        $this->assertSame(
+            ['Rücklage', 'Giro'],
+            SettlementClaim::orderBy('date')->with('account')->get()->map(fn ($claim) => $claim->account->name)->all()
+        );
+    }
+
+    // KI-generiert
+    public function test_an_unknown_konto_or_one_before_its_start_aborts_the_seed(): void
+    {
+        $forderung = fn (string $konto, string $buchungsdatum) => $this->forderungen(<<<YAML
+        Forderung-0:
+            Abrechnungsintervall: Intervall-0
+            Datum: 1.3.2026
+            Betrag: -30,00
+            Buchungsdatum: {$buchungsdatum}
+            Konto: {$konto}
+        YAML);
+
+        $this->assertSeedFails('"Konto" muss ein bestehendes Konto-*', $forderung('Konto-9', '10.3.2026'), self::KONTEN_MIT_MIETVERTRAG);
+        $this->assertSeedFails('Forderung-0', $forderung('Konto-2', '10.12.2025'), self::KONTEN_MIT_MIETVERTRAG);
+    }
+
     public function test_an_empty_node_in_a_later_year_file_keeps_the_earlier_entries(): void
     {
         file_put_contents($this->fixturePath('jahr-1.yaml'), <<<'YAML'

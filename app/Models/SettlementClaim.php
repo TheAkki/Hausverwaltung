@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Services\Accounts\AccountBookingRules;
+use App\Services\Accounts\PaymentAccounts;
+use App\Services\GroupOwnership\GroupOwnership;
+use App\Services\GroupOwnership\ReferenceIntegrity;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Carbon;
 
 /**
  * A Betriebskostennachzahlung (positive amount) or -rückzahlung (negative amount),
@@ -21,11 +26,68 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * für eine zeitweise leerstehende, abrechnungsrelevante Mieteinheit ohne Mietvertrag),
  * nie beide, nie keines – enforced in SettlementClaimController, not by a DB
  * constraint.
+ *
+ * Kontensystem (Konzept.md "### Kontosystem"): Eine Forderung mit Buchungsdatum zählt an
+ * diesem Tag im Kontostand ihres Kontos – eine Nachzahlung als Eingang, eine Rückzahlung
+ * als Ausgang. Ohne angegebenes Konto bekommt sie beim Speichern das Defaultkonto der
+ * Verwaltungsgruppe (wie Mietzahlungen und Rechnungszahlungen); ein angegebenes Konto
+ * gehört zur Verwaltungsgruppe, und gebucht wird nicht vor seinem Startdatum.
+ *
+ * @property int|null $account_id
+ * @property int|null $lease_id
+ * @property int|null $rental_unit_id
+ * @property Carbon|null $booking_date
  */
-#[Fillable(['lease_id', 'rental_unit_id', 'billing_interval_id', 'amount', 'date', 'booking_date', 'notes', 'file_path', 'file_original_name'])]
+#[Fillable(['lease_id', 'rental_unit_id', 'billing_interval_id', 'account_id', 'amount', 'date', 'booking_date', 'notes', 'file_path', 'file_original_name'])]
 class SettlementClaim extends Model
 {
     use HasFactory;
+
+    public const FIELD_ACCOUNT = 'account_id';
+
+    public const FIELD_BOOKING_DATE = 'booking_date';
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $claim): void {
+            $owner = $claim->owner();
+
+            if ($owner === null) {
+                return;
+            }
+
+            if ($claim->account_id === null) {
+                $claim->account_id = $claim->defaultAccountId($owner);
+
+                return;
+            }
+
+            AccountBookingRules::assertNotBeforeStartOf($claim->account_id, $claim->booking_date, self::FIELD_BOOKING_DATE);
+
+            if (! GroupOwnership::isSuspended()) {
+                ReferenceIntegrity::assertAccountBelongsTo($claim->account_id, $claim->managementGroup(), self::FIELD_ACCOUNT);
+            }
+        });
+    }
+
+    /**
+     * Defaultkonto der Verwaltungsgruppe, solange die Forderung nicht vor dessen
+     * Startdatum gebucht ist – sonst bleibt sie ohne Konto (etwa beim Import eines
+     * älteren Backups), statt mit einem Fehler abzubrechen.
+     */
+    private function defaultAccountId(Lease|RentalUnit $owner): ?int
+    {
+        $account = app(PaymentAccounts::class)->defaultFor($owner);
+
+        if ($account === null) {
+            return null;
+        }
+
+        $startsLater = $this->booking_date !== null && $account->start_date !== null
+            && $this->booking_date->copy()->startOfDay()->lt($account->start_date->copy()->startOfDay());
+
+        return $startsLater ? null : $account->id;
+    }
 
     protected function casts(): array
     {
@@ -54,6 +116,28 @@ class SettlementClaim extends Model
     public function rentalUnit(): BelongsTo
     {
         return $this->belongsTo(RentalUnit::class);
+    }
+
+    /**
+     * Konto, auf dem die gebuchte Forderung zählt (Kontensystem).
+     *
+     * @return BelongsTo<Account, $this>
+     */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(Account::class);
+    }
+
+    /**
+     * Mietvertrag bzw. (bei Leerstand) Mieteinheit der Forderung.
+     */
+    public function owner(): Lease|RentalUnit|null
+    {
+        return match (true) {
+            $this->lease_id !== null => $this->lease,
+            $this->rental_unit_id !== null => $this->rentalUnit,
+            default => null,
+        };
     }
 
     /**

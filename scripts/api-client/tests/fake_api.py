@@ -120,6 +120,7 @@ class FakeApi:
                 (r"/invoices/(\d+)", self.update_invoice),
                 (r"/invoices/(\d+)/tags", self.tag_setter("invoices")),
                 (r"/settlement-claims/(\d+)/tags", self.tag_setter("settlement-claims")),
+                (r"/settlement-claims/(\d+)", self.updater("settlement-claims")),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
                 (r"/leases/(\d+)/document-checks", self.set_document_checks),

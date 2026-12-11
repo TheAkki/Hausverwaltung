@@ -889,5 +889,9 @@
     "Nur Lesen": "Read only",
     "Rolle ändern": "Change role",
     "„Nur Lesen“: sieht alle Daten der Gruppe, kann exportieren und Abrechnungen erstellen, aber nichts ändern – auch nicht über einen API-Token mit Schreibrecht.": "“Read only”: sees all data of the group, can export and create statements, but cannot change anything – not even with an API token that has write permission.",
-    "Nur Lesezugriff: Du bist in dieser Gruppe „Nur Lesen“. Du kannst alles ansehen, exportieren und Abrechnungen erstellen, aber nichts ändern.": "Read-only access: your role in this group is “Read only”. You can view and export everything and create statements, but you cannot change anything."
+    "Nur Lesezugriff: Du bist in dieser Gruppe „Nur Lesen“. Du kannst alles ansehen, exportieren und Abrechnungen erstellen, aber nichts ändern.": "Read-only access: your role in this group is “Read only”. You can view and export everything and create statements, but you cannot change anything.",
+    "Eine gebuchte Forderung zählt an ihrem Buchungsdatum im Kontostand dieses Kontos.": "A booked claim counts towards this account's balance on its booking date.",
+    "Forderung": "Claim",
+    "Nachzahlung": "Additional payment",
+    "Rückzahlung": "Refund"
 }

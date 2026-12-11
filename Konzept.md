@@ -218,6 +218,8 @@ Zwischen den Konten kann buchungsneutral Geld verschoben werden. Dieser Buchung 
 
 Eine Rechnung kann aus mehreren Konten bezahlt werden, wobei im allgemeinen nur ein Konto benutzt wird: Jede Zahlung (siehe "#### Zahlungen") hat ihr eigenes Konto, das bei der Zahlung ausgewählt wird (ohne Angabe das Konto der Rechnung bzw. das Defaultkonto).
 
+Auch eine Forderung (Betriebskostennachzahlung bzw. -rückzahlung) hat ein Konto, ohne Angabe das Defaultkonto. Mit Buchungsdatum zählt sie an diesem Tag im Kontostand: eine Nachzahlung als Eingang, eine Rückzahlung als Ausgang. Ohne Buchungsdatum ist sie noch offen und zählt nicht. Ein angegebenes Konto gehört zur Verwaltungsgruppe, und gebucht wird nicht vor seinem Startdatum. Liegt das Buchungsdatum vor dem Startdatum des Defaultkontos, bleibt eine Forderung ohne angegebenes Konto ohne Konto (z. B. beim Import eines älteren Backups).
+
 Alle Konten zwischen denen gebucht wird müssen sich in der selben Verwaltungsgruppe befinden.
 
 #### Buchungen
@@ -1069,6 +1071,7 @@ Buchungen:
             Betrag: 0,00€ # positiv = Nachzahlung, negativ = Rückzahlung
             [Forderung]: LOCAL_PATH
             [Buchungsdatum]: null | Datum
+            [Konto]: Konto-*  # nur mit Kontosystem; Standard: Defaultkonto
             [Notiz]: ""
             [Tag]:  # Wie bei Buchungen
 
@@ -1093,7 +1096,7 @@ Buchungen:
 
 ```
 
-Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
+Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. Mit Buchungsdatum zählt sie im Kontostand ihres "Konto" (ein Konto-* der Verwaltungsgruppe, ohne Angabe das Defaultkonto; ohne Kontosystem oder vor dem Startdatum des Kontos bricht ein "Konto" den Seed ab). "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
 
 Ein Eintrag unter "Zahlungen" ist eine eingegangene Miete. Welche Miete sie bezahlt:
 1. Mit "Monat" die Miete dieses Monats. "Monat" ist ein vollständiges Datum, es zählt sein Monat (1.7.2020, 5.07.2020 und 30.7.2020 meinen alle Juli 2020); eine Kurzform wie "7.2020" ist ein Fehler, weil YAML sie als Zahl liest. Gibt es in diesem Monat keine offene Miete, bricht der Seed ab.

@@ -92,9 +92,10 @@ class BackupService
      * ("payments": Termin, Zahlungsdatum, Betrag, Konto), Kostenzeilen haben kein
      * Buchungsdatum und keine Konten mehr (Konzept.md "#### Zahlungen"). Ältere Backups
      * bleiben importierbar (alle neuen Schlüssel sind optional, "file" wird weiter
-     * gelesen, gebuchte Kostenzeilen werden zu Zahlungen).
+     * gelesen, gebuchte Kostenzeilen werden zu Zahlungen). Version 5: Forderungen haben
+     * ein Konto ("account_ref"); ältere bekommen beim Import das Defaultkonto.
      */
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -492,6 +493,7 @@ class BackupService
             'date' => $claim->date?->toDateString(),
             'booking_date' => $claim->booking_date?->toDateString(),
             'notes' => $claim->notes,
+            'account_ref' => $claim->account_id,
             'file' => $this->fileEntry($claim->file_path, $claim->file_original_name),
             'tags' => $this->tagNames($claim),
         ])->all();
@@ -1007,6 +1009,8 @@ class BackupService
                 ...$owner,
                 'billing_interval_id' => $billingIntervalId,
                 ...collect($claimData)->only(['amount', 'date', 'booking_date', 'notes'])->all(),
+                // Ohne Konto im Backup (vor Version 5) gilt das Defaultkonto (SettlementClaim).
+                'account_id' => isset($claimData['account_ref']) ? ($this->accountMap[$claimData['account_ref']] ?? null) : null,
                 ...$this->restoreReceipt($claimData, FileStorage::SETTLEMENT_CLAIMS),
             ]);
             $this->restoreTags($claim, $claimData);

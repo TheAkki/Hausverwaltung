@@ -14,10 +14,13 @@ use Illuminate\Support\Facades\DB;
  * - Vor der Initialbuchung steht das Konto auf 0,00 €; die Initialbuchung (Startsaldo
  *   am Startdatum, Tagesanfang) setzt es auf den Startsaldo.
  * - Ausgaben und Mietzahlungen zählen an ihrem Buchungsdatum, Umbuchungen an ihrem Datum.
+ * - Eine Forderung (Betriebskostennachzahlung/-rückzahlung) zählt an ihrem Buchungsdatum:
+ *   eine Nachzahlung (positiver Betrag) als Eingang, eine Rückzahlung als Ausgang. Ohne
+ *   Buchungsdatum ist sie noch offen und zählt nicht.
  * - Eine Saldenbuchung setzt den Stand zu Tagesanfang (vor allen Buchungen des Tages)
  *   bzw. Tagesende (nach allen) auf ihren Betrag; ihre Buchungshöhe ist die Differenz.
  *
- * Je Aufruf vier Abfragen für beliebig viele Konten, gerechnet wird in PHP.
+ * Je Aufruf fünf Abfragen für beliebig viele Konten, gerechnet wird in PHP.
  */
 final class AccountLedger
 {
@@ -29,6 +32,9 @@ final class AccountLedger
     public const TYPE_INVOICE_PAYMENT = 'invoice_payment';
 
     public const TYPE_RENT = 'rent';
+
+    /** Gebuchte Forderung (Konzept.md "### Buchungen", "Forderung-*"). */
+    public const TYPE_SETTLEMENT_CLAIM = 'settlement_claim';
 
     public const TYPE_TRANSFER_IN = 'transfer_in';
 
@@ -49,9 +55,10 @@ final class AccountLedger
     /** Reihenfolge der regulären Buchungen eines Tages untereinander. */
     private const TYPE_RANK = [
         self::TYPE_RENT => 0,
-        self::TYPE_TRANSFER_IN => 1,
-        self::TYPE_INVOICE_PAYMENT => 2,
-        self::TYPE_TRANSFER_OUT => 3,
+        self::TYPE_SETTLEMENT_CLAIM => 1,
+        self::TYPE_TRANSFER_IN => 2,
+        self::TYPE_INVOICE_PAYMENT => 3,
+        self::TYPE_TRANSFER_OUT => 4,
     ];
 
     private const DATE_LENGTH = 10;
@@ -71,6 +78,7 @@ final class AccountLedger
 
         $this->collectInvoicePayments($ids, $raw);
         $this->collectRentPayments($ids, $raw);
+        $this->collectSettlementClaims($ids, $raw);
         $this->collectTransfers($ids, $raw);
         $this->collectBalanceBookings($ids, $raw);
 
@@ -180,6 +188,22 @@ final class AccountLedger
 
         foreach ($rows as $row) {
             $raw[$row->account_id][] = $this->regular($row->booking_date, self::TYPE_RENT, $row->id, (float) $row->amount);
+        }
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @param  array<int, list<array<string, mixed>>>  $raw
+     */
+    private function collectSettlementClaims(array $ids, array &$raw): void
+    {
+        $rows = DB::table('settlement_claims')
+            ->whereIn('account_id', $ids)
+            ->whereNotNull('booking_date')
+            ->get(['account_id', 'id', 'booking_date', 'amount']);
+
+        foreach ($rows as $row) {
+            $raw[$row->account_id][] = $this->regular($row->booking_date, self::TYPE_SETTLEMENT_CLAIM, $row->id, (float) $row->amount);
         }
     }
 

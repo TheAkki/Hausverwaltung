@@ -39,6 +39,19 @@
                         <x-input-error :messages="$errors->get('booking_date')" class="mt-2" />
                     </div>
 
+                    @if ($accounts->isNotEmpty())
+                        <div>
+                            <x-input-label for="account_id" :value="__('Konto')" />
+                            <select id="account_id" name="account_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
+                                @foreach ($accounts as $account)
+                                    <option value="{{ $account->id }}" @selected($account->id === (int) old('account_id', $defaultAccountId))>{{ $account->name }}</option>
+                                @endforeach
+                            </select>
+                            <p class="text-xs text-gray-500 mt-1">{{ __('Eine gebuchte Forderung zählt an ihrem Buchungsdatum im Kontostand dieses Kontos.') }}</p>
+                            <x-input-error :messages="$errors->get('account_id')" class="mt-2" />
+                        </div>
+                    @endif
+
                     <div>
                         <x-input-label for="notes" :value="__('Notizen (optional)')" />
                         <textarea id="notes" name="notes" rows="3" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">{{ old('notes', $settlementClaim->notes) }}</textarea>

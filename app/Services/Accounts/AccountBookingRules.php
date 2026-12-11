@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * Weboberfläche, API, Seeder und Backup-Import dieselben Regeln haben:
  *
  * - Vor der Initialbuchung (dem Startdatum des Kontos) darf nichts gebucht werden –
- *   weder Ausgaben, Mietzahlungen und Umbuchungen noch Saldenbuchungen.
+ *   weder Ausgaben, Mietzahlungen, Forderungen und Umbuchungen noch Saldenbuchungen.
  * - Zu Beginn des Startdatums gilt die Initialbuchung; dort ist keine zweite
  *   Saldenbuchung möglich.
  * - Je Konto, Tag und Zeitpunkt (Tagesanfang/-ende) gibt es höchstens eine Saldenbuchung.
@@ -114,7 +114,8 @@ final class AccountBookingRules
 
     /**
      * Frühester Tag (Y-m-d), an dem auf dem Konto gebucht ist: Zahlungsdatum einer Rechnung
-     * oder Mietzahlung, Datum einer Umbuchung oder Saldenbuchung.
+     * oder Mietzahlung, Datum einer Umbuchung oder Saldenbuchung, Buchungsdatum einer
+     * Forderung.
      */
     public static function earliestBookingDate(int $accountId): ?string
     {
@@ -126,6 +127,7 @@ final class AccountBookingRules
                 ->where(fn ($q) => $q->where('from_account_id', $accountId)->orWhere('to_account_id', $accountId))
                 ->min('transfer_date'),
             DB::table('account_balance_bookings')->where('account_id', $accountId)->min('booking_date'),
+            DB::table('settlement_claims')->where('account_id', $accountId)->min('booking_date'),
         ]);
 
         return $dates === [] ? null : substr((string) min($dates), 0, 10);

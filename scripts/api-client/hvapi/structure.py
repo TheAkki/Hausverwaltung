@@ -13,6 +13,9 @@ LANDLORD_SCOPE_OVERRIDE = "override"
 KONTOSYSTEM_FIELD = "kontosystem_enabled"
 KONTOSYSTEM_LABEL = "Kontensystem einschalten"
 BALANCE_POSITIONS = ("start", "end")
+# Pflichtfelder von PUT /settlement-claims/{id}, aus der vorhandenen Forderung übernommen.
+CLAIM_UPDATE_FIELDS = ("billing_interval_id", "date", "amount", "booking_date", "notes")
+CLAIM_DATE_FIELDS = ("date", "booking_date")
 LEASE_INTERVAL_FIELDS = ("start_date", "end_date", "rent_amount", "occupant_count", "utility_advance_payment", "notes")
 
 
@@ -235,22 +238,38 @@ class Structure(Base):
         return outcome
 
     def settlement_claim(self, lease: Record, billing_interval: Record, date: str, amount: float,
-                         file: str | None = None, tags=None, **fields) -> Record:
+                         file: str | None = None, tags=None, account: Record | None = None, **fields) -> Record:
         """Forderung aus der Betriebskostenabrechnung (positiv = Nachzahlung); ``file`` ist
         ein Beleg, relativ zur Datendatei. ``tags`` sind ihre Tags (Liste oder "BKA, 2025");
-        eine Angabe gilt auch für eine schon vorhandene Forderung."""
+        eine Angabe gilt auch für eine schon vorhandene Forderung. ``account`` ist das Konto,
+        auf dem sie mit ``booking_date`` im Kontostand zählt (ohne Angabe das Defaultkonto)."""
         record = self.session.ensure(
-            "Forderung", f"{lease.label}: {date}", [lease, billing_interval],
+            "Forderung", f"{lease.label}: {date}", [lease, billing_interval] + ([account] if account else []),
             find=lambda: self._find_claim(lease, billing_interval, date),
             create=lambda: self._created_in(self._lease_path(lease), "/settlement-claims", {
                 **fields, **({} if tags is None else {"tags": tag_names(tags)}),
+                **({} if account is None else {"account_id": account.id}),
                 "lease_id": lease.id, "billing_interval_id": billing_interval.id, "date": date, "amount": amount}),
         )
         if record.existed and tags is not None:
             self.tag(record, tags)
+        if record.existed and account is not None and record.data.get("account_id") != account.id:
+            self._move_claim(record, account)
         if file is not None:
             self.attach_file(record, file)
         return record
+
+    def _move_claim(self, record: Record, account: Record) -> bool:
+        """Vorhandene Forderung auf ein anderes Konto umbuchen (wie bei Rechnungen)."""
+        return self.session.apply("Forderung", f"{record.label}: Konto {account.label}", [record, account],
+                                  lambda: self._put_claim_account(record, account))
+
+    def _put_claim_account(self, record: Record, account: Record) -> str:
+        values = {field: record.data.get(field) for field in CLAIM_UPDATE_FIELDS}
+        values.update({field: date_only(values[field]) for field in CLAIM_DATE_FIELDS})
+        record.data = self.client.put(f"/settlement-claims/{record.id}", {**values, "account_id": account.id})
+        self.session.forget(f"/leases/{record.data.get('lease_id')}")
+        return UPDATED
 
     def _find_claim(self, lease: Record, billing_interval: Record, date: str) -> dict | None:
         claims = self._lease_details(lease).get("settlement_claims") or []

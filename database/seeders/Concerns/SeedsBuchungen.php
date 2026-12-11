@@ -3,6 +3,7 @@
 namespace Database\Seeders\Concerns;
 
 use App\Exceptions\AccountBookingException;
+use App\Exceptions\GroupMismatchException;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountTransfer;
@@ -14,6 +15,7 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Services\Accounts\PaymentAccounts;
 use App\Services\InvalidRentMonthException;
 use App\Services\RecordReceipt;
 use App\Services\RentPaymentBooker;
@@ -599,11 +601,17 @@ trait SeedsBuchungen
                 );
             }
 
+            $context = "Forderung-{$key} des Mietvertrags \"{$lease->rentalUnit->label()}\" (Id {$lease->id})";
             $values = [
                 'amount' => $amount,
                 'booking_date' => $this->parseDate($forderungData['Buchungsdatum'] ?? null),
                 'notes' => $forderungData['Notiz'] ?? null,
             ];
+            $accountId = $this->forderungAccountId($lease, $forderungData['Konto'] ?? null, $context);
+
+            if ($accountId !== null) {
+                $values[SettlementClaim::FIELD_ACCOUNT] = $accountId;
+            }
 
             // Match by DATE, not exact value: a 'date'-cast attribute can round-trip
             // through Carbon with an added time component, so an exact-string
@@ -615,20 +623,41 @@ trait SeedsBuchungen
                 ->whereDate('date', $date)
                 ->first();
 
-            if ($claim === null) {
-                $claim = SettlementClaim::create([
-                    'lease_id' => $lease->id,
-                    'billing_interval_id' => $billingInterval->id,
-                    'date' => $date,
-                    ...$values,
-                ]);
-            } else {
-                $claim->update($values);
+            try {
+                if ($claim === null) {
+                    $claim = SettlementClaim::create([
+                        'lease_id' => $lease->id,
+                        'billing_interval_id' => $billingInterval->id,
+                        'date' => $date,
+                        ...$values,
+                    ]);
+                } else {
+                    $claim->update($values);
+                }
+            } catch (AccountBookingException|GroupMismatchException $exception) {
+                throw new \RuntimeException("{$context}: {$exception->getMessage()}", previous: $exception);
             }
 
-            $context = "Forderung-{$key} des Mietvertrags \"{$lease->rentalUnit->label()}\" (Id {$lease->id})";
             $this->attachForderungFile($claim, $forderungData['Forderung'] ?? null, $context);
             $this->seedTags($claim, $forderungData, $context);
+        }
+    }
+
+    /**
+     * "Konto" einer Forderung: ein Konto-* der Verwaltungsgruppe, geprüft wie bei
+     * Rechnungen (PaymentAccounts – ohne Kontensystem ein Fehler). Ohne Angabe bekommt
+     * die Forderung das Defaultkonto (SettlementClaim) bzw. behält ihr bisheriges.
+     *
+     * @throws \RuntimeException bei einem unbekannten oder nicht erlaubten Konto
+     */
+    private function forderungAccountId(Lease $lease, mixed $reference, string $context): ?int
+    {
+        $account = $this->kontoForReference($reference, $context);
+
+        try {
+            return $account === null ? null : app(PaymentAccounts::class)->accountFor($lease, $account)?->id;
+        } catch (AccountBookingException|GroupMismatchException $exception) {
+            throw new \RuntimeException("{$context}: {$exception->getMessage()}", previous: $exception);
         }
     }
 

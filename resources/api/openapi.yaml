@@ -2443,7 +2443,7 @@ paths:
                       type: object
                       properties:
                         date: { type: string, format: date }
-                        type: { type: string, enum: [initial, balance, invoice_payment, rent, transfer_in, transfer_out] }
+                        type: { type: string, enum: [initial, balance, invoice_payment, rent, settlement_claim, transfer_in, transfer_out] }
                         id: { type: integer }
                         amount: { type: number }
                         balance: { type: number }
@@ -3251,8 +3251,9 @@ components:
         billing_interval_id: { type: integer, description: Intervall derselben Verwaltungsgruppe }
         date: { type: string, format: date }
         amount: { type: number, description: 'positiv = Nachzahlung, negativ = Guthaben' }
-        booking_date: { type: string, format: date, nullable: true }
+        booking_date: { type: string, format: date, nullable: true, description: 'Mit Buchungsdatum zählt die Forderung an diesem Tag im Kontostand ihres Kontos' }
         notes: { type: string, nullable: true }
+        account_id: { type: integer, nullable: true, description: 'Konto der Verwaltungsgruppe (Kontensystem); ohne Angabe das Defaultkonto, bei einer Änderung bleibt das bisherige. Verboten ohne Kontensystem' }
     BillingTemplateInput:
       type: object
       required: [user_group_id, name, content]
