@@ -1845,15 +1845,22 @@ paths:
   /leases/{lease}/rent-payments/book:
     post:
       tags: [Mietintervalle]
-      summary: Eingegangene Mietzahlungen nach Zahlungsdatum buchen
+      summary: Eingegangene Mietzahlungen buchen
       description: |
-        Der Server bestimmt den bezahlten Monat: Eine Zahlung nach dem erwarteten Zahltag
-        (Tag des Mietbeginns) und höchstens 15 Tage vor dem des Folgemonats gilt für den
-        Folgemonat, sonst für den eigenen Monat. Gebucht wird die erste offene Mietzahlung
-        dieses Monats. Liegt der Monat nach dem Ende des Mietvertrags (nachträglich bezahlte
-        Miete), wird die älteste offene Mietzahlung des Mietvertrags gebucht. Passt keine,
-        ist rent_payment null. Ein gekoppelter Mietvertrag bucht
-        keine eigenen Zahlungen (422).
+        Welche Miete eine Zahlung bezahlt:
+        1. Ist `month` (JJJJ-MM) angegeben, die Miete dieses Monats. Das braucht es nur,
+           wenn die folgenden Regeln nicht eindeutig sind. Hat der Monat keine offene
+           Miete, antwortet der Server mit 422 und bucht nichts.
+        2. Sonst bestimmt der Server den Monat: Eine Zahlung nach dem erwarteten Zahltag
+           (Tag des Mietbeginns) und höchstens 15 Tage vor dem des Folgemonats gilt für den
+           Folgemonat, sonst für den eigenen Monat.
+        3. Ist diese Miete schon von einer anderen Zahlung belegt (z. B. zwei Mieten am
+           selben Tag) oder liegt der Monat nach dem Ende des Mietvertrags, bezahlt die
+           Zahlung die älteste offene Miete bis zum Zahlungsdatum.
+
+        Passt keine, ist rent_payment null. Erneut senden ändert nichts. Reine Daten
+        stehen in `booking_dates`, Zahlungen mit Monat in `payments` (eins von beiden
+        ist Pflicht). Ein gekoppelter Mietvertrag bucht keine eigenen Zahlungen (422).
       parameters:
         - { name: lease, in: path, required: true, schema: { type: integer } }
       requestBody:
@@ -1862,12 +1869,19 @@ paths:
           application/json:
             schema:
               type: object
-              required: [booking_dates]
               properties:
                 booking_dates: { type: array, items: { type: string, format: date } }
+                payments:
+                  type: array
+                  items:
+                    type: object
+                    required: [booking_date]
+                    properties:
+                      booking_date: { type: string, format: date }
+                      month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$', nullable: true, example: '2023-07' }
       responses:
         '200':
-          description: Ergebnis je Zahlungsdatum
+          description: Ergebnis je Zahlung, in der Reihenfolge der Anfrage (erst booking_dates, dann payments)
           content:
             application/json:
               schema:
@@ -1876,6 +1890,7 @@ paths:
                   type: object
                   properties:
                     booking_date: { type: string, format: date }
+                    month: { type: string, nullable: true }
                     rent_payment: { allOf: [{ $ref: '#/components/schemas/RentPayment' }], nullable: true }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }

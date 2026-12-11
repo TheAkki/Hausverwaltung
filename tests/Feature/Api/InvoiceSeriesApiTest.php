@@ -349,6 +349,40 @@ class InvoiceSeriesApiTest extends TestCase
         $this->assertSame('2026-02-20', RentPayment::whereNotNull('booking_date')->sole()->booking_date->toDateString());
     }
 
+    // KI-generiert: Zahlungen mit Monat (Regel c) und dasselbe Datum ohne Monat (Regel b).
+    public function test_rent_payments_can_name_their_month_and_repeat_a_date(): void
+    {
+        $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, true, $this->makeManagementUnit($this->user, $this->managementGroup)), [
+            'start_date' => '2026-01-01',
+        ]);
+
+        $result = $this->postJson(route('api.leases.rent-payments.book', $lease), ['payments' => [
+            ['booking_date' => '2026-04-02', 'month' => '2026-02'],
+            ['booking_date' => '2026-04-02'],
+            ['booking_date' => '2026-04-02'],
+        ]])->assertOk()->json();
+
+        $this->assertSame(['2026-02', null, null], array_column($result, 'month'));
+        $this->assertSame(['2026-02-01', '2026-04-01', '2026-01-01'], array_map(fn ($row) => substr($row['rent_payment']['period_date'], 0, 10), $result));
+        $this->assertSame(3, RentPayment::whereDate('booking_date', '2026-04-02')->count());
+    }
+
+    // KI-generiert: Ein Monat ohne offene Miete oder im falschen Format ist ein Fehler, und nichts wird gebucht.
+    public function test_a_named_month_without_an_open_rent_is_rejected(): void
+    {
+        $lease = $this->makeLease($this->user, $this->makeRentalUnit($this->user, true, $this->makeManagementUnit($this->user, $this->managementGroup)), [
+            'start_date' => '2026-01-01',
+        ]);
+        $book = route('api.leases.rent-payments.book', $lease);
+
+        $this->postJson($book, ['payments' => [['booking_date' => '2026-04-02'], ['booking_date' => '2026-04-02', 'month' => '2025-12']]])
+            ->assertJsonValidationErrors('payments');
+        $this->postJson($book, ['payments' => [['booking_date' => '2026-04-02', 'month' => '2026-13']]])->assertJsonValidationErrors('payments.0.month');
+        $this->postJson($book, ['payments' => [['month' => '2026-01']]])->assertJsonValidationErrors('payments.0.booking_date');
+        $this->postJson($book, [])->assertJsonValidationErrors(['booking_dates', 'payments']);
+        $this->assertSame(0, RentPayment::whereNotNull('booking_date')->count());
+    }
+
     // KI-generiert
     public function test_coupled_and_foreign_leases_cannot_be_booked(): void
     {

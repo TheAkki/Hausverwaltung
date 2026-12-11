@@ -14,8 +14,10 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Services\InvalidRentMonthException;
 use App\Services\RecordReceipt;
 use App\Services\RentPaymentBooker;
+use Carbon\Carbon;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -37,6 +39,17 @@ trait SeedsBuchungen
 
     /** Knoten der Saldenbuchungen einer Verwaltungsgruppe unter "Buchungen". */
     private const SALDEN_KEY = 'Salden';
+
+    /** Schlüssel einer Zahlung mit Monat unter "Zahlungen". */
+    private const ZAHLUNG_DATUM = 'Datum';
+
+    private const ZAHLUNG_MONAT = 'Monat';
+
+    /**
+     * "Monat" einer Zahlung: ein vollständiges Datum (T.M.JJJJ, T.M.JJ oder JJJJ-MM-TT),
+     * dessen Monat zählt – keine Kurzform wie "7.2023", die YAML als Zahl liest.
+     */
+    private const ZAHLUNG_MONAT_PATTERN = '/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/';
 
     /** "Time" einer Saldenbuchung => Zeitpunkt (AccountBalanceBooking::POSITIONS). */
     private const SALDO_TIMES = [
@@ -440,9 +453,12 @@ trait SeedsBuchungen
      * Mietvertrag (`coupled_to_lease_id !== null`) may not declare its own "Zahlungen";
      * the tenant only transfers rent once, booked against the referenced Mietvertrag.
      *
-     * A date whose month lies after the end of the Mietvertrag (a late rent, e.g. of a
-     * Vorvertrag) pays its oldest still open rent (RentPaymentBooker::bookLate()).
-     * Any other date that doesn't fall into any of this Mietvertrag's Mietintervalle (e.g. it
+     * An entry is a date or "Datum" plus optional "Monat" (a full date whose month counts): an explicit month
+     * wins. Without one the half-month rule decides; if that month is already taken by
+     * another payment (two rents on the same day) or lies after the end of the
+     * Mietvertrag (a late rent, e.g. of a Vorvertrag), the payment pays the oldest still
+     * open rent up to its date (RentPaymentBooker). An explicit month without an open
+     * rent aborts the seed. Any other date that doesn't fall into any of this Mietvertrag's Mietintervalle (e.g. it
      * was meant for a different, neighbouring Mietvertrag – a Vorvertrag/Nachfolger
      * boundary being the usual cause) is deliberately left unbooked rather than
      * aborting the whole seed run: unlike a Rechnung that vanishes without a trace,
@@ -469,25 +485,84 @@ trait SeedsBuchungen
             );
         }
 
-        $dates = [];
-
-        foreach ($zahlungen as $rawDate) {
-            $date = $this->parseDate($rawDate);
-
-            if ($date === null) {
-                throw new \RuntimeException(
-                    "Mietvertrag \"{$lease->rentalUnit->label()}\" (Id {$lease->id}): ein Eintrag in 'Zahlungen' ist kein gültiges Datum (\"{$rawDate}\")."
-                );
-            }
-
-            $dates[] = $date;
-        }
+        $entries = array_map(fn ($entry) => $this->zahlungEntry($entry, $lease), $zahlungen);
 
         // Bewusste Ausnahme von "niemals stillschweigend überspringen"
-        // (Nutzerklarstellung): eine nicht zuordenbare Zahlung bleibt nicht spurlos –
-        // das zugehörige RentPayment bleibt "offen" und taucht in der "Detailbild offene
-        // Zahlungen"-Übersicht auf (siehe RentPaymentBooker::bookAll()).
-        app(RentPaymentBooker::class)->bookAll($lease, $dates);
+        // (Nutzerklarstellung): eine nicht zuordenbare Zahlung ohne "Monat" bleibt nicht
+        // spurlos – das zugehörige RentPayment bleibt "offen" und taucht in der
+        // "Detailbild offene Zahlungen"-Übersicht auf (siehe RentPaymentBooker::bookAll()).
+        // Ein angegebener "Monat" ohne offene Miete bricht dagegen ab.
+        try {
+            app(RentPaymentBooker::class)->bookAll($lease, $entries);
+        } catch (InvalidRentMonthException $exception) {
+            throw new \RuntimeException(
+                "Mietvertrag \"{$lease->rentalUnit->label()}\" (Id {$lease->id}), 'Zahlungen': {$exception->getMessage()}"
+            );
+        }
+    }
+
+    /**
+     * Ein Eintrag unter "Zahlungen": ein Datum oder "Datum" mit optionalem "Monat"
+     * (ein vollständiges Datum, z. B. "1.7.2023" für Juli 2023) für eine Zahlung, deren Monat die Halbmonatsregel nicht
+     * eindeutig ergibt (Konzept.md "### Buchungen").
+     *
+     * @return array{date: string, month: string|null}
+     *
+     * @throws \RuntimeException bei ungültigem Datum, Monat oder unbekanntem Schlüssel
+     */
+    private function zahlungEntry(mixed $entry, Lease $lease): array
+    {
+        $where = "Mietvertrag \"{$lease->rentalUnit->label()}\" (Id {$lease->id}), 'Zahlungen'";
+        $raw = is_array($entry) ? $entry : [self::ZAHLUNG_DATUM => $entry];
+        $unknown = array_diff(array_keys($raw), [self::ZAHLUNG_DATUM, self::ZAHLUNG_MONAT]);
+
+        if ($unknown !== []) {
+            throw new \RuntimeException("{$where}: unbekannte Angabe \"".implode('", "', $unknown).'" (erlaubt: Datum, Monat).');
+        }
+
+        $date = is_scalar($raw[self::ZAHLUNG_DATUM] ?? null) ? $this->parseDate($raw[self::ZAHLUNG_DATUM]) : null;
+
+        if ($date === null) {
+            $shown = is_scalar($raw[self::ZAHLUNG_DATUM] ?? null) ? (string) $raw[self::ZAHLUNG_DATUM] : '';
+
+            throw new \RuntimeException("{$where}: ein Eintrag ist kein gültiges Datum (\"{$shown}\").");
+        }
+
+        return [RentPaymentBooker::KEY_DATE => $date, RentPaymentBooker::KEY_MONTH => $this->zahlungMonth($raw[self::ZAHLUNG_MONAT] ?? null, $where)];
+    }
+
+    /**
+     * "Monat" einer Zahlung als JJJJ-MM: der Monat des angegebenen Datums
+     * (1.7.2020, 5.07.2020 und 30.7.2020 sind alle Juli 2020), ohne Angabe null.
+     *
+     * @throws \RuntimeException wenn es kein vollständiges, gültiges Datum ist
+     */
+    private function zahlungMonth(mixed $month, string $where): ?string
+    {
+        if ($month === null) {
+            return null;
+        }
+
+        // Ein ISO-Datum (2020-07-05) liest YAML als Zeitstempel (int).
+        $date = is_int($month) || $this->isDottedDate($month) ? $this->parseDate($month) : null;
+
+        if ($date === null) {
+            $shown = is_scalar($month) ? (string) $month : '';
+
+            throw new \RuntimeException("{$where}: \"Monat\" muss ein vollständiges Datum sein (z. B. 1.7.2023 für Juli 2023), nicht \"{$shown}\".");
+        }
+
+        return Carbon::parse($date)->format(RentPaymentBooker::MONTH_FORMAT);
+    }
+
+    /** T.M.JJJJ bzw. T.M.JJ mit einem Tag, den es in diesem Monat gibt. */
+    private function isDottedDate(mixed $value): bool
+    {
+        if (! is_string($value) || preg_match(self::ZAHLUNG_MONAT_PATTERN, trim($value), $match) !== 1) {
+            return false;
+        }
+
+        return checkdate((int) $match[2], (int) $match[1], (int) $match[3]);
     }
 
     /**

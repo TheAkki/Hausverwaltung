@@ -5,15 +5,23 @@ namespace App\Services;
 use App\Models\Lease;
 use App\Models\RentPayment;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Bucht eingegangene Mietzahlungen anhand ihres Zahlungsdatums: Welcher Monat mit
- * einer Zahlung bezahlt wurde, entscheidet die Halbmonatsregel (periodFor()).
- * Gemeinsame Logik für Seeder und REST-API.
+ * Bucht eingegangene Mietzahlungen. Gemeinsame Logik für Seeder und REST-API.
  *
- * Eine Zahlung, deren Monat nach dem Ende des Mietvertrags liegt (eine nachträglich
- * bezahlte Miete, z. B. die eines Vorvertrags), bezahlt die älteste noch offene Miete
- * dieses Mietvertrags bis zum Zahlungsdatum (bookLate()).
+ * Welcher Monat mit einer Zahlung bezahlt wurde:
+ * 1. Ist der Monat angegeben, gilt er (bookMonth()). Das braucht es nur, wenn die
+ *    folgenden Regeln nicht eindeutig sind.
+ * 2. Sonst entscheidet die Halbmonatsregel (periodFor()).
+ * 3. Ist deren Monat schon von einer anderen Zahlung belegt (etwa zwei Mieten am selben
+ *    Tag) oder liegt er nach dem Ende des Mietvertrags (nachträglich bezahlte Miete),
+ *    bezahlt die Zahlung die älteste noch offene Miete des Mietvertrags bis zum
+ *    Zahlungsdatum (bookOldestOpen()).
+ *
+ * Erneutes Buchen derselben Zahlungen ändert nichts: Eine schon mit genau diesem Datum
+ * gebuchte Miete gilt als diese Zahlung, jede aber nur für eine Zahlung des Aufrufs.
  *
  * Ein gekoppelter Mietvertrag bucht keine eigenen Zahlungen (Konzept.md "###
  * Mietvertrag": "Eine Buchung ist dann für diesen Mietvertrag nicht nötig, sondern
@@ -27,22 +35,34 @@ final class RentPaymentBooker
      */
     public const EARLY_PAYMENT_DAYS = 15;
 
+    /** Format eines ausdrücklich angegebenen Monats (z. B. "2023-07"). */
+    public const MONTH_FORMAT = 'Y-m';
+
+    /** Muster dazu (Monat 01–12). */
+    public const MONTH_PATTERN = '/^\d{4}-(0[1-9]|1[0-2])$/';
+
+    /** Schlüssel einer Zahlung mit Monat: ['date' => 'Y-m-d', 'month' => 'Y-m'|null]. */
+    public const KEY_DATE = 'date';
+
+    public const KEY_MONTH = 'month';
+
     public function __construct(private readonly RentPaymentGenerator $generator) {}
 
     /**
-     * Bucht je Datum die erste noch offene Mietzahlung des zugehörigen Monats. Ist die
-     * Zahlung dieses Monats schon mit genau diesem Datum gebucht, wird sie unverändert
-     * zurückgegeben (erneutes Buchen ändert nichts). Liegt der Monat nach dem Ende des
-     * Mietvertrags, gilt die Zahlung der ältesten offenen Miete (bookLate()). Sonst
-     * bleibt ein Datum ohne passendes Mietintervall oder ohne offene Zahlung
-     * unberücksichtigt (null).
+     * Bucht die Zahlungen eines Mietvertrags. Eine Zahlung ist ein Datum ('Y-m-d') oder
+     * ['date' => 'Y-m-d', 'month' => 'Y-m'|null]. Zahlungen mit Monat werden zuerst
+     * gebucht, damit die übrigen die verbleibenden Mieten verteilen. Eine Zahlung ohne
+     * Monat, zu der keine Miete passt, bleibt unberücksichtigt (null) und die Miete
+     * offen; ein angegebener Monat ohne offene Miete ist dagegen ein Fehler, und dann
+     * wird nichts gebucht.
      *
-     * @param  list<string>  $dates
-     * @return array<string, RentPayment|null> je Datum die gebuchte Zahlung
+     * @param  list<string|array{date: string, month?: string|null}>  $entries
+     * @return list<RentPayment|null> je Zahlung (in derselben Reihenfolge) die gebuchte Miete
      *
      * @throws \InvalidArgumentException bei einem gekoppelten Mietvertrag
+     * @throws InvalidRentMonthException wenn ein angegebener Monat keine offene Miete hat
      */
-    public function bookAll(Lease $lease, array $dates): array
+    public function bookAll(Lease $lease, array $entries): array
     {
         if ($lease->coupled_to_lease_id !== null) {
             throw new \InvalidArgumentException(
@@ -54,13 +74,26 @@ final class RentPaymentBooker
             $this->generator->generate($interval);
         }
 
-        $booked = [];
+        $entries = array_map(fn ($entry) => $this->normalize($entry), array_values($entries));
 
-        foreach ($dates as $date) {
-            $booked[$date] = $this->bookOne($lease, $date);
-        }
+        return DB::transaction(function () use ($lease, $entries) {
+            $booked = array_fill(0, count($entries), null);
+            $claimed = [];
 
-        return $booked;
+            foreach ($entries as $i => [$date, $month]) {
+                if ($month !== null) {
+                    $booked[$i] = $this->bookMonth($lease, $date, $month, $claimed);
+                }
+            }
+
+            foreach ($entries as $i => [$date, $month]) {
+                if ($month === null) {
+                    $booked[$i] = $this->bookOne($lease, $date, $claimed);
+                }
+            }
+
+            return $booked;
+        });
     }
 
     /**
@@ -81,7 +114,48 @@ final class RentPaymentBooker
             : $parsed->copy()->startOfMonth();
     }
 
-    private function bookOne(Lease $lease, string $date): ?RentPayment
+    /**
+     * @param  string|array{date?: string, month?: string|null}  $entry
+     * @return array{0: string, 1: string|null}
+     */
+    private function normalize(string|array $entry): array
+    {
+        return is_string($entry)
+            ? [$entry, null]
+            : [(string) ($entry[self::KEY_DATE] ?? ''), $entry[self::KEY_MONTH] ?? null];
+    }
+
+    /**
+     * Zahlung mit angegebenem Monat: bucht dessen offene Miete.
+     *
+     * @param  list<int>  $claimed
+     *
+     * @throws InvalidRentMonthException
+     */
+    private function bookMonth(Lease $lease, string $date, string $month, array &$claimed): RentPayment
+    {
+        if (preg_match(self::MONTH_PATTERN, $month) !== 1) {
+            throw new InvalidRentMonthException("\"{$month}\" ist kein Monat im Format JJJJ-MM.");
+        }
+
+        $monthStart = Carbon::createFromFormat('!'.self::MONTH_FORMAT, $month);
+
+        $payments = $this->leasePayments($lease)->whereDate('period_date', $monthStart);
+
+        if (! (clone $payments)->exists()) {
+            throw new InvalidRentMonthException("Für {$monthStart->format('m.Y')} gibt es in diesem Mietvertrag keine Miete.");
+        }
+
+        return $this->bookIn($payments, $date, $claimed)
+            ?? throw new InvalidRentMonthException("Die Miete für {$monthStart->format('m.Y')} ist schon gebucht.");
+    }
+
+    /**
+     * Zahlung ohne Monat: Halbmonatsregel, sonst die älteste offene Miete.
+     *
+     * @param  list<int>  $claimed
+     */
+    private function bookOne(Lease $lease, string $date, array &$claimed): ?RentPayment
     {
         $monthStart = $this->periodFor($date, $lease->start_date->day);
         $interval = $lease->leaseIntervals->first(
@@ -89,21 +163,21 @@ final class RentPaymentBooker
                 && ($leaseInterval->end_date === null || $leaseInterval->end_date->gte($monthStart))
         );
 
-        if ($interval === null) {
-            return $this->endedBefore($lease, $monthStart) ? $this->bookLate($lease, $date) : null;
+        if ($interval !== null) {
+            $payment = $this->bookIn(
+                RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', $monthStart),
+                $date,
+                $claimed
+            );
+
+            if ($payment !== null) {
+                return $payment;
+            }
+        } elseif (! $this->endedBefore($lease, $monthStart)) {
+            return null;
         }
 
-        $payments = RentPayment::where('lease_interval_id', $interval->id)->whereDate('period_date', $monthStart);
-        $alreadyBooked = (clone $payments)->whereDate('booking_date', $date)->first();
-
-        if ($alreadyBooked !== null) {
-            return $alreadyBooked;
-        }
-
-        $payment = $payments->whereNull('booking_date')->first();
-        $payment?->update(['booking_date' => $date]);
-
-        return $payment;
+        return $this->bookOldestOpen($lease, $date, $claimed);
     }
 
     private function endedBefore(Lease $lease, Carbon $monthStart): bool
@@ -112,23 +186,47 @@ final class RentPaymentBooker
     }
 
     /**
-     * Nachträglich bezahlte Miete: bucht die älteste noch offene Mietzahlung des
-     * Mietvertrags, deren Monat spätestens im Monat des Zahlungsdatums beginnt. Ist schon
-     * eine mit genau diesem Datum gebucht, bleibt es dabei (erneutes Buchen ändert nichts).
+     * Die älteste noch offene Miete des Mietvertrags, deren Monat spätestens im Monat
+     * des Zahlungsdatums beginnt.
+     *
+     * @param  list<int>  $claimed
      */
-    private function bookLate(Lease $lease, string $date): ?RentPayment
+    private function bookOldestOpen(Lease $lease, string $date, array &$claimed): ?RentPayment
     {
-        $payments = RentPayment::whereIn('lease_interval_id', $lease->leaseIntervals->modelKeys())
-            ->whereDate('period_date', '<=', $date)
-            ->orderBy('period_date');
-        $alreadyBooked = (clone $payments)->whereDate('booking_date', $date)->first();
+        return $this->bookIn(
+            $this->leasePayments($lease)->whereDate('period_date', '<=', $date)->orderBy('period_date'),
+            $date,
+            $claimed
+        );
+    }
 
-        if ($alreadyBooked !== null) {
-            return $alreadyBooked;
+    /** @return Builder<RentPayment> */
+    private function leasePayments(Lease $lease): Builder
+    {
+        return RentPayment::whereIn('lease_interval_id', $lease->leaseIntervals->modelKeys());
+    }
+
+    /**
+     * Bucht unter $payments die erste Miete für diese Zahlung: eine schon mit genau
+     * diesem Datum gebuchte (erneutes Buchen ändert nichts), sonst die erste offene.
+     * Jede Miete gilt nur für eine Zahlung des Aufrufs ($claimed).
+     *
+     * @param  Builder<RentPayment>  $payments
+     * @param  list<int>  $claimed
+     */
+    private function bookIn(Builder $payments, string $date, array &$claimed): ?RentPayment
+    {
+        $payments->whereNotIn('id', $claimed);
+        $payment = (clone $payments)->whereDate('booking_date', $date)->first();
+
+        if ($payment === null) {
+            $payment = $payments->whereNull('booking_date')->first();
+            $payment?->update(['booking_date' => $date]);
         }
 
-        $payment = $payments->whereNull('booking_date')->first();
-        $payment?->update(['booking_date' => $date]);
+        if ($payment !== null) {
+            $claimed[] = $payment->id;
+        }
 
         return $payment;
     }

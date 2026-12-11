@@ -467,8 +467,10 @@ class FakeApi:
         return {"costs": []}
 
     def book_rent(self, lease_id, body, query, files):
-        return [{"booking_date": date, "rent_payment": None if date in self.rent_unmatched else {"id": 1}}
-                for date in body["booking_dates"]]
+        entries = [{"booking_date": date} for date in body.get("booking_dates", [])] + body.get("payments", [])
+        return [{"booking_date": e["booking_date"], "month": e.get("month"),
+                 "rent_payment": None if e["booking_date"] in self.rent_unmatched else {"id": 1}}
+                for e in entries]
 
 
 class FakeClient:

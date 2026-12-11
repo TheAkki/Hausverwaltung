@@ -116,6 +116,13 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   eingeht (z. B. die Miete eines Vorvertrags), bezahlt beim Buchen nach Zahlungsdatum
   (Seed `Zahlungen`, API `POST /api/leases/{id}/rent-payments/book`) die älteste offene
   Miete dieses Vertrags. Bisher blieb sie ohne Meldung ungebucht.
+- **Mehrere Mieten im selben Monat:** Ist der Monat einer Mietzahlung schon bezahlt
+  (z. B. zwei Mieten am selben Tag), bezahlt sie die älteste offene Miete bis zum
+  Zahlungsdatum. Bisher blieb die zweite Zahlung ohne Meldung ungebucht. Wo das nicht
+  passt, lässt sich der Monat angeben: im Seed `Datum` + `Monat: 1.7.2023` (ein vollständiges Datum, es zählt sein Monat), in der API
+  `payments` mit `month`, im Python-Client `(datum, "2023-07")`. Ein angegebener Monat
+  ohne offene Miete ist ein Fehler. Die API antwortet je Zahlung in Anfragereihenfolge,
+  auch bei doppelten Daten.
 - **Leere Knoten in Jahresdateien:** Ein leerer Eintrag (z. B. `Verwaltungseinheit-1:`
   ohne Inhalt) in einer späteren Buchungsdatei löscht beim Seeden nicht mehr still die
   Einträge der früheren Dateien unter diesem Knoten.

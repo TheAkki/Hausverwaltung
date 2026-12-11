@@ -1059,7 +1059,10 @@ Buchungen:
         [Mietvertrag-*]:
           [Rechnung-*]:
             # Zuordnung zu einer Rechnung (eines Mietvertrages) gemäß dem standard Seeder
-          [Zahlungen]: # Zahlungen eines Seeders
+          [Zahlungen]: # eingegangene Mieten
+            - Datum                # oder mit Monat:
+            - Datum: Datum
+              [Monat]: Datum       # nur nötig, wenn der Monat nicht eindeutig ist; es zählt der Monat des Datums
           [Forderung-*]:
             Abrechnungsintervall: Intervall-* # Pflichtangabe, damit sich die Nebenkosten dieses Intervalls später nachvollziehen lassen
             Datum: Datum
@@ -1091,6 +1094,13 @@ Buchungen:
 ```
 
 Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
+
+Ein Eintrag unter "Zahlungen" ist eine eingegangene Miete. Welche Miete sie bezahlt:
+1. Mit "Monat" die Miete dieses Monats. "Monat" ist ein vollständiges Datum, es zählt sein Monat (1.7.2020, 5.07.2020 und 30.7.2020 meinen alle Juli 2020); eine Kurzform wie "7.2020" ist ein Fehler, weil YAML sie als Zahl liest. Gibt es in diesem Monat keine offene Miete, bricht der Seed ab.
+2. Ohne "Monat" entscheidet die Halbmonatsregel: Eine Zahlung nach dem erwarteten Zahltag (Tag des Mietbeginns) und höchstens 15 Tage vor dem des Folgemonats gilt für den Folgemonat, sonst für ihren eigenen Monat.
+3. Ist diese Miete schon von einer anderen Zahlung belegt (z. B. zwei Mieten am selben Tag) oder liegt der Monat nach dem Ende des Mietvertrags, bezahlt die Zahlung die älteste offene Miete des Mietvertrags bis zum Zahlungsdatum. Passt keine, bleibt die Zahlung unberücksichtigt.
+
+"Monat" ist also nur nötig, wenn die Regeln 2 und 3 nicht das Richtige ergeben. Zahlungen mit "Monat" werden zuerst gebucht. Ein erneuter Lauf ändert nichts. Dieselbe Logik gilt in der API (`POST /api/leases/{id}/rent-payments/book`, `payments` mit `month`) und im Python-Client (`rent_payments(vertrag, [datum, (datum, "JJJJ-MM")])`).
 
 Eine "Umbuchung" bildet eine buchungsneutrale Verschiebung von Geld zwischen zwei Konten derselben Verwaltungsgruppe ab (siehe "Kontosystem"). Umbuchungen stehen unter "Umbuchungen" der Verwaltungsgruppe. "Von" und "Nach" referenzieren je ein in der Verwaltungsgruppe definiertes Konto-*; beide müssen zu dieser Verwaltungsgruppe gehören und dürfen nicht dasselbe Konto sein. Datum und Betrag sind Pflichtangaben, der Betrag ist positiv. Ein "Umbuchung-*" direkt unter der Verwaltungsgruppe (frühere Form) bricht den Seed ab.
 

@@ -132,7 +132,7 @@ def importieren(hv):
 | `tag(rechnung oder forderung, ["Heizung", …])` | Tags genau auf diese Namen setzen (leere Liste entfernt alle); unveränderte Tags senden nichts | – |
 | `tags(gruppe=None, name=None)` | Tags der eigenen Gruppen mit der Zahl ihrer Rechnungen und Forderungen; liest auch im Trockenlauf | – |
 | `delete_tag(gruppe, name)` | Tag gruppenweit löschen (nur Admins der Gruppe); ein fehlendes Tag wird „übersprungen“ | Name (Groß/klein egal) |
-| `rent_payments(vertrag, [datum, …])` | eingegangene Mieten | – (erneut senden ändert nichts) |
+| `rent_payments(vertrag, [datum oder (datum, monat), …])` | eingegangene Mieten | – (erneut senden ändert nichts) |
 | `move_management_group(vg, gruppe, default_billing_template=…)` | Verwaltungsgruppe in eine gemeinsame Gruppe verschieben und ihre Standardvorlage setzen; liegt sie schon dort, wird nur die Vorlage gesetzt | – |
 
 ### Rechnungen
@@ -212,9 +212,17 @@ def importieren(hv):
 
 `rent_payments` bucht Mieteingänge nach ihrem Zahlungsdatum. Eine Zahlung kurz vor dem
 Monatswechsel zählt für den Folgemonat. Maßgeblich ist der Tag des Mietbeginns, höchstens
-15 Tage vorher. Eine Zahlung nach dem Ende des Mietvertrags (z. B. die nachträglich
-überwiesene Miete eines Vorvertrags) bezahlt die älteste offene Miete dieses Vertrags.
-Gibt es für ein Datum keine offene Miete, steht ein Hinweis im Bericht.
+15 Tage vorher. Ist dieser Monat schon bezahlt (z. B. zwei Mieten am selben Tag) oder der
+Mietvertrag beendet (z. B. die nachträglich überwiesene Miete eines Vorvertrags), bezahlt
+die Zahlung die älteste offene Miete dieses Vertrags bis zum Zahlungsdatum. Passt das
+nicht, gibst du den Monat mit an: `(datum, "JJJJ-MM")`.
+
+```python
+hv.rent_payments(vertrag, ["2023-10-02", ("2023-10-02", "2023-07")])
+```
+
+Gibt es für ein Datum keine offene Miete, steht ein Hinweis im Bericht. Ein angegebener
+Monat ohne offene Miete ist ein Fehler, dann wird keine der Zahlungen gebucht.
 
 ### Gemeinsame Gruppen
 

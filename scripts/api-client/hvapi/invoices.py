@@ -15,6 +15,9 @@ SERIES_FIELD = "invoice_series_id"
 # Pflichtfelder von PUT /invoices/{id}, aus der vorhandenen Rechnung übernommen.
 INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 
+# Mietzahlung mit Monat: (datum, monat).
+RENT_PAYMENT_PARTS = 2
+
 # Datensätze, die einen Beleg haben können, und ihr API-Pfad (…/{id}/file).
 FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Umbuchung": "/account-transfers"}
 # Rechnungen haben beliebig viele Belege: POST /invoices/{id}/receipts fügt einen hinzu.
@@ -212,15 +215,28 @@ class Invoices(Base):
             for share in amounts]}
 
     def rent_payments(self, lease: Record, dates) -> bool:
-        """Eingegangene Mietzahlungen nach Zahlungsdatum; den bezahlten Monat bestimmt
-        die Anwendung. Zahlungen ohne offene Miete werden im Bericht genannt."""
+        """Eingegangene Mietzahlungen. Ein Eintrag ist ein Datum oder (datum, monat) mit
+        monat als "JJJJ-MM" – nur nötig, wenn die Anwendung den bezahlten Monat nicht
+        eindeutig bestimmen kann. Zahlungen ohne offene Miete werden im Bericht genannt."""
         dates = list(dates)
         return self.session.apply("Mietzahlungen", f"{lease.label} ({len(dates)})", [lease],
                                   lambda: self._book_rent(lease, dates))
 
     def _book_rent(self, lease: Record, dates: list) -> None:
-        results = self.client.post(f"/leases/{lease.id}/rent-payments/book", {"booking_dates": dates})
+        if any(isinstance(entry, (list, tuple)) for entry in dates):
+            body = {"payments": [self._rent_payment(entry) for entry in dates]}
+        else:
+            body = {"booking_dates": dates}
+        results = self.client.post(f"/leases/{lease.id}/rent-payments/book", body)
         unmatched = [result["booking_date"] for result in results if result.get("rent_payment") is None]
         if unmatched:
             self.session.report.out(
                 f"{'Hinweis':>12}  Mietzahlungen {lease.label}: keine offene Miete für {', '.join(unmatched)}")
+
+    @staticmethod
+    def _rent_payment(entry) -> dict:
+        if not isinstance(entry, (list, tuple)):
+            return {"booking_date": entry}
+        if len(entry) != RENT_PAYMENT_PARTS:
+            raise DataError(f"Mietzahlung {entry!r}: erwartet (datum, monat)")
+        return without_none({"booking_date": entry[0], "month": entry[1]})

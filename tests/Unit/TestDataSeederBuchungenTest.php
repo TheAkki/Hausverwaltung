@@ -10,6 +10,7 @@ use App\Models\RentPayment;
 use App\Models\SettlementClaim;
 use Database\Seeders\CostCategorySeeder;
 use Database\Seeders\TestDataSeeder;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Covers SeedsBuchungen: the "Buchungen" block, a parallel entry point to
@@ -1016,6 +1017,99 @@ class TestDataSeederBuchungenTest extends TestDataSeederTestCase
 
         $this->assertNotNull($january);
         $this->assertSame('2026-01-03', $this->bookingDateOf($january));
+    }
+
+    // KI-generiert: "Datum" + "Monat" bezahlt den angegebenen Monat (Regel c).
+    public function test_a_zahlung_with_monat_pays_that_month(): void
+    {
+        $lease = $this->seedFixture(<<<'YAML'
+        Buchungen:
+            Verwaltungsgruppe-1:
+                Verwaltungseinheit-1:
+                    Mieteinheit-1:
+                        Mietvertrag-1:
+                            Zahlungen:
+                                - 2.4.2026
+                                - Datum: 2.4.2026
+                                  Monat: 28.2.2026
+                                - Datum: 2.4.2026
+                                  Monat: 1.03.2026
+                                - Datum: 2.4.2026
+                                  Monat: 2026-01-15
+        YAML);
+
+        $this->assertSame([
+            '2026-01-01' => '2026-04-02', '2026-02-01' => '2026-04-02', '2026-03-01' => '2026-04-02', '2026-04-01' => '2026-04-02',
+        ], $this->bookedMonths($lease));
+    }
+
+    // KI-generiert: Ohne "Monat" bezahlt dasselbe Datum ein zweites Mal die älteste offene Miete (Regel b).
+    public function test_the_same_zahlung_twice_pays_the_oldest_open_rent(): void
+    {
+        $lease = $this->seedFixture(<<<'YAML'
+        Buchungen:
+            Verwaltungsgruppe-1:
+                Verwaltungseinheit-1:
+                    Mieteinheit-1:
+                        Mietvertrag-1:
+                            Zahlungen:
+                                - 3.2.2026
+                                - 2.4.2026
+                                - 2.4.2026
+        YAML);
+
+        $this->assertSame(['2026-01-01' => '2026-04-02', '2026-02-01' => '2026-02-03', '2026-04-01' => '2026-04-02'], $this->bookedMonths($lease));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function invalidZahlungen(): array
+    {
+        return [
+            'Monat als Text' => ["- Datum: 2.4.2026\n  Monat: Juli", 'vollständiges Datum'],
+            'Monat ohne Tag' => ["- Datum: 2.4.2026\n  Monat: 7.2026", 'vollständiges Datum'],
+            'Monat ohne Tag, als Text' => ["- Datum: 2.4.2026\n  Monat: \"07.2026\"", 'vollständiges Datum'],
+            'Tag gibt es nicht' => ["- Datum: 2.4.2026\n  Monat: 31.2.2026", 'vollständiges Datum'],
+            'Monat 13' => ["- Datum: 2.4.2026\n  Monat: 1.13.2026", 'vollständiges Datum'],
+            'Monat außerhalb des Vertrags' => ["- Datum: 2.4.2026\n  Monat: 1.7.2020", '07.2020'],
+            'Monat zweimal' => ["- Datum: 2.4.2026\n  Monat: 1.1.2026\n- Datum: 5.4.2026\n  Monat: 31.1.2026", 'schon gebucht'],
+            'unbekannter Schlüssel' => ["- Datum: 2.4.2026\n  Monta: 1.1.2026", 'Monta'],
+            'ohne Datum' => ['- Monat: 1.1.2026', 'kein gültiges Datum'],
+            'Datum als Liste' => ["- Datum:\n    - 2.4.2026", 'kein gültiges Datum'],
+            'Monat als Liste' => ["- Datum: 2.4.2026\n  Monat:\n    - 1.1.2026", 'vollständiges Datum'],
+        ];
+    }
+
+    // KI-generiert: Ein fehlerhafter Eintrag mit "Monat" bricht das Seeden mit Meldung ab.
+    #[DataProvider('invalidZahlungen')]
+    public function test_an_invalid_zahlung_with_monat_aborts_seeding(string $entries, string $message): void
+    {
+        $entries = implode("\n", array_map(fn ($line) => str_repeat(' ', 32).$line, explode("\n", $entries)));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->seedFixture(<<<YAML
+        Buchungen:
+            Verwaltungsgruppe-1:
+                Verwaltungseinheit-1:
+                    Mieteinheit-1:
+                        Mietvertrag-1:
+                            Zahlungen:
+        {$entries}
+        YAML);
+    }
+
+    /**
+     * @return array<string, string> Monat => Buchungsdatum der gebuchten Mieten
+     */
+    private function bookedMonths(Lease $lease): array
+    {
+        return RentPayment::whereIn('lease_interval_id', $lease->leaseIntervals->modelKeys())->whereNotNull('booking_date')
+            ->orderBy('period_date')->get()
+            ->mapWithKeys(fn (RentPayment $payment) => [$payment->period_date->toDateString() => $payment->booking_date->toDateString()])
+            ->all();
     }
 
     public function test_a_forderung_creates_a_settlement_claim_pinned_to_the_referenced_abrechnungsintervall(): void

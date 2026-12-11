@@ -274,6 +274,17 @@ Account-1:
     Dateien: dokumente/selbstauskunft.pdf
 ```
 
+**Mieteingänge:** Unter `Zahlungen` eines Mietvertrags steht je eingegangener Miete das Zahlungsdatum. Welchen Monat sie bezahlt, ergibt sich von selbst: Eine Zahlung kurz vor dem Zahltag (höchstens 15 Tage) gilt für den Folgemonat, sonst für ihren Monat. Ist dieser Monat schon bezahlt, etwa weil zwei Mieten am selben Tag kamen, oder ist der Mietvertrag schon beendet, bezahlt sie die älteste offene Miete bis zum Zahlungsdatum. Nur wenn das nicht passt, gibst du den Monat an:
+
+```yaml
+          Zahlungen:
+            - 2.10.2023
+            - Datum: 2.10.2023
+              Monat: 1.7.2023   # verspätete Juli-Miete
+```
+
+`Monat` ist ein vollständiges Datum; es zählt sein Monat (`1.7.2023`, `5.07.2023` und `30.7.2023` meinen alle Juli 2023). Ein angegebener Monat ohne offene Miete bricht den Seed ab.
+
 **Teilzahlungen:** Wird eine einmalige Rechnung in mehreren Teilen bezahlt, stehen die Zahlungen als `Buchung-0`, `Buchung-1`, … unter der Rechnung, jeweils mit `Datum`, `Betrag` und optional `Konto` (sonst das `Konto` der Rechnung bzw. das Defaultkonto) – ohne Kategorie, auch wenn die Rechnung auf mehrere Kategorien aufgeteilt ist (`Betrag-n`/`Kategorie-n` sind hier ein Fehler). Ein nicht bezahlter Rest bleibt offen; mehr als der Rechnungsbetrag ist ein Fehler, außer mit `Betragsüberprüfung: false`. Bei wiederkehrenden Rechnungen setzt eine `Buchung-*` mit `Betrag-n` die Aufteilung ihres Termins und bezahlt die Summe; auch sie darf ein eigenes `Konto` haben. Eine Abbuchung gehört zum nächstgelegenen noch offenen Termin.
 
 Unter `Zuordnung` darf jede Kategorie nur einmal vorkommen: Zwei `Kategorie-n` mit derselben Kategorie brechen den Seed ab – fasse ihre Beträge zu einem `Betrag-n` zusammen. Nur eine `Buchung-*` darf eine Kategorie auf mehrere Abrechnungsintervalle aufteilen; dann braucht jeder Anteil sein eigenes `Abrechnungsintervall-n`.
