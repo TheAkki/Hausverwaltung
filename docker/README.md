@@ -41,6 +41,11 @@ Immer mit `docker compose exec -u www-data app php artisan …` aufrufen.
   Konto bekommen. Der Administrator entsteht nur über diesen Befehl.
 - **Passwort vergessen:** Ohne eingerichteten Mailversand hilft
   `hv:admin --reset-password` bzw. für andere Konten `hv:password <E-Mail>`.
+- **Registrierung abschalten:** Mit `HV_REGISTRATION_ENABLED=false` in der `.env` kann
+  sich niemand mehr selbst ein Konto anlegen. `/register` antwortet dann mit 404, und
+  der Link auf der Startseite verschwindet. Neue Benutzer legt nur der Administrator an
+  (**Benutzer** → **Neuer Benutzer** oder `POST /api/users`). Für einen öffentlich
+  erreichbaren Server empfohlen; nach der Änderung `docker compose up -d` ausführen.
 - **Andere Adresse:** Wird `ADMIN_EMAIL` später geändert, legt `hv:admin` ein Konto für
   die neue Adresse an. Das alte Konto bleibt als normaler Benutzer bestehen.
 

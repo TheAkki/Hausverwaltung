@@ -23,9 +23,11 @@
                         <a href="{{ route('login') }}" class="px-5 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-700">
                             {{ __('Anmelden') }}
                         </a>
-                        <a href="{{ route('register') }}" class="px-5 py-2 border border-gray-300 rounded-md text-sm font-medium hover:bg-gray-50">
-                            {{ __('Registrieren') }}
-                        </a>
+                        @if (\App\Http\Middleware\EnsureRegistrationEnabled::enabled())
+                            <a href="{{ route('register') }}" class="px-5 py-2 border border-gray-300 rounded-md text-sm font-medium hover:bg-gray-50">
+                                {{ __('Registrieren') }}
+                            </a>
+                        @endif
                     @endauth
                 </div>
 

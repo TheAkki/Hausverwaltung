@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\RegistrationSetting;
 
 return [
 
@@ -118,5 +119,18 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Selbstregistrierung
+    |--------------------------------------------------------------------------
+    |
+    | Ob sich jeder über /register selbst ein Konto anlegen darf
+    | (HV_REGISTRATION_ENABLED, Standard: true). Mit false liefert /register 404 und
+    | nur der Administrator legt neue Benutzer an (siehe App\Support\RegistrationSetting).
+    |
+    */
+
+    'registration_enabled' => RegistrationSetting::enabled(env(RegistrationSetting::ENVIRONMENT_VARIABLE)),
 
 ];

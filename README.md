@@ -101,6 +101,14 @@ werden muss; mit `--reset-password` ein neues für ein vorhandenes Konto):
 php artisan hv:admin
 ```
 
+Ist die Anwendung öffentlich erreichbar, die Selbstregistrierung abschalten. Dann legt
+nur der Administrator neue Benutzer an (Benutzerverwaltung oder `POST /api/users`), und
+`/register` antwortet mit 404:
+
+```dotenv
+HV_REGISTRATION_ENABLED=false
+```
+
 Datenbankserver statt SQLite: `DB_CONNECTION` (`mysql`, `mariadb` oder `pgsql`) sowie
 `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` und `DB_PASSWORD` eintragen, dann
 `php artisan migrate`.

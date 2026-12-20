@@ -14,6 +14,8 @@ Hat ein anderes Konto sein Passwort vergessen und ist kein Mailversand eingerich
 
 Alternativ kannst du dich über **Registrieren** einen eigenen Account anlegen. Dafür werden ein Name, eine gültige E-Mail-Adresse und ein Passwort benötigt. Beim Anlegen wird automatisch eine eigene Benutzergruppe („Gruppe von [Name]“) erzeugt, in der du als Administrator eingetragen bist.
 
+Ist die Einstellung `HV_REGISTRATION_ENABLED=false` gesetzt, fehlt **Registrieren** auf der Startseite, und `/register` ist nicht erreichbar. Neue Konten legt dann nur der Administrator unter **Benutzer** an (oder per API mit `POST /api/users`). Das empfiehlt sich, wenn die Anwendung öffentlich erreichbar ist.
+
 Die Bilder in dieser Anleitung zeigen frei erfundene Beispieldaten.
 
 ![Übersicht nach dem Anmelden](screenshots/dashboard.png)

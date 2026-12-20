@@ -32,6 +32,9 @@ Branch `main`.
   `php artisan hv:admin` anlegen. Die Adresse ist für alle anderen Wege (Registrierung,
   Profil, API) gesperrt. Bei Verdacht auf einen fremden Zugriff beendet
   `php artisan hv:admin --reset-password` alle Anmeldungen und Tokens des Kontos.
+- **Registrierung:** Ist der Server öffentlich erreichbar, `HV_REGISTRATION_ENABLED=false`
+  setzen. Dann kann sich niemand selbst ein Konto anlegen; neue Benutzer legt nur der
+  Administrator an.
 - **Kein Entwicklungs-Seeder:** `php artisan db:seed` ohne `--class` nicht auf einem
   erreichbaren Server ausführen. Er legt Testkonten mit bekannten Passwörtern an.
 - **Updates:** Abhängigkeiten aktuell halten und regelmäßig `composer audit` und

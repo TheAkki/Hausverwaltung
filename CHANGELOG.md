@@ -246,6 +246,11 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   erzwungenen Passwortwechsel ist das bisherige Passwort anzugeben. `php artisan
   hv:password <E-Mail>` setzt ein neues Startpasswort für ein beliebiges Konto. Die Adresse ist für
   Registrierung, Profil und API gesperrt.
+- **Selbstregistrierung abschaltbar:** Mit `HV_REGISTRATION_ENABLED=false` antwortet
+  `/register` mit 404, und die Startseite zeigt keinen Link mehr dorthin. Neue Benutzer
+  legt dann nur der Administrator an (Weboberfläche und `POST /api/users`). Ohne die
+  Einstellung bleibt die Registrierung wie bisher offen; ein unbekannter Wert bricht den
+  Start mit einer Meldung ab.
 - **REST-API:** mit OpenAPI-Dokumentation (`/api-docs`) und Python-Client für den
   Datenimport. Gemeinsame Gruppen legt der Anwender dort selbst an
   (`hv.group(..., create=True)`).
