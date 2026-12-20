@@ -56,7 +56,7 @@ class ViewerReadAccessTest extends TestCase
 
         $this->actingAs($this->viewer)->get(route($route, $model))
             ->assertOk()
-            ->assertDontSee(route($editRoute, $model), false);
+            ->assertDontSee('="'.route($editRoute, $model), false);
     }
 
     #[DataProvider('detailPages')]
@@ -83,16 +83,16 @@ class ViewerReadAccessTest extends TestCase
 
         $this->actingAs($this->viewer)->get(route('management-groups.show', $managementGroup))
             ->assertOk()
-            ->assertDontSee(route('management-units.create', ['management_group_id' => $managementGroup->id]), false)
-            ->assertDontSee(route('billing-intervals.create', ['management_group_id' => $managementGroup->id]), false)
-            ->assertDontSee(route('maintenance-contracts.create', ['management_group_id' => $managementGroup->id]), false)
-            ->assertDontSee(route('maintenance-contracts.edit', $this->records['maintenanceContract']), false)
-            ->assertDontSee(route('accounts.create', ['management_group_id' => $managementGroup->id]), false)
+            ->assertDontSee('="'.route('management-units.create', ['management_group_id' => $managementGroup->id]), false)
+            ->assertDontSee('="'.route('billing-intervals.create', ['management_group_id' => $managementGroup->id]), false)
+            ->assertDontSee('="'.route('maintenance-contracts.create', ['management_group_id' => $managementGroup->id]), false)
+            ->assertDontSee('="'.route('maintenance-contracts.edit', $this->records['maintenanceContract']), false)
+            ->assertDontSee('="'.route('accounts.create', ['management_group_id' => $managementGroup->id]), false)
             ->assertDontSee(__('Konto wirklich löschen?'), false)
-            ->assertDontSee(route('account-transfers.store'), false)
-            ->assertDontSee(route('account-transfers.edit', $this->records['accountTransfer']), false)
-            ->assertDontSee(route('management-groups.cost-categories.update', [$managementGroup, $this->records['costCategory']]), false)
-            ->assertDontSee(route('management-groups.landlord.edit', $managementGroup), false)
+            ->assertDontSee('="'.route('account-transfers.store'), false)
+            ->assertDontSee('="'.route('account-transfers.edit', $this->records['accountTransfer']), false)
+            ->assertDontSee('="'.route('management-groups.cost-categories.update', [$managementGroup, $this->records['costCategory']]), false)
+            ->assertDontSee('="'.route('management-groups.landlord.edit', $managementGroup), false)
             ->assertSee('data-allocation-key', false)
             ->assertSee(route('management-groups.tax-overview', $managementGroup), false);
     }
@@ -103,14 +103,14 @@ class ViewerReadAccessTest extends TestCase
 
         $this->actingAs($this->viewer)->get(route('leases.show', $lease))
             ->assertOk()
-            ->assertDontSee(route('lease-intervals.create', ['lease_id' => $lease->id]), false)
-            ->assertDontSee(route('lease-intervals.edit', $this->records['leaseInterval']), false)
-            ->assertDontSee(route('rent-payments.update', $this->records['rentPayment']), false)
-            ->assertDontSee(route('settlement-claims.update', $this->records['settlementClaim']), false)
-            ->assertDontSee(route('settlement-claims.destroy', $this->records['settlementClaim']), false)
-            ->assertDontSee(route('leases.documents.store', $lease), false)
-            ->assertDontSee(route('leases.document-checks.update', $lease), false)
-            ->assertDontSee(route('lease-documents.destroy', $this->records['leaseDocument']), false)
+            ->assertDontSee('="'.route('lease-intervals.create', ['lease_id' => $lease->id]), false)
+            ->assertDontSee('="'.route('lease-intervals.edit', $this->records['leaseInterval']), false)
+            ->assertDontSee('="'.route('rent-payments.update', $this->records['rentPayment']), false)
+            ->assertDontSee('="'.route('settlement-claims.update', $this->records['settlementClaim']), false)
+            ->assertDontSee('="'.route('settlement-claims.destroy', $this->records['settlementClaim']), false)
+            ->assertDontSee('="'.route('leases.documents.store', $lease), false)
+            ->assertDontSee('="'.route('leases.document-checks.update', $lease), false)
+            ->assertDontSee('="'.route('lease-documents.destroy', $this->records['leaseDocument']), false)
             ->assertSee(route('files.lease-document', $this->records['leaseDocument']), false);
     }
 
@@ -120,11 +120,11 @@ class ViewerReadAccessTest extends TestCase
 
         $this->actingAs($this->viewer)->get(route('invoices.show', $invoice))
             ->assertOk()
-            ->assertDontSee(route('costs.update', $this->records['cost']), false)
-            ->assertDontSee(route('costs.destroy', $this->records['cost']), false)
-            ->assertDontSee(route('costs.store'), false)
-            ->assertDontSee(route('invoice-payments.update', $this->records['invoicePayment']), false)
-            ->assertDontSee(route('invoices.payments.store', $invoice), false)
+            ->assertDontSee('="'.route('costs.update', $this->records['cost']), false)
+            ->assertDontSee('="'.route('costs.destroy', $this->records['cost']), false)
+            ->assertDontSee('="'.route('costs.store'), false)
+            ->assertDontSee('="'.route('invoice-payments.update', $this->records['invoicePayment']), false)
+            ->assertDontSee('="'.route('invoices.payments.store', $invoice), false)
             ->assertSee('data-payment-readonly', false)
             ->assertSee('Leser-Kategorie');
     }
@@ -146,13 +146,13 @@ class ViewerReadAccessTest extends TestCase
     {
         $this->actingAs($this->viewer)->get(route('tenants.show', $this->records['tenant']))
             ->assertOk()
-            ->assertDontSee(route('tenants.documents.store', $this->records['tenant']), false)
-            ->assertDontSee(route('tenant-documents.destroy', $this->records['tenantDocument']), false);
+            ->assertDontSee('="'.route('tenants.documents.store', $this->records['tenant']), false)
+            ->assertDontSee('="'.route('tenant-documents.destroy', $this->records['tenantDocument']), false);
 
         $this->actingAs($this->viewer)->get(route('invoice-issuers.show', $this->records['invoiceIssuer']))
             ->assertOk()
-            ->assertDontSee(route('invoice-issuer-accounts.edit', $this->records['invoiceIssuerAccount']), false)
-            ->assertDontSee(route('invoice-issuer-accounts.create', ['invoice_issuer_id' => $this->records['invoiceIssuer']->id]), false);
+            ->assertDontSee('="'.route('invoice-issuer-accounts.edit', $this->records['invoiceIssuerAccount']), false)
+            ->assertDontSee('="'.route('invoice-issuer-accounts.create', ['invoice_issuer_id' => $this->records['invoiceIssuer']->id]), false);
     }
 
     public function test_a_viewer_may_read_the_balance_bookings_but_not_add_one(): void
@@ -161,8 +161,8 @@ class ViewerReadAccessTest extends TestCase
 
         $this->actingAs($this->viewer)->get(route('balance-bookings.index', $managementGroup))
             ->assertOk()
-            ->assertDontSee(route('balance-bookings.store', $managementGroup), false)
-            ->assertDontSee(route('balance-bookings.edit', $this->records['balanceBooking']), false);
+            ->assertDontSee('="'.route('balance-bookings.store', $managementGroup), false)
+            ->assertDontSee('="'.route('balance-bookings.edit', $this->records['balanceBooking']), false);
 
         $this->actingAs($this->owner)->get(route('balance-bookings.index', $managementGroup))
             ->assertOk()
@@ -173,8 +173,8 @@ class ViewerReadAccessTest extends TestCase
     {
         $this->actingAs($this->viewer)->get(route('management-units.show', $this->records['managementUnit']))
             ->assertOk()
-            ->assertDontSee(route('settlement-claims.create', ['rental_unit_id' => $this->records['vacantUnit']->id]), false)
-            ->assertDontSee(route('rental-units.create', ['management_unit_id' => $this->records['managementUnit']->id]), false);
+            ->assertDontSee('="'.route('settlement-claims.create', ['rental_unit_id' => $this->records['vacantUnit']->id]), false)
+            ->assertDontSee('="'.route('rental-units.create', ['management_unit_id' => $this->records['managementUnit']->id]), false);
     }
 
     public function test_a_viewer_may_create_the_billing_statement_as_preview_pdf_and_zip(): void

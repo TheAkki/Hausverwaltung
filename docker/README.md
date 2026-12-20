@@ -24,16 +24,22 @@ docker compose exec -u www-data app php artisan hv:admin
 ```
 
 Der Befehl legt das Konto für die Adresse aus `ADMIN_EMAIL` an und zeigt **einmalig** ein
-zufälliges Startpasswort. Melde dich damit unter `APP_URL` an (Standard
-http://localhost:8080). Beim ersten Login musst du ein eigenes Passwort vergeben.
+zufälliges Startpasswort. Melde dich damit unter http://localhost:8080 an (bzw. dem
+Port aus `APP_PORT`). Beim ersten Login musst du ein eigenes Passwort vergeben.
 
 Für den Zugriff von anderen Geräten im Heimnetz oder aus dem Internet siehe
 [Betriebsarten](#betriebsarten).
 
 ## Betriebsarten
 
-Wer die Anwendung erreichen kann, bestimmen `APP_BIND` und `APP_URL` in der `.env`. Beide
-Varianten stehen fertig in [.env.docker.example](../.env.docker.example).
+Wer die Anwendung erreichen kann, bestimmt `APP_BIND` in der `.env`. Beide Varianten
+stehen fertig in [.env.docker.example](../.env.docker.example).
+
+Die Anwendung erzeugt nur relative Links und Weiterleitungen (`/invoices` statt
+`http://hostname:9090/invoices`). Sie funktioniert deshalb unter jeder Adresse, mit der
+man sie aufruft: über `localhost`, über Name oder IP des Servers und hinter einem Reverse
+Proxy, auch mehrere davon gleichzeitig. Die Adresse muss dafür nirgends eingetragen
+werden. Nur Links in E-Mails brauchen sie (siehe [Passwort vergessen](#administrator)).
 
 > **Wichtig:** Von Docker freigegebene Ports umgehen die Firewall des Hosts (z. B. ufw).
 > Was auf `0.0.0.0` freigegeben ist, ist von überall erreichbar, wo der Rechner
@@ -44,7 +50,6 @@ Varianten stehen fertig in [.env.docker.example](../.env.docker.example).
 | Einstellung | Nur dieser Rechner | Auch andere Geräte im Heimnetz |
 |---|---|---|
 | `APP_BIND` | `127.0.0.1` (Standard) | `0.0.0.0` |
-| `APP_URL` | `http://localhost:${APP_PORT}` | `http://<Name oder IP des Servers>:${APP_PORT}` |
 | `SESSION_SECURE_COOKIE` | `false` | `false` |
 | `TRUSTED_PROXIES` | leer | leer |
 
@@ -59,10 +64,11 @@ selbst ist aus dem Netz nicht erreichbar.
 
 ```dotenv
 APP_BIND=127.0.0.1
-APP_URL=https://hausverwaltung.example.org
 SESSION_SECURE_COOKIE=true
 TRUSTED_PROXIES=docker-gateway
 HV_REGISTRATION_ENABLED=false
+# nur für Links in E-Mails ("Passwort vergessen"):
+APP_URL=https://hausverwaltung.example.org
 ```
 
 1. Module einschalten: `sudo a2enmod proxy proxy_http headers`
@@ -91,7 +97,8 @@ eingetragenen Adressen:
   die Login-Sperre umgehen.
 - Ist `TRUSTED_PROXIES` gesetzt, muss `APP_BIND=127.0.0.1` sein. Sonst bricht der Start
   ab, aus demselben Grund.
-- `X-Forwarded-Host` wertet die Anwendung nie aus. Links entstehen immer aus `APP_URL`.
+- `X-Forwarded-Host` wertet die Anwendung nie aus. Sie braucht ihn nicht, weil alle Links
+  relativ sind.
 
 ## Administrator
 
@@ -106,7 +113,13 @@ Immer mit `docker compose exec -u www-data app php artisan …` aufrufen.
 - **Reservierte Adresse:** Die Adresse aus `ADMIN_EMAIL` kann sich niemand über
   **Registrieren** holen. Auch per Profil, Benutzerverwaltung oder API kann sie kein
   Konto bekommen. Der Administrator entsteht nur über diesen Befehl.
-- **Passwort vergessen:** Ohne eingerichteten Mailversand hilft
+- **Passwort vergessen:** Den Link dazu auf der Anmeldeseite gibt es nur, wenn `APP_URL`
+  gesetzt ist, die Adresse der Anwendung ohne Pfad (z. B.
+  `APP_URL=https://hausverwaltung.example.org`). Daraus entsteht der Link in der E-Mail.
+  Aus der Anfrage wird er nie gebildet: Sonst könnte ein Angreifer mit gefälschtem
+  `Host`-Header einen Reset auslösen und den Link samt Token auf seinen Server lenken.
+  Ohne `APP_URL` antworten `/forgot-password` und `/reset-password` mit 404. Ohne
+  eingerichteten Mailversand (`MAIL_MAILER=log`) oder ohne `APP_URL` hilft
   `hv:admin --reset-password` bzw. für andere Konten `hv:password <E-Mail>`.
 - **Registrierung abschalten:** Mit `HV_REGISTRATION_ENABLED=false` in der `.env` kann
   sich niemand mehr selbst ein Konto anlegen. `/register` antwortet dann mit 404, und
@@ -132,21 +145,17 @@ Nicht überschreiben lassen sich die Werte, die im Docker-Betrieb fest sind: `AP
 (production), `APP_DEBUG` (aus), Logs nach stderr sowie Sitzungen, Cache und Warteschlange
 in der Datenbank.
 
-**Port und Adresse:** Den Port änderst du nur bei `APP_PORT`. `APP_URL` übernimmt ihn
-über `${APP_PORT}`:
+**Port und Adresse:** Den Port auf dem Host änderst du bei `APP_PORT`, die Freigabe ins
+Heimnetz mit `APP_BIND`:
 
 ```dotenv
 APP_BIND=0.0.0.0
-APP_PORT=8181
-APP_URL=http://msi-box:${APP_PORT}
+APP_PORT=9090
 ```
 
-Alle Links und Weiterleitungen entstehen aus `APP_URL` (`APP_FORCE_URL` ist im Image
-fest eingeschaltet). Der Host muss deshalb der sein, den du im Browser eingibst: `localhost`
-nur auf demselben Rechner, sonst Name oder IP des Servers. Hinter einem Reverse Proxy mit
-HTTPS trägst du die öffentliche Adresse ohne Port ein (`https://hausverwaltung.example.org`).
-`APP_PORT` bestimmt dann nur noch, wo der Proxy den Container erreicht. Hintergrund: nginx
-in Debian reicht aus Sicherheitsgründen nur den Hostnamen ohne Port an PHP weiter.
+Danach ist die Anwendung zum Beispiel unter `http://hostname:9090` und unter
+`http://<IP des Servers>:9090` erreichbar. `APP_URL` brauchst du dafür nicht, nur für Links
+in E-Mails (siehe [Passwort vergessen](#administrator)).
 
 Im Container lauscht nginx auf `0.0.0.0:8080`. Ein anderer Port im Container ist mit
 `PORT` möglich (ab 1024), wird aber selten gebraucht. Der Port auf dem Host bleibt
@@ -183,6 +192,10 @@ nginx lauscht im Container auf 8080 statt 80. Beim Update deshalb die neue
 `APP_BIND=0.0.0.0` in der `.env`. Eine eigene Compose-Datei mit `…:80` muss auf `…:8080`
 geändert werden. Ein Volume aus früheren Versionen funktioniert weiter: Seine Dateien
 gehören schon `www-data`.
+
+`APP_URL` darf in der `.env` bleiben, wird aber nur noch für Links in E-Mails verwendet.
+Sie muss mit `http://` oder `https://` beginnen und darf keinen Pfad enthalten, sonst
+bricht der Start mit einer Meldung ab. Ohne `APP_URL` verschwindet „Passwort vergessen“.
 
 ## Image selbst bauen
 

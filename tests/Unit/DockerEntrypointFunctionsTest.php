@@ -336,6 +336,42 @@ class DockerEntrypointFunctionsTest extends TestCase
     // --- APP_KEY ---------------------------------------------------------------
 
     // KI-generiert
+    public function test_a_valid_configuration_passes_quietly(): void
+    {
+        $this->fake('php', 'echo "$*" > "$PWD/php.log"; echo "The application environment is [production]."');
+
+        $this->assertSame('', $this->assertSucceeds($this->probe('CONFIGURATION_ERRORS="$PWD/config.err"; check_configuration')));
+        $this->assertSame("artisan env --no-ansi\n", file_get_contents($this->work.'/php.log'));
+        $this->assertFileDoesNotExist($this->work.'/config.err');
+    }
+
+    // KI-generiert
+    public function test_an_invalid_setting_stops_the_start_with_its_message(): void
+    {
+        // So gibt artisan eine Ausnahme aus der Konfiguration aus: auf stdout, eingerahmt.
+        $this->fake('php', 'printf "\\n%s\\n%s\\n%s\\n" "In MailUrl.php line 106:" "      " "  APP_URL: \\"hostname:9090\\" muss mit http:// oder https:// beginnen.  "; exit 1');
+
+        $process = $this->probe('CONFIGURATION_ERRORS="$PWD/config.err"; check_configuration');
+
+        $this->assertFailsWith($process, 'Ungültige Einstellung in der .env (siehe oben).');
+        $this->assertStringContainsString("In MailUrl.php line 106:\nAPP_URL: \"hostname:9090\" muss mit http:// oder https:// beginnen.\nFEHLER: ", $process->getErrorOutput());
+        $this->assertFileDoesNotExist($this->work.'/config.err');
+    }
+
+    // KI-generiert
+    public function test_a_fatal_error_is_shown_without_its_stack_trace(): void
+    {
+        $this->fake('php', 'printf "%s\\n" "PHP Fatal error:  Uncaught InvalidArgumentException: TRUSTED_PROXIES: \\"*\\" vertraut jedem Absender." "Stack trace:" "#0 /var/www/html/config/trustedproxy.php(7)" >&2; exit 255');
+
+        $process = $this->probe('CONFIGURATION_ERRORS="$PWD/config.err"; check_configuration');
+
+        $this->assertFailsWith($process, 'Ungültige Einstellung in der .env (siehe oben).');
+        $this->assertStringContainsString('TRUSTED_PROXIES: "*" vertraut jedem Absender.', $process->getErrorOutput());
+        $this->assertStringNotContainsString('Stack trace', $process->getErrorOutput());
+        $this->assertStringNotContainsString('#0 ', $process->getErrorOutput());
+    }
+
+    // KI-generiert
     public function test_a_given_app_key_is_kept(): void
     {
         $this->fake('php', 'exit 99');

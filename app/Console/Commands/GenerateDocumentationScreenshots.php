@@ -35,6 +35,9 @@ class GenerateDocumentationScreenshots extends Command
 
     private const DISK = 'docs_demo';
 
+    /** Vite-Ausgabe unter public/; im HTML als "/build/…" verlinkt. */
+    private const BUILD_DIRECTORY = 'build';
+
     /** Seite => Route und Parameter (aus den Beispieldaten). */
     private const PAGES = [
         'dashboard' => 'dashboard',
@@ -152,6 +155,6 @@ class GenerateDocumentationScreenshots extends Command
      */
     private function localAssets(string $html): string
     {
-        return str_replace(rtrim(url('/'), '/').'/build/', 'file://'.public_path('build').'/', $html);
+        return str_replace('"'.asset(self::BUILD_DIRECTORY).'/', '"file://'.public_path(self::BUILD_DIRECTORY).'/', $html);
     }
 }

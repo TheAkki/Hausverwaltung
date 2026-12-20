@@ -10,6 +10,8 @@ APP_KEY_FILE="${APP_KEY_FILE:-$APP_DIR/storage/app/.app_key}"
 SQLITE_DEFAULT_FILE="$APP_DIR/storage/app/database.sqlite"
 DATABASE_READY_SCRIPT=/usr/local/lib/hausverwaltung/database-ready.php
 DATABASE_READY_ERRORS=/tmp/database-ready.err
+# Ausgabe der Probe, ob Laravel mit den Einstellungen aus der .env startet.
+CONFIGURATION_ERRORS=/tmp/configuration.err
 # Wie lange auf einen Datenbankserver gewartet wird (Sekunden).
 DB_WAIT_INTERVAL=2
 MYSQL_DEFAULT_PORT=3306
@@ -125,6 +127,21 @@ configure_trusted_proxies() {
     fi
     export TRUSTED_PROXIES
     echo "Vertraue X-Forwarded-For/-Proto von: $TRUSTED_PROXIES"
+}
+
+# Lädt die Konfiguration einmal (APP_URL, TRUSTED_PROXIES, HV_REGISTRATION_ENABLED …).
+# Eine ungültige Einstellung bricht so sofort mit ihrer Meldung ab, statt später
+# als scheinbar nicht erreichbare Datenbank zu erscheinen.
+check_configuration() {
+    if ! php artisan env --no-ansi > "$CONFIGURATION_ERRORS" 2>&1; then
+        # artisan rahmt die Meldung mit Leerzeichen ein; nur die Textzeilen zeigen,
+        # ohne Stacktrace.
+        sed -e '/^Stack trace:/,$d' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' \
+            "$CONFIGURATION_ERRORS" >&2
+        rm -f "$CONFIGURATION_ERRORS"
+        fail "Ungültige Einstellung in der .env (siehe oben)."
+    fi
+    rm -f "$CONFIGURATION_ERRORS"
 }
 
 ensure_app_key() {

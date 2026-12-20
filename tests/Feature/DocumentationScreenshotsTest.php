@@ -46,7 +46,10 @@ class DocumentationScreenshotsTest extends TestCase
         Process::assertRanTimes(fn (PendingProcess $process) => $process->command[0] === 'chromium-test' && str_contains(implode(' ', $process->command), '--screenshot='.$this->work.'/bilder/'), 9);
         $this->assertStringContainsString('Musterstraße 1', File::get($this->work.'/verwaltungsgruppe.html'));
         $this->assertStringContainsString('Hausmeister Winterdienst', File::get($this->work.'/nicht-zugeordnet.html'));
-        $this->assertStringNotContainsString(rtrim(url('/'), '/').'/build/', File::get($this->work.'/dashboard.html'));
+        // KI-generiert: Stylesheets und Skripte kommen von der Platte, nicht über "/build/…".
+        $dashboard = File::get($this->work.'/dashboard.html');
+        $this->assertStringNotContainsString('"/build/', $dashboard);
+        $this->assertStringContainsString('"file://'.public_path('build').'/assets/', $dashboard);
 
         $this->assertSame($connection, DB::getDefaultConnection());
         $this->assertSame($filesDisk, config('files.disk'));

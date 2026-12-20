@@ -92,9 +92,12 @@ Anwendungsschlüssel, richtet die Datenbank ein und baut die Oberfläche.
 Danach in der `.env` mindestens setzen:
 
 ```dotenv
-APP_URL=http://localhost:8000
 ADMIN_EMAIL=deine.adresse@example.org   # dieses Konto ist der Administrator
 ```
+
+`APP_URL` ist optional: Die Anwendung erzeugt nur relative Links und funktioniert unter
+jeder Adresse. Gebraucht wird sie nur für Links in E-Mails; ohne sie gibt es kein
+„Passwort vergessen“.
 
 Administrator anlegen (zeigt einmalig ein Startpasswort, das beim ersten Login geändert
 werden muss; mit `--reset-password` ein neues für ein vorhandenes Konto):

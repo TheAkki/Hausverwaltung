@@ -258,9 +258,7 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   sie mit `hv.personal_group()` aus, statt ihren Namen zu erraten.
 - **Oberfläche:** Deutsch und Englisch, Themes.
 - **Docker:** Image mit wählbarer Datenbank (SQLite, MySQL/MariaDB, PostgreSQL),
-  veröffentlicht als `ghcr.io/theakki/hausverwaltung` für amd64 und arm64. Links,
-  Weiterleitungen und Seitenlinks (Blättern in Listen) entstehen aus `APP_URL`, damit
-  ein abweichender Port erhalten bleibt.
+  veröffentlicht als `ghcr.io/theakki/hausverwaltung` für amd64 und arm64.
 - **Docker ohne root und gehärtet:** nginx, PHP-FPM und alle Befehle im Container laufen
   als `www-data`. nginx lauscht auf `0.0.0.0:8080` (einstellbar mit `PORT`, ab 1024),
   PHP-FPM nur auf `127.0.0.1`. `docker-compose.yml` setzt `no-new-privileges`,
@@ -276,5 +274,15 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   ist. `.env.docker.example` enthält fertige Blöcke für den Betrieb im Heimnetz und
   öffentlich hinter Apache mit HTTPS. Die Vorlage für Apache liegt in
   `docker/apache/hausverwaltung-proxy.conf`.
+- **Nur relative Links:** Links, Formulare, Weiterleitungen, Stylesheets und Skripte,
+  Seitenlinks beim Blättern (auch `next_page_url` & Co. der API) und signierte Links
+  beginnen mit `/` statt mit Schema, Host und Port. Dieselbe Installation funktioniert
+  so unter jeder Adresse – `localhost`, Name oder IP des Servers, hinter einem Reverse
+  Proxy, auch gleichzeitig. `back()` und das Rücksprungziel nach dem Login führen nie aus
+  der Anwendung hinaus. **Geändert:** `APP_URL` ist optional und dient nur noch den Links
+  in E-Mails; ohne `APP_URL` gibt es kein „Passwort vergessen“ (`/forgot-password` und
+  `/reset-password` antworten mit 404, Passwörter setzt `hv:password` zurück). Eine
+  unbrauchbare `APP_URL` (ohne `http://`/`https://`, mit Pfad) bricht den Start mit
+  einer Meldung ab. `APP_FORCE_URL` entfällt.
 - **GitHub Actions:** Tests bei jedem Pull Request; Versions-Tags bauen und
   veröffentlichen das Image automatisch.

@@ -8,10 +8,17 @@ use App\Models\ManagementUnit;
 use App\Models\PersonalAccessToken;
 use App\Models\RentalUnit;
 use App\Models\User;
-use App\Services\CanonicalUrl;
 use App\Services\OrphanedFiles;
+use App\Support\MailUrl;
+use App\Support\RelativeUrlGenerator;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Routing\UrlGenerator;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -22,12 +29,16 @@ use Laravel\Sanctum\Sanctum;
  */
 class AppServiceProvider extends ServiceProvider
 {
+    /** Laravels Standard für die Gültigkeit des Bestätigungslinks (auth.verification.expire). */
+    private const VERIFICATION_LINK_MINUTES = 60;
+
     /**
      * Register any application services.
      */
     public function register(): void
     {
-        //
+        // Nur relative Links und Weiterleitungen – die App braucht kein APP_URL.
+        $this->app->extend('url', fn (UrlGenerator $url) => RelativeUrlGenerator::from($url));
     }
 
     /**
@@ -51,13 +62,33 @@ class AppServiceProvider extends ServiceProvider
         // Letzte Token-Nutzung nur minutengenau speichern (siehe PersonalAccessToken).
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
-        // Links und Weiterleitungen aus APP_URL bilden (Docker, siehe CanonicalUrl).
-        $this->app->make(CanonicalUrl::class)->apply();
+        // Seitenlinks ("Weiter", "2") bildet Laravel sonst aus der Anfrage
+        // (request()->url()), also absolut und hinter nginx ohne Port.
+        Paginator::currentPathResolver(fn () => URL::current());
+
+        $this->buildMailLinksFromAppUrl();
 
         // Dateien von Zeilen, die die Datenbank beim Löschen selbst mitnimmt.
         foreach (OrphanedFiles::OWNERS as $owner) {
             $owner::deleting(fn () => OrphanedFiles::remember());
             $owner::deleted(fn () => OrphanedFiles::pruneAfterCommit());
         }
+    }
+
+    /**
+     * Links in E-Mails brauchen eine absolute Adresse; sie kommt aus APP_URL, nie aus
+     * dem Host-Header der Anfrage (siehe MailUrl).
+     */
+    private function buildMailLinksFromAppUrl(): void
+    {
+        ResetPassword::createUrlUsing(fn (CanResetPassword $user, string $token) => MailUrl::to(route(
+            'password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()]
+        )));
+
+        VerifyEmail::createUrlUsing(fn (User $user) => MailUrl::to(URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes((int) config('auth.verification.expire', self::VERIFICATION_LINK_MINUTES)),
+            ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())],
+        )));
     }
 }

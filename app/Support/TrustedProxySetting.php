@@ -14,7 +14,7 @@ use InvalidArgumentException;
  * Nicht gesetzt oder leer bedeutet: keinem Proxy vertrauen (bisheriges Verhalten).
  * Bewusst abgelehnt werden "*", "**" und Netze mit Präfix /0: Sie vertrauen jedem
  * Absender, sodass jeder seine IP fälschen und die Login-Sperre umgehen könnte.
- * X-Forwarded-Host und -Port werden nie ausgewertet; Links entstehen aus APP_URL.
+ * X-Forwarded-Host und -Port werden nie ausgewertet; die App bildet nur relative Links.
  */
 final class TrustedProxySetting
 {

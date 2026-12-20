@@ -115,11 +115,6 @@ RUN sed -i -E '/^(user|group)[[:space:]]*=/d' /usr/local/etc/php-fpm.d/www.conf 
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R u+rwX,g+rwX,o-rwx storage bootstrap/cache
 
-# Links und Weiterleitungen immer aus APP_URL bilden: nginx in Debian reicht den Port
-# nicht an PHP weiter (siehe App\Services\CanonicalUrl). Fest im Image, damit es
-# unabhängig von der Compose-Datei gilt.
-ENV APP_FORCE_URL=true
-
 # Port im Container; nginx lauscht auf 0.0.0.0:PORT. Ohne root ab 1024 (prüft
 # docker/entrypoint.sh). Auf dem Host freigegeben wird er in docker-compose.yml.
 ENV PORT=8080

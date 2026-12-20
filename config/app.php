@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\MailUrl;
+
 return [
 
     /*
@@ -30,16 +32,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Links immer aus APP_URL bilden
+    | Adresse für Links in E-Mails
     |--------------------------------------------------------------------------
     |
-    | true: Alle Links und Weiterleitungen nutzen Schema, Host und Port aus
-    | APP_URL statt aus der Anfrage (siehe App\Services\CanonicalUrl). Im
-    | Docker-Betrieb fest eingeschaltet, weil nginx den Port nicht weiterreicht.
+    | Die Weboberfläche nutzt nur relative Links und braucht APP_URL nicht
+    | (siehe App\Support\RelativeUrlGenerator). APP_URL ist optional und dient
+    | nur den Links in E-Mails ("Passwort zurücksetzen"); ohne sie gibt es kein
+    | "Passwort vergessen" (siehe App\Support\MailUrl).
     |
     */
 
-    'force_url' => (bool) env('APP_FORCE_URL', false),
+    'mail_url' => MailUrl::fromEnvironment(env(MailUrl::ENVIRONMENT_VARIABLE)),
 
     /*
     |--------------------------------------------------------------------------

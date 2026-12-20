@@ -17,6 +17,7 @@ validate_port
 prepare_nginx
 prepare_storage
 configure_trusted_proxies
+check_configuration
 ensure_app_key
 configure_database
 wait_for_database
