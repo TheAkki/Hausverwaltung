@@ -13,11 +13,14 @@ use App\Support\MailUrl;
 use App\Support\RelativeUrlGenerator;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Routing\UrlGenerator;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -31,6 +34,9 @@ class AppServiceProvider extends ServiceProvider
 {
     /** Laravels Standard für die Gültigkeit des Bestätigungslinks (auth.verification.expire). */
     private const VERIFICATION_LINK_MINUTES = 60;
+
+    /** Rate-Limit für den Backup-Import (Web und API), siehe config/backup.php. */
+    public const BACKUP_IMPORT_LIMITER = 'backup-import';
 
     /**
      * Register any application services.
@@ -67,6 +73,11 @@ class AppServiceProvider extends ServiceProvider
         Paginator::currentPathResolver(fn () => URL::current());
 
         $this->buildMailLinksFromAppUrl();
+
+        // Backup-Import: aufwendig und mit Passwort – je Benutzer begrenzt.
+        RateLimiter::for(self::BACKUP_IMPORT_LIMITER, fn (Request $request) => Limit::perMinute(
+            max(1, (int) config('backup.import_attempts_per_minute')),
+        )->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
         // Dateien von Zeilen, die die Datenbank beim Löschen selbst mitnimmt.
         foreach (OrphanedFiles::OWNERS as $owner) {

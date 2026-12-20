@@ -25,14 +25,15 @@ class ViewerWriteRoutesTest extends TestCase
 
     /**
      * Schreibende Routen, die nichts mit den Daten einer Benutzergruppe zu tun haben
-     * (eigenes Konto, Anmeldung, Themes, Benutzerverwaltung) oder bewusst nur in eine
+     * (eigenes Konto, Anmeldung, Themes, Benutzerverwaltung, Backup-Export per POST, der
+     * nur liest) oder bewusst nur in eine
      * eigene, schreibbare Gruppe schreiben (Kopieren/Duplizieren – eigene Tests unten).
      */
     private const UNRELATED_ROUTES = [
         'login', 'logout', 'register', 'forgot-password', 'reset-password', 'confirm-password',
         'email/verification-notification', 'password', 'profile', 'profile/theme', 'profile/api-tokens',
         'profile/api-tokens/{tokenId}', 'themes', 'themes/{theme}', 'users', 'users/{user}', 'groups',
-        'backup/import', 'billing-templates/{billingTemplate}/duplicate', 'invoice-issuers/{invoiceIssuer}/copy',
+        'backup/import', 'backup/export', 'backup/export-full', 'billing-templates/{billingTemplate}/duplicate', 'invoice-issuers/{invoiceIssuer}/copy',
         'api/login', 'api/logout', 'api/tokens', 'api/tokens/{tokenId}', 'api/users', 'api/users/{user}',
         'api/users/{user}/tokens', 'api/users/{user}/tokens/{tokenId}', 'api/groups', 'api/backup',
         'api/invoice-issuers/{invoiceIssuer}/copy',

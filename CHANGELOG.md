@@ -91,6 +91,17 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   springt die Seite nicht mehr an den Anfang, sondern zum Rahmen des Formulars, auch
   bei einem Eingabefehler. Bearbeiten-Seiten kehren zum passenden Rahmen der
   Übersichtsseite zurück.
+- **Verschlüsseltes Backup (AES-256):** In der Weboberfläche mit einem Passwort im
+  Export-Formular (zweimal einzugeben) und beim Import. Über die API mit
+  `GET /api/backup[/full]?encryption=aes-256` und dem Passwort im Header
+  `X-Backup-Password`; derselbe Header entschlüsselt beim `POST /api/backup`. Ein Passwort
+  in der Adresse lehnt die API ab. Angenommen wird es nur über HTTPS oder von diesem
+  Rechner aus (`BACKUP_ENCRYPTION_REQUIRE_HTTPS`), mit mindestens 20 Zeichen
+  (`BACKUP_PASSWORD_MIN_LENGTH`). Importe sind je Benutzer begrenzt
+  (`BACKUP_IMPORT_ATTEMPTS_PER_MINUTE`, Standard 10). Neu sind das Cron-Skript
+  `docker/backup/hv-backup.sh` für den Docker-Host, bei dem Token und Passwort in einer
+  curl-Konfigurationsdatei stehen statt in `ps`, crontab oder Protokollen, und im
+  Python-Client `backup_erstellen.py` und `backup_einspielen.py`.
 - **Abgelaufene Mietverträge** sind auf der Seite eines Mieters ausgegraut, wie in der
   Mietvertragsliste und auf der Seite der Mieteinheit.
 - **Fläche mit zwei Nachkommastellen** auf der Seite einer Mieteinheit (z. B. „72,50 m²“).

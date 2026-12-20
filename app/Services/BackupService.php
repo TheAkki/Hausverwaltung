@@ -79,10 +79,16 @@ use ZipArchive;
  *
  * Die persönliche Gruppe ("Gruppe von …", entsteht mit dem Konto) wird nicht
  * doppelt angelegt: Ihre Daten kommen in die vorhandene persönliche Gruppe.
+ *
+ * Mit einem Passwort werden alle Einträge des ZIPs mit AES-256 verschlüsselt
+ * (BackupEncryption); der Import braucht dann dasselbe Passwort.
  */
 class BackupService
 {
     public const FORMAT = 'hausverwaltung-backup';
+
+    /** Eintrag mit den strukturierten Daten im ZIP. */
+    public const DATA_ENTRY = 'backup.json';
 
     /**
      * Version 2 ergänzt Vermieter, Forderungen, Mietvertrags-Kopplung/Vorvertrag,
@@ -182,13 +188,15 @@ class BackupService
     /** Kennzeichen der persönlichen Gruppe ihres Besitzers im Backup. */
     private const PERSONAL_FLAG = 'personal';
 
+    public function __construct(private readonly BackupEncryption $encryption = new BackupEncryption) {}
+
     /**
      * Exports the given user's own data (type "user") as a ZIP file and returns
      * its absolute path (a temp file the caller should download and delete).
      * Enthalten ist jede Gruppe, in der der Benutzer Mitglied ist (alles, was er
-     * sehen kann).
+     * sehen kann). Mit $password wird das ZIP verschlüsselt.
      */
-    public function export(User $user): string
+    public function export(User $user, ?string $password = null): string
     {
         $groups = $user->groups()->orderBy('groups.id')->get();
 
@@ -206,14 +214,15 @@ class BackupService
             'groups' => $groups->map(fn (Group $group) => $this->exportGroup($group))->all(),
         ];
 
-        return $this->writeZip($data);
+        return $this->writeZip($data, $password);
     }
 
     /**
      * Exports ALL settings (type "full"): every user, every group, and the
      * global reference data (themes, billing templates, cost categories).
+     * Mit $password wird das ZIP verschlüsselt.
      */
-    public function exportFull(User $administrator): string
+    public function exportFull(User $administrator, ?string $password = null): string
     {
         $data = [
             'format' => self::FORMAT,
@@ -242,15 +251,16 @@ class BackupService
             'groups' => Group::orderBy('id')->get()->map(fn (Group $group) => $this->exportGroup($group))->all(),
         ];
 
-        return $this->writeZip($data);
+        return $this->writeZip($data, $password);
     }
 
     /**
      * Imports a backup ZIP previously produced by export()/exportFull() for the
      * given user. "full" backups may only be imported by the Administrator.
-     * Returns a short human-readable summary of what was restored.
+     * Returns a short human-readable summary of what was restored. Ein
+     * verschlüsseltes Backup braucht $password.
      */
-    public function import(User $user, string $zipPath): string
+    public function import(User $user, string $zipPath, ?string $password = null): string
     {
         $zip = new ZipArchive;
 
@@ -258,7 +268,19 @@ class BackupService
             throw new \RuntimeException(__('Die Datei ist kein lesbares ZIP-Archiv.'));
         }
 
-        $json = $zip->getFromName('backup.json');
+        try {
+            $encrypted = $this->encryption->unlock($zip, $password);
+        } catch (\RuntimeException $e) {
+            $zip->close();
+            throw $e;
+        }
+
+        $json = $zip->getFromName(self::DATA_ENTRY);
+
+        if ($json === false && $encrypted && $zip->locateName(self::DATA_ENTRY) !== false) {
+            $zip->close();
+            throw new \RuntimeException(__('Das Passwort für das Backup ist falsch.'));
+        }
 
         if ($json === false || ! is_array($data = json_decode($json, true))) {
             $zip->close();
@@ -1755,7 +1777,7 @@ class BackupService
     /**
      * @param  array<string, mixed>  $data
      */
-    private function writeZip(array $data): string
+    private function writeZip(array $data, ?string $password = null): string
     {
         $path = tempnam(sys_get_temp_dir(), 'hv-backup-');
 
@@ -1769,7 +1791,29 @@ class BackupService
             throw new \RuntimeException('Could not open the backup archive for writing.');
         }
 
-        $zip->addFromString('backup.json', (string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        try {
+            $this->addEntries($zip, $data, $password);
+        } catch (\Throwable $e) {
+            // Nichts schreiben – auch kein unverschlüsseltes Teilarchiv.
+            $zip->unchangeAll();
+            $zip->close();
+            @unlink($path);
+
+            throw $e;
+        }
+
+        $zip->close();
+
+        return $path;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function addEntries(ZipArchive $zip, array $data, ?string $password): void
+    {
+        $zip->addFromString(self::DATA_ENTRY, (string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $this->protectEntry($zip, self::DATA_ENTRY, $password);
 
         foreach ($this->collectFilePaths($data) as $filePath) {
             $absolute = FileStorage::disk()->path($filePath);
@@ -1780,12 +1824,19 @@ class BackupService
                 // Belege (PDF, Bilder) sind meist schon komprimiert: Deflate sparte im
                 // Test rund 20 % Platz, kostete aber das Zwanzigfache an Zeit.
                 $zip->setCompressionName($entry, ZipArchive::CM_STORE);
+                $this->protectEntry($zip, $entry, $password);
             }
         }
+    }
 
-        $zip->close();
-
-        return $path;
+    /**
+     * Verschlüsselt einen Eintrag, wenn ein Passwort angegeben ist.
+     */
+    private function protectEntry(ZipArchive $zip, string $entry, ?string $password): void
+    {
+        if ($password !== null) {
+            $this->encryption->protect($zip, $entry, $password);
+        }
     }
 
     /**

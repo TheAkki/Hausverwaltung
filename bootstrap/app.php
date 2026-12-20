@@ -8,6 +8,7 @@ use App\Http\Middleware\KeepPageSection;
 use App\Http\Middleware\NormalizeMoneyInput;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TransactionPerRequest;
+use App\Support\BackupPasswordInput;
 use App\Support\TrustedProxySetting;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -41,6 +42,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+        // Backup-Passwörter nie als alte Formulareingabe in die Session schreiben.
+        $exceptions->dontFlash(BackupPasswordInput::SECRET_FIELDS);
         // Stammdaten aus einer fremden Benutzergruppe: in Web und API ein
         // Validierungsfehler am betroffenen Feld (im Seeder bleibt es ein Abbruch).
         $exceptions->map(

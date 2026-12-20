@@ -1,0 +1,19 @@
+# curl-Konfiguration für hv-backup.sh – enthält Geheimnisse!
+#
+# Einrichten (Anleitung: docker/backup/README.md):
+#   sudo install -d -m 700 /etc/hausverwaltung
+#   sudo install -m 600 backup.curl.example /etc/hausverwaltung/backup.curl
+#   sudo editor /etc/hausverwaltung/backup.curl
+#
+# Die Datei muss dem Benutzer des Cronjobs gehören und darf nur für ihn lesbar sein
+# (chmod 600), sonst bricht hv-backup.sh ab. Beide Platzhalter in spitzen Klammern
+# ersetzen, die Anführungszeichen bleiben stehen.
+
+# API-Token: Profil → API-Zugang, nur mit der Berechtigung „Export“.
+# Für das Gesamt-Backup (HV_BACKUP_TYPE=full) der Token des Administrators.
+header = "Authorization: Bearer <TOKEN>"
+
+# Backup-Passwort, mindestens 20 Zeichen, z. B. erzeugt mit:  openssl rand -base64 33
+# Ohne dieses Passwort lässt sich das Backup nicht wiederherstellen: zusätzlich
+# außerhalb des Servers aufbewahren (z. B. im Passwortmanager).
+header = "X-Backup-Password: <PASSWORT>"

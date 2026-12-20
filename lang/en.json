@@ -893,5 +893,19 @@
     "Eine gebuchte Forderung zählt an ihrem Buchungsdatum im Kontostand dieses Kontos.": "A booked claim counts towards this account's balance on its booking date.",
     "Forderung": "Claim",
     "Nachzahlung": "Additional payment",
-    "Rückzahlung": "Refund"
+    "Rückzahlung": "Refund",
+    "Das Backup konnte nicht verschlüsselt werden.": "The backup could not be encrypted.",
+    "Das Backup ist verschlüsselt. Bitte gib das Passwort an.": "The backup is encrypted. Please enter the password.",
+    "Diese Installation kann keine verschlüsselten Backups schreiben (libzip ohne AES).": "This installation cannot write encrypted backups (libzip without AES).",
+    "Das Passwort für das Backup ist falsch.": "The backup password is wrong.",
+    "Die beiden Passwörter für das Backup stimmen nicht überein.": "The two backup passwords do not match.",
+    "Ein Backup-Passwort wird nur über HTTPS angenommen.": "A backup password is only accepted over HTTPS.",
+    "Backup-Passwort": "backup password",
+    "Das Backup-Passwort gehört nicht in die Adresse, sie landet in Protokollen.": "The backup password does not belong in the URL, it ends up in logs.",
+    "Für ein verschlüsseltes Backup fehlt der Parameter encryption=:method.": "An encrypted backup needs the parameter encryption=:method.",
+    "Für ein verschlüsseltes Backup fehlt das Passwort im Header :header.": "An encrypted backup needs the password in the header :header.",
+    "Passwort für die Verschlüsselung (optional)": "Password for encryption (optional)",
+    "Passwort wiederholen": "Repeat password",
+    "Mit Passwort wird das ZIP mit AES-256 verschlüsselt (mindestens :min Zeichen, z. B. ein langer Satz). Ohne das Passwort lässt es sich nicht wiederherstellen – bewahre es sicher auf. Ohne Passwort bleibt das ZIP unverschlüsselt.": "With a password the ZIP is encrypted with AES-256 (at least :min characters, e.g. a long sentence). It cannot be restored without the password – keep it safe. Without a password the ZIP stays unencrypted.",
+    "Passwort (nur bei einem verschlüsselten Backup)": "Password (only for an encrypted backup)"
 }

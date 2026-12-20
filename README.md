@@ -31,11 +31,13 @@ Die Oberfläche ist auf Deutsch und Englisch verfügbar.
     Kopfbild, passend für DIN-5008-Fensterumschläge.
 - **Benutzer und Gruppen:** Daten gehören Benutzergruppen, Mitglieder mit den Rollen
   Administrator oder Benutzer. Hochgeladene Dateien sind nur für Mitglieder abrufbar.
-- **Backup:** Export und Import der eigenen Daten samt Dateien als ZIP.
+- **Backup:** Export und Import der eigenen Daten samt Dateien als ZIP, optional
+  verschlüsselt mit AES-256 – auch automatisch per Cronjob auf dem Server, siehe
+  [docker/backup](docker/backup/README.md).
 - **REST-API:**
   - nahezu alle Funktionen über Tokens (Laravel Sanctum);
   - interaktive Dokumentation unter `/api-docs`;
-  - Python-Client für den Datenimport in [scripts/api-client](scripts/api-client/README.md).
+  - Python-Client für Datenimport und Backup in [scripts/api-client](scripts/api-client/README.md).
 - **Themes:** eigene Farbschemata per CSS.
 
 Die Bedienung beschreibt die [Bedienungsanleitung](resources/docs/anleitung.md). Sie ist

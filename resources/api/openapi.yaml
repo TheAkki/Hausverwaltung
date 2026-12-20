@@ -15,7 +15,11 @@ info:
     die Kostenzeilen (`/costs`) mit demselben Vorzeichen.
 
     **Backup/Restore und Import:** `GET /api/backup` liefert das eigene Backup,
-    `POST /api/backup` stellt eines wieder her. Für den Import eigener Daten (siehe
+    `POST /api/backup` stellt eines wieder her. Verschlüsselt (AES-256) mit
+    `?encryption=aes-256` und dem Passwort im Header `X-Backup-Password` – nie in der
+    Adresse (422), nur über HTTPS oder von diesem Rechner aus (sonst 422, abschaltbar mit
+    `BACKUP_ENCRYPTION_REQUIRE_HTTPS=false`). Derselbe Header entschlüsselt beim Import.
+    Ein fertiges Cron-Skript mit curl liegt in docker/backup. Für den Import eigener Daten (siehe
     scripts/api-client) legen Rechnungen mit `allocations`/`segments` ihre Kostenzeilen
     mit derselben Logik an wie der Seeder; `POST /invoices/{id}/bookings` und
     `POST /leases/{id}/rent-payments/book` buchen Abbuchungen bzw. Mieteingänge nach
@@ -984,14 +988,20 @@ paths:
   /backup:
     get:
       tags: [Backup]
-      summary: Eigenes Backup als ZIP herunterladen
+      summary: Eigenes Backup als ZIP herunterladen (optional verschlüsselt)
       description: >-
         Alle sichtbaren Daten – jede Gruppe, in der der Benutzer Mitglied ist (gleich mit welcher Rolle),
-        samt Verwaltungsstruktur. Enthält backup.json (Format "hausverwaltung-backup", Version 2) und alle
-        angehängten Dateien unter files/.
+        samt Verwaltungsstruktur. Enthält backup.json (Format "hausverwaltung-backup") und alle
+        angehängten Dateien unter files/. Mit encryption=aes-256 und dem Header X-Backup-Password ist
+        jeder Eintrag mit AES-256 verschlüsselt (WinZip-Standard, z. B. mit 7-Zip lesbar). Parameter und
+        Header gehören zusammen; eines ohne das andere ist ein Fehler (422).
+      parameters:
+        - $ref: '#/components/parameters/BackupEncryption'
+        - $ref: '#/components/parameters/BackupPassword'
       responses:
         '200': { $ref: '#/components/responses/Zip' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [Backup]
       summary: Backup-ZIP importieren (Restore)
@@ -1000,6 +1010,11 @@ paths:
         Mitglieder und Rollen werden nur für Gruppen wiederhergestellt, in denen er laut Backup Admin war,
         und nur für bereits vorhandene Konten (übersprungene werden in der Meldung gezählt). Ein
         Gesamt-Backup darf nur der Administrator importieren; nur dieses legt fehlende Konten an.
+        Ein verschlüsseltes Backup braucht das Passwort im Header X-Backup-Password; fehlt es oder ist
+        es falsch, antwortet die API mit 422 am Feld backup. Höchstens BACKUP_IMPORT_ATTEMPTS_PER_MINUTE
+        Importe je Benutzer und Minute (Standard 10), sonst 429.
+      parameters:
+        - $ref: '#/components/parameters/BackupPassword'
       requestBody:
         required: true
         content:
@@ -1012,13 +1027,20 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Message' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: Zu viele Importe in kurzer Zeit }
   /backup/full:
     get:
       tags: [Backup]
-      summary: Gesamt-Backup aller Benutzer und Gruppen (nur Administrator)
+      summary: Gesamt-Backup aller Benutzer und Gruppen (nur Administrator, optional verschlüsselt)
+      description: >-
+        Enthält die Passwort-Hashes aller Benutzer – verschlüsselt ablegen. Verschlüsselung wie bei GET /backup.
+      parameters:
+        - $ref: '#/components/parameters/BackupEncryption'
+        - $ref: '#/components/parameters/BackupPassword'
       responses:
         '200': { $ref: '#/components/responses/Zip' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /users:
     get:
@@ -2551,6 +2573,18 @@ components:
     CostCategory: { name: costCategory, in: path, required: true, schema: { type: integer } }
     LeaseInterval: { name: leaseInterval, in: path, required: true, schema: { type: integer } }
     BillingTemplate: { name: billingTemplate, in: path, required: true, schema: { type: integer } }
+    BackupEncryption:
+      name: encryption
+      in: query
+      schema: { type: string, enum: [aes-256] }
+      description: Backup mit AES-256 verschlüsseln; braucht den Header X-Backup-Password
+    BackupPassword:
+      name: X-Backup-Password
+      in: header
+      schema: { type: string, minLength: 20, maxLength: 256, format: password }
+      description: >-
+        Passwort des verschlüsselten Backups (Mindestlänge BACKUP_PASSWORD_MIN_LENGTH, Standard 20). Nur hier,
+        nie in der Adresse; nur über HTTPS oder von diesem Rechner aus.
 
 
   requestBodies:

@@ -268,7 +268,9 @@ in [.env.docker.example](../.env.docker.example).
 | `postgres-data` | Daten des PostgreSQL-Containers |
 
 Sichere das `storage`-Volume und die Datenbank regelmäßig, oder nutze den
-Backup-Export der Anwendung. Eine SQLite-Datei bei laufendem Container nur zusammen mit
+Backup-Export der Anwendung. Ein **verschlüsseltes Backup per Cronjob** auf dem Host,
+ohne dass Token oder Passwort in `ps`, crontab oder Protokollen erscheinen, richtest du
+mit [backup/hv-backup.sh](backup/README.md) ein. Eine SQLite-Datei bei laufendem Container nur zusammen mit
 `database.sqlite-wal` kopieren, oder den Container vorher anhalten. Ohne das `storage`-Volume (und damit ohne Schlüssel)
 lassen sich verschlüsselte Daten nicht mehr lesen.
 

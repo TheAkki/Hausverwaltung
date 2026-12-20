@@ -2,6 +2,8 @@
 
 import json
 import mimetypes
+import os
+import shutil
 import uuid
 from http import HTTPStatus
 from urllib import error, parse, request
@@ -13,6 +15,8 @@ FALLBACK_FILE_TYPE = "application/octet-stream"
 CRLF = "\r\n"
 STATUS_NO_CONTENT = 204
 SUMMARY_LENGTH = 300
+# Blockgröße beim Streamen großer Dateien (Backup): wenig Speicher auch auf kleinen Geräten.
+CHUNK_SIZE = 1024 * 1024
 
 
 class ApiError(Exception):
@@ -120,17 +124,47 @@ class ApiClient:
         body, content_type = encode_multipart(fields, files)
         return self._send("POST", path, body, content_type)
 
+    def upload_file(self, path: str, field: str, file_path: str, headers: dict | None = None):
+        """Lädt eine (große) Datei als multipart/form-data hoch, ohne sie ganz in den
+        Speicher zu lesen. ``headers`` ergänzt die Anfrage, z. B. um ein Passwort."""
+        boundary = uuid.uuid4().hex
+        filename = os.path.basename(file_path)
+        content_type = mimetypes.guess_type(filename)[0] or FALLBACK_FILE_TYPE
+        head = (
+            f"--{boundary}{CRLF}Content-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"{CRLF}"
+            f"Content-Type: {content_type}{CRLF}{CRLF}"
+        ).encode()
+        tail = f"{CRLF}--{boundary}--{CRLF}".encode()
+        length = len(head) + os.path.getsize(file_path) + len(tail)
+        extra = {**(headers or {}), "Content-Length": str(length)}
+        with open(file_path, "rb") as handle:
+            body = stream_parts(head, handle, tail)
+            return self._send("POST", path, body, f"multipart/form-data; boundary={boundary}", extra)
+
+    def download(self, path: str, target, headers: dict | None = None) -> None:
+        """Schreibt die Antwort (z. B. ein Backup-ZIP) blockweise in die offene Datei ``target``."""
+        req = self._build("GET", path, None, None, headers)
+        try:
+            with self._open(req, timeout=self.timeout) as response:
+                shutil.copyfileobj(response, target, CHUNK_SIZE)
+        except error.HTTPError as http_error:
+            raise ApiError("GET", path, http_error.code, decode(http_error.read())) from http_error
+
     def request(self, method: str, path: str, body=None):
         data = json.dumps(body).encode() if body is not None else None
         return self._send(method, path, data, JSON_TYPE if data is not None else None)
 
-    def _send(self, method: str, path: str, data, content_type):
+    def _build(self, method: str, path: str, data, content_type, extra_headers: dict | None = None):
         headers = {"Accept": JSON_TYPE}
         if content_type:
             headers["Content-Type"] = content_type
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        req = request.Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)
+        headers.update(extra_headers or {})
+        return request.Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)
+
+    def _send(self, method: str, path: str, data, content_type, extra_headers: dict | None = None):
+        req = self._build(method, path, data, content_type, extra_headers)
         try:
             with self._open(req, timeout=self.timeout) as response:
                 payload = response.read()
@@ -140,6 +174,14 @@ class ApiClient:
         if status == STATUS_NO_CONTENT or not payload:
             return None
         return decode(payload)
+
+
+def stream_parts(head: bytes, handle, tail: bytes):
+    """Teile eines multipart-Körpers nacheinander, die Datei blockweise."""
+    yield head
+    while chunk := handle.read(CHUNK_SIZE):
+        yield chunk
+    yield tail
 
 
 def decode(payload: bytes):

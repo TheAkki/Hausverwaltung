@@ -41,6 +41,7 @@ use App\Http\Controllers\Api\TenantDocumentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VersionController;
 use App\Http\Middleware\EnsureTokenAbility;
+use App\Providers\AppServiceProvider;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -91,7 +92,8 @@ Route::name('api.')->group(function () {
 
         Route::get('/backup', [BackupController::class, 'export'])->name('backup.export');
         Route::get('/backup/full', [BackupController::class, 'exportFull'])->name('backup.export-full');
-        Route::post('/backup', [BackupController::class, 'import'])->name('backup.import');
+        Route::post('/backup', [BackupController::class, 'import'])
+            ->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.import');
 
         Route::apiResource('users', UserController::class)->except(['destroy']);
         Route::post('/users/{user}/tokens', [ApiTokenController::class, 'storeForUser'])->name('users.tokens.store');

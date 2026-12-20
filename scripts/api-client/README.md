@@ -10,6 +10,9 @@ REST-API an. Die Anwendung rechnet dabei alles selbst aus, genauso wie beim Seed
 - in welches Abrechnungsjahr ein Betrag gehört,
 - welcher Monat mit einer Mietzahlung bezahlt wurde.
 
+Außerdem erstellst du damit verschlüsselte Backups und spielst sie wieder ein (siehe
+[Backup](#backup)).
+
 Benötigt wird nur Python ab 3.10, keine zusätzlichen Pakete.
 
 ## Zwei Rollen
@@ -281,6 +284,38 @@ def einrichten(admin):
   `"viewer"` darf nur lesen: Er sieht alle Daten der Gruppe, kann exportieren und
   Abrechnungen erstellen, aber nichts ändern – auch nicht mit einem Token, der `write`
   hat. Beispiel: `members=[(bert, "user"), (carla, "viewer")]`.
+
+## Backup
+
+Mit `backup_erstellen.py` lädst du ein Backup herunter, verschlüsselt mit AES-256 (lesbar
+auch mit 7-Zip). `backup_einspielen.py` spielt es wieder ein:
+
+```bash
+python3 backup_erstellen.py ~/backups              # eigenes Backup, Name mit Datum
+python3 backup_erstellen.py ~/backups --gesamt     # Gesamt-Backup (nur Administrator)
+python3 backup_einspielen.py ~/backups/hausverwaltung-backup-JJJJ-MM-TT.zip
+```
+
+Zum Herunterladen braucht der Token die Berechtigung **Export**, zum Einspielen
+**Schreiben**. Eine vorhandene Datei bleibt erhalten, außer mit `--ueberschreiben`.
+Unverschlüsselt speichert das Script nur mit `--ohne-verschluesselung`.
+
+**Das Backup-Passwort** nimmt das Script nie von der Kommandozeile (dort stünde es in
+`ps` und in der Shell-History). Es kommt aus der ersten dieser Quellen:
+
+| Quelle | Beispiel |
+|---|---|
+| `HV_BACKUP_PASSWORD_FILE` – Datei, die nur dir gehört (`chmod 600`) | `HV_BACKUP_PASSWORD_FILE=~/.config/hausverwaltung/backup-passwort` |
+| systemd-Credential `hv-backup-password` | `LoadCredential=hv-backup-password:/etc/hausverwaltung/backup-passwort` |
+| `HV_BACKUP_PASSWORD_COMMAND` – Befehl, der es ausgibt (ohne Shell ausgeführt) | `HV_BACKUP_PASSWORD_COMMAND="pass show hausverwaltung/backup"` |
+| Eingabe am Terminal (verdeckt, beim Erstellen zweimal) | – |
+
+Ein Zeilenumbruch am Ende der Datei oder der Ausgabe wird entfernt. Das Passwort geht
+im Header `X-Backup-Password` zur API, nur über HTTPS oder an diesen Rechner
+(`localhost`). Ein Backup ohne Verschlüsselung spielt das Script ohne Passwortabfrage ein.
+
+Für einen Cronjob auf dem Server ohne Python gibt es
+[docker/backup/hv-backup.sh](../../docker/backup/README.md) mit curl.
 
 ## Eigene Daten ablegen
 

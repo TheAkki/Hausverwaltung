@@ -46,6 +46,7 @@ use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\UnassignedBookingController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\SetLocale;
+use App\Providers\AppServiceProvider;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -80,7 +81,11 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/backup/export', [BackupController::class, 'export'])->name('backup.export');
     Route::get('/backup/export-full', [BackupController::class, 'exportFull'])->name('backup.export-full');
-    Route::post('/backup/import', [BackupController::class, 'import'])->name('backup.import');
+    // POST: Export aus dem Formular, optional mit Passwort (verschlüsselt).
+    Route::post('/backup/export', [BackupController::class, 'export'])->name('backup.export.submit');
+    Route::post('/backup/export-full', [BackupController::class, 'exportFull'])->name('backup.export-full.submit');
+    Route::post('/backup/import', [BackupController::class, 'import'])
+        ->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.import');
     Route::get('/open-payments', [OpenPaymentController::class, 'index'])->name('open-payments.index');
     Route::get('/unassigned-bookings', [UnassignedBookingController::class, 'index'])->name('unassigned-bookings.index');
     Route::get('/missing-documents', [MissingDocumentController::class, 'index'])->name('missing-documents.index');

@@ -359,6 +359,16 @@ Der **Admin-Account** kann zusätzlich über **„Alle Einstellungen exportieren
 
 **Hinweis:** Der Import legt die enthaltenen Gruppen (außer der persönlichen) immer **neu** an, statt bestehende Gruppen zu überschreiben – ein versehentlicher Doppel-Import erzeugt also Duplikate, löscht aber niemals vorhandene Daten.
 
+### Verschlüsseltes Backup
+
+Gibst du beim Export ein **Passwort** ein (zweimal, mindestens 20 Zeichen), wird das ZIP mit **AES-256** verschlüsselt. Ohne Passwort bleibt es wie bisher unverschlüsselt. Ein verschlüsseltes Backup lässt sich nur mit demselben Passwort wieder einspielen: Gib es beim Import im Feld **Passwort** an. Außerhalb der Anwendung öffnet z. B. 7-Zip die Datei mit dem Passwort.
+
+Bewahre das Passwort sicher auf, etwa in einem Passwortmanager. **Ohne das Passwort ist das Backup verloren.** Das Gesamt-Backup enthält die Passwort-Hashes aller Benutzer – gerade dieses solltest du verschlüsselt ablegen.
+
+Die Anwendung nimmt das Passwort nur über eine HTTPS-Verbindung an oder, wenn du sie direkt auf demselben Rechner aufrufst (`localhost`). Ohne HTTPS im Heimnetz schaltet der Betreiber das mit `BACKUP_ENCRYPTION_REQUIRE_HTTPS=false` frei.
+
+Automatisch, etwa jede Nacht per Cronjob, erstellt der Betreiber verschlüsselte Backups über die REST-API: `GET /api/backup?encryption=aes-256` bzw. `GET /api/backup/full?encryption=aes-256`, das Passwort im Header `X-Backup-Password`. Ein fertiges Skript mit Anleitung liegt in `docker/backup/` des Quellcodes; Token und Passwort erscheinen dabei weder in der Prozessliste noch in Protokollen.
+
 ## Mehrsprachigkeit
 
 Die Sprache wählst du in der Menüleiste über das Auswahlfeld mit der Flagge (auf dem Smartphone im aufgeklappten Menü). Zur Auswahl stehen Deutsch und Englisch.
