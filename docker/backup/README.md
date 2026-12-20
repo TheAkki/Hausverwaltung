@@ -147,7 +147,7 @@ Alle Einstellungen sind Umgebungsvariablen ohne Geheimnisse.
 | `HV_BACKUP_CURL_CONFIG` | `$CREDENTIALS_DIRECTORY/backup.curl`, sonst `/etc/hausverwaltung/backup.curl` | curl-Konfiguration mit Token und Passwort |
 | `HV_BACKUP_DIR` | `/var/backups/hausverwaltung` | Zielverzeichnis, wird mit Rechten `0700` angelegt |
 | `HV_BACKUP_TYPE` | `full` | `full` = Gesamt-Backup (Administrator), `user` = eigenes Backup |
-| `HV_BACKUP_RESOLVE` | – | IP-Adresse für den Hostnamen der URL, z. B. `127.0.0.1` |
+| `HV_BACKUP_RESOLVE` | – | IP-Adresse **ohne Port** für den Hostnamen der URL, z. B. `127.0.0.1`. Der Port kommt aus `HV_BACKUP_URL`, bei `https://` also 443 (Apache), nicht der Container-Port |
 | `HV_BACKUP_KEEP_DAYS` | `30` | Backups löschen, die älter sind als so viele Tage; `0` = nie |
 | `HV_BACKUP_MAX_TIME` | `900` | Abbruch nach so vielen Sekunden |
 | `HV_BACKUP_ALLOW_HTTP` | `false` | `true` erlaubt `http://`, siehe „Ohne HTTPS“ |

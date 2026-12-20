@@ -175,6 +175,15 @@ class BackupCronScriptTest extends TestCase
         $this->assertStringContainsString('HV_BACKUP_RESOLVE', $process->getErrorOutput());
     }
 
+    public function test_a_resolve_value_with_port_is_refused_with_a_hint(): void
+    {
+        $process = $this->runScript(['HV_BACKUP_RESOLVE' => '127.0.0.1:8081']);
+
+        $this->assertSame(2, $process->getExitCode());
+        $this->assertStringContainsString('ohne Port', $process->getErrorOutput());
+        $this->assertFileDoesNotExist($this->work.'/args', 'curl wurde nicht aufgerufen');
+    }
+
     public function test_the_systemd_credential_is_used_when_no_path_is_set(): void
     {
         $credentials = $this->work.'/credentials';

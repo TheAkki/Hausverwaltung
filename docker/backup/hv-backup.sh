@@ -13,8 +13,9 @@
 #                          sonst /etc/hausverwaltung/backup.curl)
 #   HV_BACKUP_DIR          Zielverzeichnis (Standard: /var/backups/hausverwaltung)
 #   HV_BACKUP_TYPE         full = Gesamt-Backup (Token des Administrators) oder user (Standard: full)
-#   HV_BACKUP_RESOLVE      IP-Adresse für den Hostnamen der URL, z. B. 127.0.0.1: der Aufruf
-#                          bleibt auf diesem Rechner, das Zertifikat passt trotzdem (optional)
+#   HV_BACKUP_RESOLVE      IP-Adresse (ohne Port) für den Hostnamen der URL, z. B. 127.0.0.1:
+#                          der Aufruf bleibt auf diesem Rechner, das Zertifikat passt trotzdem
+#                          (optional). Der Port kommt aus HV_BACKUP_URL – bei https:// 443 (Apache)
 #   HV_BACKUP_KEEP_DAYS    Backups löschen, die älter sind; 0 = nie (Standard: 30)
 #   HV_BACKUP_MAX_TIME     Abbruch nach so vielen Sekunden (Standard: 900)
 #   HV_BACKUP_ALLOW_HTTP   true erlaubt http:// – nur zusammen mit
@@ -118,6 +119,8 @@ resolve_option() {
     address=$2
     case "$address" in
         *[!0-9a-fA-F.:]* ) fail "$EXIT_CONFIG" "HV_BACKUP_RESOLVE ist keine IP-Adresse: $address" ;;
+        *:*:*) ;;   # IPv6 hat mindestens zwei Doppelpunkte
+        *:*) fail "$EXIT_CONFIG" "HV_BACKUP_RESOLVE ist nur die IP-Adresse, ohne Port: $address – den Port bestimmt HV_BACKUP_URL (https: 443, also Apache)" ;;
     esac
     scheme=${url%%://*}
     authority=${url#*://}
