@@ -60,9 +60,11 @@ docker compose up -d
 
 Das Konto des Administrators legst du mit
 `docker compose exec -u www-data app php artisan hv:admin` an. Der Befehl zeigt einmalig
-ein Startpasswort, mit dem du dich unter http://localhost:8080 anmeldest. Alle Einstellungen,
-Datenbankvarianten und Hinweise zu Sicherung und Sicherheit stehen in
-[docker/README.md](docker/README.md).
+ein Startpasswort, mit dem du dich unter http://localhost:8080 anmeldest. Standardmäßig ist
+die Anwendung nur auf diesem Rechner erreichbar. Für das Heimnetz (`APP_BIND=0.0.0.0`) oder
+den öffentlichen Betrieb hinter Apache mit HTTPS stehen beide Varianten fertig in der
+`.env`. Alle Einstellungen, Datenbankvarianten und Hinweise zu Sicherung und Sicherheit
+stehen in [docker/README.md](docker/README.md).
 
 ## Installation ohne Docker
 
@@ -135,7 +137,10 @@ composer run dev
 ```
 
 Im Betrieb zeigt ein Webserver (nginx oder Apache mit PHP-FPM) auf den Ordner `public/`.
-Ein Beispiel für nginx liegt in [docker/nginx/default.conf](docker/nginx/default.conf).
+Ein Beispiel für nginx liegt in [docker/nginx/default.conf](docker/nginx/default.conf)
+(statt der `include`-Zeile für den Port z. B. `listen 80;` eintragen). Steht ein Reverse
+Proxy davor, trägst du seine Adresse in `TRUSTED_PROXIES` ein (z. B. `127.0.0.1`), damit
+die Anwendung die echte IP des Browsers und HTTPS erkennt.
 Für die PDF-Abrechnung muss `storage/` für den Webserver beschreibbar sein.
 
 Hochgeladene Dateien (Belege, Mietvertragsdokumente, Kopfbilder) liegen unter

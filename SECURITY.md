@@ -27,7 +27,10 @@ Branch `main`.
 ## Hinweise für den Betrieb
 
 - **HTTPS:** Betreibe die Anwendung nur über HTTPS. Hinter einem Reverse Proxy
-  `SESSION_SECURE_COOKIE=true` setzen.
+  `SESSION_SECURE_COOKIE=true` setzen und die Adresse des Proxys in `TRUSTED_PROXIES`
+  eintragen, nie `*`. Im Docker-Betrieb den Port nur auf `127.0.0.1` freigeben
+  (Standard), denn Docker-Ports umgehen die Firewall des Hosts. Siehe
+  [docker/README.md](docker/README.md#betriebsarten).
 - **Administrator:** `ADMIN_EMAIL` auf die eigene Adresse setzen und das Konto mit
   `php artisan hv:admin` anlegen. Die Adresse ist für alle anderen Wege (Registrierung,
   Profil, API) gesperrt. Bei Verdacht auf einen fremden Zugriff beendet

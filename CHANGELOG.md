@@ -261,5 +261,20 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   veröffentlicht als `ghcr.io/theakki/hausverwaltung` für amd64 und arm64. Links,
   Weiterleitungen und Seitenlinks (Blättern in Listen) entstehen aus `APP_URL`, damit
   ein abweichender Port erhalten bleibt.
+- **Docker ohne root und gehärtet:** nginx, PHP-FPM und alle Befehle im Container laufen
+  als `www-data`. nginx lauscht auf `0.0.0.0:8080` (einstellbar mit `PORT`, ab 1024),
+  PHP-FPM nur auf `127.0.0.1`. `docker-compose.yml` setzt `no-new-privileges`,
+  `cap_drop: ALL` und ein schreibgeschütztes Dateisystem. **Geändert gegenüber v0.0.1:**
+  Der Port ist nur noch auf `127.0.0.1` freigegeben. Für Geräte im Heimnetz
+  `APP_BIND=0.0.0.0` setzen, und eigene Compose-Dateien müssen auf Port 8080 statt 80
+  im Container zeigen.
+- **Hinter einem Reverse Proxy:** Mit `TRUSTED_PROXIES` (IP-Adressen oder Netze, im
+  Docker-Betrieb `docker-gateway`) wertet die Anwendung `X-Forwarded-For` und
+  `X-Forwarded-Proto` aus, `X-Forwarded-Host` nie. Die Login-Sperre gilt dann je Browser
+  statt für alle gemeinsam, und HTTPS wird erkannt. `*` und `/0` werden abgelehnt.
+  Docker bricht den Start ab, wenn `TRUSTED_PROXIES` ohne `APP_BIND=127.0.0.1` gesetzt
+  ist. `.env.docker.example` enthält fertige Blöcke für den Betrieb im Heimnetz und
+  öffentlich hinter Apache mit HTTPS. Die Vorlage für Apache liegt in
+  `docker/apache/hausverwaltung-proxy.conf`.
 - **GitHub Actions:** Tests bei jedem Pull Request; Versions-Tags bauen und
   veröffentlichen das Image automatisch.

@@ -99,14 +99,20 @@ LABEL org.opencontainers.image.title="Hausverwaltung" \
 
 COPY --from=build /var/www/html /var/www/html
 
-COPY docker/nginx/default.conf /etc/nginx/sites-available/default
+# nginx, PHP-FPM und supervisord laufen ohne root (siehe die Dateien unter docker/).
+COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
+COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY docker/php/php-fpm.conf /usr/local/etc/php-fpm.d/zz-docker.conf
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY docker/database-ready.php /usr/local/lib/hausverwaltung/database-ready.php
+COPY docker/entrypoint-functions.sh docker/database-ready.php /usr/local/lib/hausverwaltung/
 
+# Ohne root sind "user"/"group" im Pool wirkungslos und führen nur zu einer Warnung.
 # Der Code gehört root und ist für den Webserver nur lesbar; beschreibbar bleiben
 # nur storage/ (Volume) und bootstrap/cache/.
-RUN chown -R www-data:www-data storage bootstrap/cache \
+RUN sed -i -E '/^(user|group)[[:space:]]*=/d' /usr/local/etc/php-fpm.d/www.conf \
+    && rm -f /etc/nginx/sites-enabled/default \
+    && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R u+rwX,g+rwX,o-rwx storage bootstrap/cache
 
 # Links und Weiterleitungen immer aus APP_URL bilden: nginx in Debian reicht den Port
@@ -114,10 +120,17 @@ RUN chown -R www-data:www-data storage bootstrap/cache \
 # unabhängig von der Compose-Datei gilt.
 ENV APP_FORCE_URL=true
 
-EXPOSE 80
+# Port im Container; nginx lauscht auf 0.0.0.0:PORT. Ohne root ab 1024 (prüft
+# docker/entrypoint.sh). Auf dem Host freigegeben wird er in docker-compose.yml.
+ENV PORT=8080
+EXPOSE ${PORT}
+
+# Alles Weitere – auch "docker compose exec" – läuft als www-data (UID/GID 33),
+# nie als root. Numerisch, damit z. B. Kubernetes "runAsNonRoot" es prüfen kann.
+USER 33:33
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD ["php", "-r", "exit(@file_get_contents('http://127.0.0.1/up') === false ? 1 : 0);"]
+    CMD ["php", "-r", "exit(@file_get_contents('http://127.0.0.1:'.getenv('PORT').'/up') === false ? 1 : 0);"]
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

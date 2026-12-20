@@ -1,7 +1,8 @@
 # Hausverwaltung mit Docker betreiben
 
 Das Image enthält Webserver (nginx), PHP-FPM und die fertig gebaute Oberfläche. Die
-Datenbank ist wählbar: SQLite, MySQL/MariaDB oder PostgreSQL.
+Datenbank ist wählbar: SQLite, MySQL/MariaDB oder PostgreSQL. Der Container läuft ohne
+root und ist standardmäßig nur auf dem eigenen Rechner erreichbar (`127.0.0.1`).
 
 ## Schnellstart
 
@@ -25,6 +26,72 @@ docker compose exec -u www-data app php artisan hv:admin
 Der Befehl legt das Konto für die Adresse aus `ADMIN_EMAIL` an und zeigt **einmalig** ein
 zufälliges Startpasswort. Melde dich damit unter `APP_URL` an (Standard
 http://localhost:8080). Beim ersten Login musst du ein eigenes Passwort vergeben.
+
+Für den Zugriff von anderen Geräten im Heimnetz oder aus dem Internet siehe
+[Betriebsarten](#betriebsarten).
+
+## Betriebsarten
+
+Wer die Anwendung erreichen kann, bestimmen `APP_BIND` und `APP_URL` in der `.env`. Beide
+Varianten stehen fertig in [.env.docker.example](../.env.docker.example).
+
+> **Wichtig:** Von Docker freigegebene Ports umgehen die Firewall des Hosts (z. B. ufw).
+> Was auf `0.0.0.0` freigegeben ist, ist von überall erreichbar, wo der Rechner
+> erreichbar ist.
+
+### a) Ohne HTTPS: dieser Rechner oder Heimnetz
+
+| Einstellung | Nur dieser Rechner | Auch andere Geräte im Heimnetz |
+|---|---|---|
+| `APP_BIND` | `127.0.0.1` (Standard) | `0.0.0.0` |
+| `APP_URL` | `http://localhost:${APP_PORT}` | `http://<Name oder IP des Servers>:${APP_PORT}` |
+| `SESSION_SECURE_COOKIE` | `false` | `false` |
+| `TRUSTED_PROXIES` | leer | leer |
+
+Ohne HTTPS gehen Passwörter unverschlüsselt durchs Netz. `0.0.0.0` deshalb nur in einem
+vertrauenswürdigen Heimnetz verwenden, nie auf einem Server im Internet.
+
+### b) Öffentlich hinter Apache mit HTTPS
+
+Apache läuft auf demselben Rechner, kümmert sich um das Zertifikat (z. B. Let's Encrypt
+mit certbot) und reicht die Anfragen an `127.0.0.1:${APP_PORT}` weiter. Der Container
+selbst ist aus dem Netz nicht erreichbar.
+
+```dotenv
+APP_BIND=127.0.0.1
+APP_URL=https://hausverwaltung.example.org
+SESSION_SECURE_COOKIE=true
+TRUSTED_PROXIES=docker-gateway
+HV_REGISTRATION_ENABLED=false
+```
+
+1. Module einschalten: `sudo a2enmod proxy proxy_http headers`
+2. Die Zeilen aus [apache/hausverwaltung-proxy.conf](apache/hausverwaltung-proxy.conf)
+   in den HTTPS-vHost einfügen, den certbot angelegt hat (meist
+   `/etc/apache2/sites-available/<name>-le-ssl.conf`, innerhalb von
+   `<VirtualHost *:443>`). Der Port dort muss `APP_PORT` entsprechen.
+3. `sudo apache2ctl configtest && sudo systemctl reload apache2`
+4. `docker compose up -d`. In `docker compose logs app` steht dann
+   `Vertraue X-Forwarded-For/-Proto von: 172.…`.
+
+Die Weiterleitung von `http://` auf `https://` richtet certbot im vHost für Port 80
+normalerweise schon ein. Geräte im Heimnetz nutzen ebenfalls die `https://`-Adresse.
+
+**Warum `TRUSTED_PROXIES`?** Hinter Apache kommen alle Anfragen scheinbar vom
+Docker-Gateway (z. B. `172.18.0.1`). Ohne diese Einstellung hielte die Anwendung alle
+Besucher für einen. Die Login-Sperre nach 5 Fehlversuchen träfe dann jeden, und die Logs
+zeigten keine echten Adressen. Mit `TRUSTED_PROXIES` glaubt die Anwendung die Angaben
+`X-Forwarded-For` (IP des Browsers) und `X-Forwarded-Proto` (https), aber nur von den
+eingetragenen Adressen:
+
+- `docker-gateway` ersetzt der Container beim Start durch die Adresse des Gateways, die
+  Docker bei jedem Netz neu vergibt. Feste IP-Adressen und Netze in CIDR-Schreibweise
+  gehen auch, mehrere durch Kommas getrennt.
+- `*` und `0.0.0.0/0` werden abgelehnt: Dann könnte jeder Besucher seine IP fälschen und
+  die Login-Sperre umgehen.
+- Ist `TRUSTED_PROXIES` gesetzt, muss `APP_BIND=127.0.0.1` sein. Sonst bricht der Start
+  ab, aus demselben Grund.
+- `X-Forwarded-Host` wertet die Anwendung nie aus. Links entstehen immer aus `APP_URL`.
 
 ## Administrator
 
@@ -54,8 +121,8 @@ Immer mit `docker compose exec -u www-data app php artisan …` aufrufen.
 Alle Einstellungen stehen in der Datei `.env` neben `docker-compose.yml`. Compose nutzt sie
 auf zwei Wegen:
 
-- **Compose selbst** liest daraus Port, Image-Version und Profil (`APP_PORT`,
-  `HV_VERSION`, `COMPOSE_PROFILES`) und die Zugangsdaten für einen mitgelieferten
+- **Compose selbst** liest daraus Port, Adresse, Image-Version und Profil (`APP_PORT`,
+  `APP_BIND`, `HV_VERSION`, `COMPOSE_PROFILES`) und die Zugangsdaten für einen mitgelieferten
   Datenbank-Container.
 - **Die Anwendung** bekommt alle Einträge als Umgebungsvariablen (`env_file`). Weitere
   Laravel-Einstellungen, etwa `MAIL_ENCRYPTION`, trägst du einfach dort ein. Die
@@ -69,6 +136,7 @@ in der Datenbank.
 über `${APP_PORT}`:
 
 ```dotenv
+APP_BIND=0.0.0.0
 APP_PORT=8181
 APP_URL=http://msi-box:${APP_PORT}
 ```
@@ -79,6 +147,10 @@ nur auf demselben Rechner, sonst Name oder IP des Servers. Hinter einem Reverse 
 HTTPS trägst du die öffentliche Adresse ohne Port ein (`https://hausverwaltung.example.org`).
 `APP_PORT` bestimmt dann nur noch, wo der Proxy den Container erreicht. Hintergrund: nginx
 in Debian reicht aus Sicherheitsgründen nur den Hostnamen ohne Port an PHP weiter.
+
+Im Container lauscht nginx auf `0.0.0.0:8080`. Ein anderer Port im Container ist mit
+`PORT` möglich (ab 1024), wird aber selten gebraucht. Der Port auf dem Host bleibt
+`APP_PORT`.
 
 Die Datei enthält Passwörter: nicht weitergeben und nicht einchecken. Werte ohne
 Anführungszeichen schreiben, Kommentare immer in eigene Zeilen. Fehlt die Datei, bricht
@@ -104,6 +176,13 @@ docker compose up -d
 
 Die Migrationen laufen beim Start automatisch. Vorher eine Sicherung anlegen (siehe
 unten).
+
+**Seit dieser Version** ist der Port standardmäßig nur auf `127.0.0.1` freigegeben, und
+nginx lauscht im Container auf 8080 statt 80. Beim Update deshalb die neue
+`docker-compose.yml` herunterladen. Wer von anderen Geräten zugreift, ergänzt
+`APP_BIND=0.0.0.0` in der `.env`. Eine eigene Compose-Datei mit `…:80` muss auf `…:8080`
+geändert werden. Ein Volume aus früheren Versionen funktioniert weiter: Seine Dateien
+gehören schon `www-data`.
 
 ## Image selbst bauen
 
@@ -155,7 +234,9 @@ in [.env.docker.example](../.env.docker.example).
 
 1. **Prüfen:** Die Einstellungen werden geprüft. Bei einem Fehler bricht der Start mit
    einer Meldung ab (`docker compose logs app`), etwa wenn `ADMIN_EMAIL` fehlt, die
-   Datenbank unbekannt ist oder Zugangsdaten fehlen.
+   Datenbank unbekannt ist, Zugangsdaten fehlen, `PORT` ungültig ist oder
+   `TRUSTED_PROXIES` ohne `APP_BIND=127.0.0.1` gesetzt ist. Der Container startet nie
+   als root.
 2. **Schlüssel:** Ohne `APP_KEY` wird einmalig ein Schlüssel erzeugt und unter
    `storage/app/.app_key` im Volume gespeichert. Er bleibt beim Neuerstellen des
    Containers erhalten.
@@ -180,11 +261,23 @@ lassen sich verschlüsselte Daten nicht mehr lesen.
 
 ## Sicherheit
 
+- **Ohne root:** nginx, PHP-FPM und alle Befehle (auch `docker compose exec`) laufen als
+  `www-data`. PHP-FPM ist nur für nginx im selben Container über `127.0.0.1` erreichbar.
+- **Härtung in [docker-compose.yml](../docker-compose.yml):**
+  - `no-new-privileges`: Kein Prozess kann sich nachträglich mehr Rechte holen, etwa
+    über setuid-Programme.
+  - `cap_drop: ALL`: Alle Linux-Capabilities (Teilrechte von root) sind entzogen.
+  - `read_only`: Das Dateisystem des Containers ist schreibgeschützt. Beschreibbar sind
+    nur das `storage`-Volume und `/tmp` sowie `bootstrap/cache` im Arbeitsspeicher.
+    Niemand kann den Programmcode ändern.
+- **Erreichbarkeit:** Standardmäßig ist der Port nur auf `127.0.0.1` freigegeben (siehe
+  [Betriebsarten](#betriebsarten)).
 - **Image:** Es enthält keine privaten Daten. `private-assets/`, `scripts/`, lokale
   Uploads, Datenbankdateien und `.env*` schließt [.dockerignore](../.dockerignore) aus.
 - **PHP:** Nur `index.php` wird ausgeführt. Eine hochgeladene `.php`-Datei unter
   `/storage` liefert 404.
-- **HTTPS:** Hinter einem Reverse Proxy mit HTTPS `SESSION_SECURE_COOKIE=true` setzen.
+- **HTTPS:** Hinter einem Reverse Proxy mit HTTPS `SESSION_SECURE_COOKIE=true` und
+  `TRUSTED_PROXIES` setzen (siehe [b)](#b-öffentlich-hinter-apache-mit-https)).
 - **Sicherheitslücken:** Beim Bauen prüft `composer audit` die PHP-Pakete auf bekannte
   Lücken. Die veröffentlichten Images werden mit `FAIL_ON_AUDIT=true` gebaut: Bei einem
   Fund wird nichts veröffentlicht. Beim eigenen Bauen gibt es nur eine Warnung im
@@ -200,5 +293,5 @@ lassen sich verschlüsselte Daten nicht mehr lesen.
 | `DEBIAN_RELEASE` | `trixie` | Debian-Version des PHP-Images |
 | `FAIL_ON_AUDIT` | `false` | Build bei bekannten Sicherheitslücken abbrechen |
 
-Upload-Grenzen (20 MB) stehen in [php/hausverwaltung.ini](php/hausverwaltung.ini) und
+Upload-Grenzen (40 MB) stehen in [php/hausverwaltung.ini](php/hausverwaltung.ini) und
 [nginx/default.conf](nginx/default.conf) und müssen zueinander passen.

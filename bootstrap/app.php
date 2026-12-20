@@ -8,6 +8,7 @@ use App\Http\Middleware\KeepPageSection;
 use App\Http\Middleware\NormalizeMoneyInput;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TransactionPerRequest;
+use App\Support\TrustedProxySetting;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Hinter einem Reverse Proxy nur X-Forwarded-For und -Proto glauben, und nur
+        // von den Adressen aus TRUSTED_PROXIES (config/trustedproxy.php).
+        $middleware->trustProxies(headers: TrustedProxySetting::TRUSTED_HEADERS);
         $middleware->web(append: [
             KeepPageSection::class,
             NormalizeMoneyInput::class,

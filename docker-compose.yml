@@ -8,9 +8,9 @@
 #   docker compose up -d
 #
 # Die Datei .env wird doppelt genutzt:
-#   - Compose liest daraus Port, Image-Version und Profil (APP_PORT, HV_VERSION,
-#     COMPOSE_PROFILES) sowie die Zugangsdaten für einen mitgelieferten
-#     Datenbank-Container.
+#   - Compose liest daraus Port, Adresse, Image-Version und Profil (APP_PORT,
+#     APP_BIND, HV_VERSION, COMPOSE_PROFILES) sowie die Zugangsdaten für einen
+#     mitgelieferten Datenbank-Container.
 #   - Der App-Container bekommt alle Einträge als Umgebungsvariablen (env_file).
 #     Weitere Laravel-Einstellungen können dort ohne Änderung dieser Datei ergänzt
 #     werden.
@@ -25,16 +25,25 @@
 #                       sonst DB_HOST auf einen vorhandenen Server setzen
 #   pgsql             – mit COMPOSE_PROFILES=postgres startet ein PostgreSQL-Container,
 #                       sonst DB_HOST auf einen vorhandenen Server setzen
+#
+# Erreichbarkeit (APP_BIND in .env, siehe docker/README.md):
+#   127.0.0.1 (Standard) – nur auf diesem Rechner, z. B. hinter Apache mit HTTPS
+#   0.0.0.0              – auch für andere Geräte im Heimnetz (ohne HTTPS)
 services:
   app:
     image: ${HV_IMAGE:-ghcr.io/theakki/hausverwaltung}:${HV_VERSION:-latest}
     ports:
-      - "${APP_PORT:-8080}:80"
+      # Host-Adresse:Host-Port:Container-Port. Docker-Ports umgehen die Firewall des
+      # Hosts (ufw) – deshalb standardmäßig nur 127.0.0.1.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:${PORT:-8080}"
     env_file:
       - path: .env
         required: true
     # Feste Werte für den Docker-Betrieb; sie haben Vorrang vor der .env.
     environment:
+      # Der Container prüft damit, ob TRUSTED_PROXIES sicher ist.
+      APP_BIND: ${APP_BIND:-127.0.0.1}
+      PORT: ${PORT:-8080}
       APP_ENV: production
       APP_DEBUG: "false"
       LOG_CHANNEL: stderr
@@ -44,6 +53,18 @@ services:
       QUEUE_CONNECTION: database
     volumes:
       - storage:/var/www/html/storage
+    # Härtung: Das Image läuft ohne root (www-data). Zusätzlich kann kein Prozess
+    # sich weitere Rechte holen (setuid), alle Linux-Capabilities sind entzogen,
+    # und das Dateisystem ist schreibgeschützt – beschreibbar bleiben nur das
+    # storage-Volume und die tmpfs-Verzeichnisse im Arbeitsspeicher.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/www/html/bootstrap/cache:uid=33,gid=33,mode=0700
     depends_on:
       mariadb:
         condition: service_healthy
