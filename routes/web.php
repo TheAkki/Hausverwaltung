@@ -4,11 +4,13 @@ use App\Http\Controllers\AccountBalanceBookingController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AccountOverviewController;
 use App\Http\Controllers\AccountTransferController;
+use App\Http\Controllers\AnnualStatementController;
 use App\Http\Controllers\ApiDocumentationController;
 use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BillingIntervalController;
 use App\Http\Controllers\BillingStatementController;
+use App\Http\Controllers\BillingStatisticsController;
 use App\Http\Controllers\BillingTemplateController;
 use App\Http\Controllers\BillingTemplateImageController;
 use App\Http\Controllers\CostCategoryController;
@@ -188,6 +190,14 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/management-groups/{managementGroup}/tax-overview', [TaxOverviewController::class, 'show'])
         ->name('management-groups.tax-overview');
+    Route::get('/management-groups/{managementGroup}/annual-statement', [AnnualStatementController::class, 'show'])
+        ->name('management-groups.annual-statement');
+    Route::get('/groups/{group}/annual-statement', [AnnualStatementController::class, 'group'])
+        ->name('groups.annual-statement');
+    Route::get('/management-groups/{managementGroup}/billing-intervals/{billingInterval}/statistics', [BillingStatisticsController::class, 'managementGroup'])
+        ->name('billing-statistics.management-group');
+    Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statistics', [BillingStatisticsController::class, 'managementUnit'])
+        ->name('billing-statistics.management-unit');
 
     Route::get('/maintenance-contracts/create', [MaintenanceContractController::class, 'create'])->name('maintenance-contracts.create');
     Route::post('/maintenance-contracts', [MaintenanceContractController::class, 'store'])->name('maintenance-contracts.store');

@@ -2437,6 +2437,156 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /management-groups/{managementGroup}/annual-statement:
+    get:
+      tags: [Berichte]
+      summary: Jahresabschluss einer Verwaltungsgruppe (Kontostände, Einnahmen, Ausgaben nach Kategorien)
+      description: Nach Geldfluss – Mietzahlungen und Forderungen mit Buchungsdatum im Jahr, Rechnungszahlungen mit Zahlungsdatum im Jahr (anteilig auf die Kategorien umgelegt). Abrechnungsrelevante Kategorien stehen unter dem Sammelknoten "Betriebskosten".
+      parameters:
+        - $ref: '#/components/parameters/ManagementGroup'
+        - $ref: '#/components/parameters/Year'
+      responses:
+        '200':
+          description: Jahresabschluss
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year: { type: integer }
+                  accounts:
+                    type: object
+                    nullable: true
+                    description: 'Nur mit aktivem Kontensystem (bei einer Benutzergruppe: deren Verwaltungsgruppen mit Kontensystem), sonst null.'
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            name: { type: string }
+                            managementGroup: { type: string }
+                            opening: { type: number }
+                            closing: { type: number }
+                            change: { type: number, description: closing − opening }
+                      openingTotal: { type: number }
+                      closingTotal: { type: number }
+                      change: { type: number, description: Veränderung der Kontostände (closingTotal − openingTotal) }
+                      difference: { type: number, description: Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem }
+                      deviation: { type: number, description: change − difference }
+                  income:
+                    type: object
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key: { type: string, enum: [rent, utility_advances, settlements] }
+                            label: { type: string }
+                            amount: { type: number }
+                      total: { type: number }
+                  expenses:
+                    type: object
+                    properties:
+                      categories: { type: array, items: { $ref: '#/components/schemas/AnnualStatementCategory' } }
+                      total: { type: number }
+                  difference: { type: number, description: Einnahmen − Ausgaben }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /groups/{group}/annual-statement:
+    get:
+      tags: [Berichte]
+      summary: Zusammengefasster Jahresabschluss einer Benutzergruppe
+      description: Wie der Jahresabschluss einer Verwaltungsgruppe, summiert über alle Verwaltungsgruppen der Benutzergruppe, die der Benutzer sehen darf.
+      parameters:
+        - $ref: '#/components/parameters/Group'
+        - $ref: '#/components/parameters/Year'
+      responses:
+        '200':
+          description: Jahresabschluss
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  year: { type: integer }
+                  accounts:
+                    type: object
+                    nullable: true
+                    description: 'Nur mit aktivem Kontensystem (bei einer Benutzergruppe: deren Verwaltungsgruppen mit Kontensystem), sonst null.'
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            name: { type: string }
+                            managementGroup: { type: string }
+                            opening: { type: number }
+                            closing: { type: number }
+                            change: { type: number, description: closing − opening }
+                      openingTotal: { type: number }
+                      closingTotal: { type: number }
+                      change: { type: number, description: Veränderung der Kontostände (closingTotal − openingTotal) }
+                      difference: { type: number, description: Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem }
+                      deviation: { type: number, description: change − difference }
+                  income:
+                    type: object
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key: { type: string, enum: [rent, utility_advances, settlements] }
+                            label: { type: string }
+                            amount: { type: number }
+                      total: { type: number }
+                  expenses:
+                    type: object
+                    properties:
+                      categories: { type: array, items: { $ref: '#/components/schemas/AnnualStatementCategory' } }
+                      total: { type: number }
+                  difference: { type: number, description: Einnahmen − Ausgaben }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /management-groups/{managementGroup}/billing-intervals/{billingInterval}/statistics:
+    get:
+      tags: [Berichte]
+      summary: Statistik der Betriebskostenabrechnung der ganzen Verwaltungsgruppe
+      description: Alle abrechnungsrelevanten Kosten aller Ebenen voll; Einnahmen aller abgerechneten Mietverträge und Leerstände. 404, wenn das Abrechnungsintervall zu einer anderen Verwaltungsgruppe gehört.
+      parameters:
+        - $ref: '#/components/parameters/ManagementGroup'
+        - $ref: '#/components/parameters/BillingInterval'
+      responses:
+        '200':
+          description: Statistik
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingStatistics' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /management-units/{managementUnit}/billing-intervals/{billingInterval}/statistics:
+    get:
+      tags: [Berichte]
+      summary: Statistik der Betriebskostenabrechnung einer Verwaltungseinheit
+      description: Ausgaben je Kategorie (eigene Kosten, Mieteinheiten, Mietverträge, dazu der Anteil an den Kosten der Verwaltungsgruppe nach Abrechnungsschlüssel), gebuchte und offene Forderungen je Mieter, Differenz und durchschnittliche Betriebskosten je m² und Monat. 404, wenn das Abrechnungsintervall zu einer anderen Verwaltungsgruppe gehört.
+      parameters:
+        - $ref: '#/components/parameters/ManagementUnit'
+        - $ref: '#/components/parameters/BillingInterval'
+      responses:
+        '200':
+          description: Statistik
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingStatistics' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /accounts/{account}/statement:
     get:
       tags: [Berichte]
@@ -2785,6 +2935,66 @@ components:
           schema: { $ref: '#/components/schemas/Cost' }
 
   schemas:
+    AnnualStatementCategory:
+      type: object
+      properties:
+        name: { type: string, description: Letztes Segment des Kategorienamens bzw. "Betriebskosten" beim Sammelknoten }
+        path: { type: string, description: Voller Kategoriename (Segmente mit "::"); beim Sammelknoten "::operating_costs" }
+        synthetic: { type: boolean, description: Sammelknoten ohne eigene Kategorie }
+        own: { type: number, description: Summe nur dieser Kategorie }
+        total: { type: number, description: Summe einschließlich aller Unterkategorien }
+        children: { type: array, items: { $ref: '#/components/schemas/AnnualStatementCategory' } }
+    BillingStatistics:
+      type: object
+      properties:
+        billing_interval:
+          type: object
+          properties:
+            id: { type: integer }
+            start_date: { type: string, format: date }
+            end_date: { type: string, format: date }
+        expenses:
+          type: object
+          properties:
+            categories:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  amount: { type: number }
+            total: { type: number, description: Summe der Ausgaben }
+        income:
+          type: object
+          properties:
+            booked:
+              type: array
+              items:
+                type: object
+                properties:
+                  label: { type: string }
+                  managementUnit: { type: string }
+                  vacancy: { type: boolean }
+                  advances: { type: number, description: Gebuchte Betriebskostenvorauszahlungen }
+                  claims: { type: number, description: Gebuchte Nach-/Rückzahlungen }
+                  amount: { type: number }
+            bookedTotal: { type: number, description: Summe der gebuchten Forderungen }
+            open:
+              type: array
+              items:
+                type: object
+                properties:
+                  label: { type: string }
+                  managementUnit: { type: string }
+                  vacancy: { type: boolean }
+                  calculated: { type: boolean, description: 'true: noch keine Forderung erfasst, Betrag ist der berechnete Saldo der Abrechnung' }
+                  amount: { type: number }
+            openTotal: { type: number, description: Summe der offenen Forderungen }
+            total: { type: number, description: Summe der Einnahmen (gebucht + offen) }
+        difference: { type: number, description: Summe der Ausgaben − Summe der Einnahmen }
+        livingArea: { type: number, description: Fläche der abrechnungsrelevanten Mieteinheiten in m² }
+        months: { type: number }
+        costPerSquareMeterMonth: { type: number, nullable: true, description: Durchschnittliche Betriebskosten je m² und Monat; null ohne Wohnfläche }
     Error:
       type: object
       properties:

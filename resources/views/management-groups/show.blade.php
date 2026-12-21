@@ -9,6 +9,7 @@
             </h2>
             <div class="space-x-3">
                 <a href="{{ route('management-groups.tax-overview', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Steuerübersicht') }}</a>
+                <a href="{{ route('management-groups.annual-statement', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Jahresabschluss') }}</a>
                 @if ($canEdit)
                     <a href="{{ route('management-groups.landlord.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Vermieter') }}</a>
                     <a href="{{ route('management-groups.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
@@ -75,6 +76,8 @@
                                 <summary class="cursor-pointer text-gray-600">{{ __('Übersicht aller Buchungen') }}</summary>
                                 @include('financials._bookings-by-category', ['bookings' => $bookingsByInterval[$billingInterval->id]])
                             </details>
+
+                            @include('billing-statistics._lazy', ['url' => route('billing-statistics.management-group', [$managementGroup, $billingInterval])])
                         </li>
                     @endforeach
                 </ul>

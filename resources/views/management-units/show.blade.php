@@ -139,6 +139,8 @@
                                 @include('financials._bookings-by-category', ['bookings' => $bookingsByInterval[$billingInterval->id]])
                             </details>
 
+                            @include('billing-statistics._lazy', ['url' => route('billing-statistics.management-unit', [$managementUnit, $billingInterval])])
+
                             <details class="mt-3 ml-4">
                                 <summary class="cursor-pointer text-gray-600">{{ __('Leerstand') }}</summary>
                                 @include('financials._vacancy-overview', ['vacancy' => $vacancyByInterval[$billingInterval->id], 'managementUnit' => $managementUnit, 'billingInterval' => $billingInterval])

@@ -26,7 +26,8 @@ class BillingStatementLeaseResolver
      *     lease: Lease, tenants: Collection, tenantNames: string, rentalUnit: RentalUnit,
      *     periodStart: Carbon, periodEnd: Carbon, days: int, currentColdRent: float,
      *     currentUtilityAdvance: float, monthlyUtilityAdvances: Collection<string, array{label: string, amount: float}>,
-     *     totalUtilityAdvance: float, otherRents: Collection<int, array{rentalUnit: RentalUnit, coldRent: float, utilityAdvance: float}>
+     *     totalUtilityAdvance: float, otherRents: Collection<int, array{rentalUnit: RentalUnit, coldRent: float, utilityAdvance: float}>,
+     *     absorbedLeases: Collection<int, Lease>
      * }>
      */
     public function forInterval(ManagementUnit $managementUnit, BillingInterval $billingInterval): Collection
@@ -126,6 +127,9 @@ class BillingStatementLeaseResolver
             'monthlyUtilityAdvances' => $monthlyUtilityAdvances,
             'totalUtilityAdvance' => $monthlyUtilityAdvances->sum('amount'),
             'otherRents' => $this->otherRents($managementUnit, $lease),
+            // Der Mietvertrag samt aufgenommenen Vorverträgen – deren gebuchte
+            // Vorauszahlungen und Forderungen zählen mit (Statistik, BillingStatistics).
+            'absorbedLeases' => $absorbedLeases,
         ];
     }
 

@@ -206,8 +206,24 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 - **Übersichten:** offene Zahlungen, nicht zugeordnete Buchungen (Termine, deren
   Kostenzeilen nicht den Rechnungsbetrag ergeben), Ausgaben je Abrechnungszeitraum,
   Konten- und Steuerübersicht.
+- **Statistik der Betriebskostenabrechnung:** je Abrechnungszeitraum für jede
+  Verwaltungseinheit und die ganze Verwaltungsgruppe (aufklappbar, beim Öffnen
+  nachgeladen). Gezeigt werden die abrechnungsrelevanten Ausgaben je Kategorie (ohne
+  Rechnungen, die über die Betriebskostenabrechnung verrechnet werden), die
+  gebuchten (Vorauszahlungen, Nach-/Rückzahlungen) und die offenen Forderungen je Mieter
+  und Leerstand, die Differenz sowie die durchschnittlichen Betriebskosten je m² und
+  Monat. API: `GET /api/management-units/{id}/billing-intervals/{id}/statistics` und
+  `GET /api/management-groups/{id}/billing-intervals/{id}/statistics`.
+- **Jahresabschluss:** je Verwaltungsgruppe und zusammengefasst je Benutzergruppe. Er
+  zeigt Einnahmen und Ausgaben eines Jahres nach Geldfluss, die Ausgaben als
+  Kategorienbaum (abrechnungsrelevante Kategorien unter „Betriebskosten“), jeweils mit
+  eigener und kumulierter Summe. Mit Kontensystem kommen die Kontostände zu Jahresbeginn
+  und -ende und ihre Veränderung dazu, abgeglichen mit der Differenz der Summen. API: `GET /api/management-groups/{id}/annual-statement`
+  und `GET /api/groups/{id}/annual-statement`.
 - **Betriebskostenabrechnung:** als PDF mit frei gestaltbaren Vorlagen, mit Leerständen,
-  Nachzahlungen und Erstattungen.
+  Nachzahlungen und Erstattungen. Vorschau, PDF und ZIP (Weboberfläche und API)
+  akzeptieren nur Abrechnungszeiträume der eigenen Verwaltungsgruppe; ein fremder
+  Zeitraum ergibt 404.
 - **Benutzer und Gruppen:** Benutzergruppen mit Rollen. Mieter, Rechnungssteller und
   eigene Kategorien gehören zur Gruppe der Verwaltungsgruppe, in der sie verwendet
   werden; Weboberfläche, API und Seeder lehnen eine Mischung ab, damit eine gemeinsame

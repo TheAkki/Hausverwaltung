@@ -3,6 +3,7 @@
         <div class="flex justify-between items-center">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ $group->name }}</h2>
             <div class="space-x-4">
+                <a href="{{ route('groups.annual-statement', $group) }}" class="text-sm text-gray-600 hover:underline">{{ __('Jahresabschluss') }}</a>
                 @can('update', $group)
                     <a href="{{ route('groups.administration', $group) }}" class="text-sm text-gray-600 hover:underline" data-group-administration-link>{{ __('Administration') }}</a>
                 @endcan

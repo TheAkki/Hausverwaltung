@@ -546,6 +546,52 @@ In den Template müssen unter anderen folgende Daten zur Verfügung stehen:
 Es soll ein Button geben "Template überprüfen". Dabei soll die Syntax und die Verwendeten Variablen überprüft werden. Wenn ein Fehler enthalten ist soll dem Anwender ein Hinweis gegeben werden.
 
 ### Statistik
+#### Betriebskostenabrechnung
+Erzeuge für jede Seite der Betriebskostenabrechnung für jeden Abrechnungszeitraum folgende Übersicht
+
+Alle Betriebskosten relevanten Ausgaben   Alle Betriebskosten relevanten Einnahmen
+  Kategorie 1           Betrag 1            Gebuchte Forderungen
+  Kategorie 2           Betrag 2              Forderung Mieter 1      Betrag 1
+  ...                                         Forderung Mieter 2      Betrag 2
+  Kategorie n           Betrag n              ...
+                    Summe Beträge (=a)        Forderung Mieter n      Betrag n
+                                                                  Summe Beträge (=b)
+
+                                            Offene Forderungen
+                                              Forderungen Mieter m    Betrag m
+                                                                  Summe Beträge (=c)
+
+                      Summe Beträge (=e =a)   Summe Beträge (=f =b + c)     
+
+                                    Different (e - f)
+
+Außerdem Berechne für diesen Abrechnungszeitraum die durchschnittlichen Betriebskosten pro m² Wohnfläche pro Monat
+
+#### Jahresabschluss
+Erstelle für jedes Jahr und jede Gruppe (Cashflow relevant) eine Übersicht mit 
+a) Kontoständen Jahres Beginn (wenn Kontosystem aktiviert)
+
+b) Übersicht Einnahmen und Ausgaben
+Auch untergliedert in alle unter Kategorien
+
+Alle Einnahmenkategorien                    Alle Ausgabenkategorien
+  Mieteinnahmen                   Summe       Zinsen                                                  Summe (a)
+  Betriebskostenvorauszahlungen   Summe       Betriebskosten                                          Summe (b)
+  ...                                         Werbungskosten                                          Summe (c)
+  ...                                         ...
+                                              Hauptkategorie          (Summe nur Hauptkategorie)      (Kummulierte Summe bis dieser Ebene) (d)
+                                                Subkategorie-1        (Summe nur Subkategorie-1)      (Kummulierte Summe bis dieser Ebene) 
+                                                Subkategorie-2        (Summe nur Subkategorie-2)      (Kummulierte Summe bis dieser Ebene) 
+                                                ...
+                                                Subkategorie-n        (Summe nur Subkategorie-n)      (Kummulierte Summe bis dieser Ebene)
+                                                  Sub-Subkategorie-1  (Summe nur Sub-Subkategorie-1)  (Kummulierte Summe bis dieser Ebene)
+                                                  ...
+                                              Hauptkategorie n        (Summe nur Hauptkategorie)      (Kummulierte Summe bis dieser Ebene) (e)
+
+                          Summe aller Summen                                                           Summe aller Summen (a + b + ... + e)
+                                      Differenz der Summen
+
+c) Kontoständen Jahres Ende (wenn Kontosystem aktiviert)
 
 
 ### Steuerübersicht
@@ -608,7 +654,22 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **DIN-5008-Fensterumschlag + höhenrobuste Kopf-/Fußzeile:** `BillingTemplateRenderer::renderPdf()` setzt mPDFs `setAutoTopMargin`/`setAutoBottomMargin` auf `stretch` – eine Kopf-/Fußzeile, die höher ist als der im Template deklarierte `@page`-margin, schiebt den Content-Bereich automatisch weiter, statt ihn zu überlappen. Das Standard-Template positioniert Absenderzeile + Anschrift zusätzlich als eigenes `.address-window` absolut auf den DIN-5008-Koordinaten (20mm/27mm, 85mm x 45mm), unabhängig von einer variabel hohen Kopfzeile.
 - **`BillingTemplate.css_content` (Formatierung getrennt vom Content):** Konzept.md "### Template": "Der Content soll von der Formatierung getrennt sein. Damit lassen sich Templates besser kopieren, wenn Anpassungen gemacht werden müssen." Neue optionale Spalte `css_content` (in der bestehenden `billing_templates`-Basismigration ergänzt, keine neue Migration). `BillingTemplateRenderer::render()`/`renderPdf()` führen Content und `css_content` beim Rendern zusammen (Konzept.md: "Beim Erstellen der Betriebskostenabrechnung muss dann der Content und die Formatierung zusammen gebracht werden.") – bei `render()` (HTML-Vorschau) wird die (Blade-gerenderte) CSS in den `<head>` eingefügt, bei `renderPdf()` mit einer eventuell im Content selbst noch vorhandenen `<style>` (Altbestand) zusammengeführt, bevor beides an mPDF geht. `BillingTemplateController` (store/update/preview/check/duplicate) sowie `SeedsBillingTemplates` (`[CSS-Content]` in der Testdaten-YAML, analog zu Header/Content/Footer) unterstützen das neue Feld durchgängig; das Standard-Template selbst nutzt es bereits (`BillingTemplateSeeder::defaultCss()`).
 
-Geplant bzw. in Ausarbeitung: Auslastungs- und Cashflow-Übersichten ("### Statistik"). Belege gibt es inzwischen für Rechnungen (beliebig viele je Rechnung), Forderungen und Umbuchungen (je einer); Mietzahlungen haben keinen eigenen Beleg.
+- **Statistik ("### Statistik"):** Gemeinsame Logik für Web und API in `App\Services\Reports\BillingStatistics` und `App\Services\Reports\AnnualStatement`.
+  - **Betriebskostenabrechnung:** `forManagementUnit()` und `forManagementGroup()`.
+    - Ausgaben: abrechnungsrelevante Kostenzeilen des Abrechnungsintervalls, dieselbe Grundlage wie die Berechnung. Für eine VE zählen ihre eigenen Kosten, die ihrer Mieteinheiten und Mietverträge voll, die Kosten der VG mit dem Anteil der VE nach Abrechnungsschlüssel (Fläche, Personenmonate, relevante Mieteinheiten VE ÷ VG, aus `precomputeForStatement()`). „Individuell“ ist oberhalb des Mietvertrags nicht umlegbar. Für die VG zählen alle Ebenen voll. Kostenzeilen von Rechnungen mit `settled_via_billing` fehlen: Das sind „virtuelle“ Rechnungen an die Mieter, die tatsächlich bezahlte Kosten (z. B. Heizkosten mit Schlüssel „individuell“ an der VE) in die Abrechnung bringen; sie würden sonst doppelt zählen. Was die Mieter schulden, bleibt im berechneten Saldo. Kostenzeilen zählen erst ab ihrem Termin (`period_date` ≤ heute).
+    - Einnahmen je abgerechnetem Mietvertrag (`BillingStatementLeaseResolver`, samt aufgenommener Vorverträge in `absorbedLeases`): gebucht sind die gebuchten Mietzahlungen der Monate des Zeitraums (`utility_amount` abzüglich der Vorauszahlung gekoppelter Mietverträge) und die Forderungen mit Buchungsdatum. Offen sind die Forderungen ohne Buchungsdatum; ohne erfasste Forderung ist es der berechnete Saldo (`allocateForLease()['total']` − Soll-Vorauszahlungen), aber erst ab dem letzten Tag des Abrechnungszeitraums. Leerstände (Forderungen an der Mieteinheit) zählen nur mit erfassten Forderungen.
+    - Daneben die Differenz (Ausgaben − Einnahmen) und €/m²/Monat: Ausgaben ÷ Fläche der abrechnungsrelevanten Mieteinheiten ÷ Monate des Intervalls.
+    - Ein Abrechnungsintervall einer anderen VG wird abgelehnt (Service: `InvalidArgumentException`, Web/API: 404).
+    - Web: aufklappbarer Block „Statistik“ je Abrechnungsintervall auf den Seiten der VE und der VG. Er wird beim ersten Aufklappen geladen (`resources/js/lazy-details.js`, Routen `billing-statistics.management-unit`/`-group`), damit nicht jedes Intervall vorab gerechnet wird.
+    - API: `GET /api/management-units/{id}/billing-intervals/{id}/statistics`, `GET /api/management-groups/{id}/billing-intervals/{id}/statistics`.
+    - Bewusst nicht in der PDF: Die Statistik enthält Beträge aller Mieter.
+  - **Jahresabschluss:** `for()` je Verwaltungsgruppe, `forGroup()` je Benutzergruppe, nur über die für den Betrachter sichtbaren Verwaltungsgruppen (`ManagementGroup::visibleTo`; der Administrator sieht Benutzergruppen, nicht aber deren Verwaltungsgruppen).
+    - Grundlage ist der Geldfluss: Mietzahlungen und Forderungen (an Mietvertrag oder Mieteinheit) mit Buchungsdatum im Jahr; Rechnungszahlungen mit Zahlungsdatum im Jahr, über `PaymentShares` auf die Kategorien umgelegt, aller Ebenen.
+    - Ausgaben als Baum nach `CostCategory::SEPARATOR`. Abrechnungsrelevante Kategorien hängen unter dem Sammelknoten „Betriebskosten“ (`AnnualStatement::OPERATING_COSTS_PATH`). Jeder Knoten hat `own` (nur diese Kategorie) und `total` (mit Unterkategorien); fehlende Überkategorien entstehen mit `own` = 0.
+    - Mit Kontensystem: Stand zu Jahresbeginn und -ende je Konto (`FinancialOverviewService::accountBalances`) mit der Veränderung `change` = Jahresende − Jahresbeginn je Konto und in Summe; abgeglichen wird sie mit der Differenz `difference` (Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem), `deviation` = `change` − `difference`. Bei einer Benutzergruppe zählen nur Verwaltungsgruppen mit Kontensystem.
+    - Web: `/management-groups/{id}/annual-statement`, `/groups/{id}/annual-statement`; API: `GET /api/management-groups/{id}/annual-statement`, `GET /api/groups/{id}/annual-statement`. Das Berichtsjahr prüft `App\Support\ReportYear` für Web und API gleich.
+
+Geplant bzw. in Ausarbeitung: Auslastungsübersichten. Belege gibt es inzwischen für Rechnungen (beliebig viele je Rechnung), Forderungen und Umbuchungen (je einer); Mietzahlungen haben keinen eigenen Beleg.
 
 Weitere Sprachen und erweiterte Berechtigungslogik (z. B. sichtbare Daten abhängig von Benutzergruppe) können auf dieser Basis ergänzt werden.
 

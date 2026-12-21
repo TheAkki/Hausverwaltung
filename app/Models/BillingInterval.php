@@ -31,4 +31,16 @@ class BillingInterval extends Model
     {
         return $this->belongsTo(ManagementGroup::class);
     }
+
+    /**
+     * Gehört dieses Abrechnungsintervall zur angegebenen Verwaltungsgruppe? Routen mit
+     * Verwaltungseinheit/-gruppe und Abrechnungsintervall prüfen das, damit über die ID
+     * eines fremden Intervalls weder dessen Zeitraum sichtbar wird noch Kosten
+     * verschiedener Verwaltungsgruppen vermischt werden.
+     */
+    public function belongsToManagementGroup(int|string|null $managementGroupId): bool
+    {
+        return $managementGroupId !== null
+            && (int) $this->management_group_id === (int) $managementGroupId;
+    }
 }

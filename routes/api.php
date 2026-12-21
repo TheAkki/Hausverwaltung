@@ -195,6 +195,14 @@ Route::name('api.')->group(function () {
             ->name('reports.tax-overview');
         Route::get('/management-groups/{managementGroup}/account-overview', [ReportController::class, 'accountOverview'])
             ->name('reports.account-overview');
+        Route::get('/management-groups/{managementGroup}/annual-statement', [ReportController::class, 'annualStatement'])
+            ->name('reports.annual-statement');
+        Route::get('/groups/{group}/annual-statement', [ReportController::class, 'groupAnnualStatement'])
+            ->name('reports.group-annual-statement');
+        Route::get('/management-groups/{managementGroup}/billing-intervals/{billingInterval}/statistics', [ReportController::class, 'billingStatisticsForManagementGroup'])
+            ->name('reports.billing-statistics.management-group');
+        Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statistics', [ReportController::class, 'billingStatisticsForManagementUnit'])
+            ->name('reports.billing-statistics.management-unit');
         Route::get('/accounts/{account}/statement', [ReportController::class, 'accountStatement'])
             ->name('reports.account-statement');
         Route::get('/unassigned-bookings', [ReportController::class, 'unassignedBookings'])

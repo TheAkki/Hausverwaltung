@@ -34,7 +34,7 @@ class BillingStatementController extends Controller
      */
     public function show(ManagementUnit $managementUnit, BillingInterval $billingInterval, BillingStatementLeaseResolver $resolver, BillingTemplateRenderer $renderer, BillingCostAllocationService $costAllocation): Response
     {
-        $this->authorize('view', $managementUnit);
+        $this->authorizeStatement($managementUnit, $billingInterval);
 
         $leases = $this->leasesWithVacancies($managementUnit, $billingInterval, $resolver, $costAllocation);
         $prepared = $this->prepare($managementUnit, $billingInterval, $leases, $costAllocation);
@@ -48,7 +48,7 @@ class BillingStatementController extends Controller
      */
     public function pdf(ManagementUnit $managementUnit, BillingInterval $billingInterval, BillingStatementLeaseResolver $resolver, BillingTemplateRenderer $renderer, BillingCostAllocationService $costAllocation): Response
     {
-        $this->authorize('view', $managementUnit);
+        $this->authorizeStatement($managementUnit, $billingInterval);
 
         $leases = $this->leasesWithVacancies($managementUnit, $billingInterval, $resolver, $costAllocation);
         $prepared = $this->prepare($managementUnit, $billingInterval, $leases, $costAllocation);
@@ -77,7 +77,7 @@ class BillingStatementController extends Controller
      */
     public function showLease(ManagementUnit $managementUnit, BillingInterval $billingInterval, Lease $lease, BillingStatementLeaseResolver $resolver, BillingTemplateRenderer $renderer, BillingCostAllocationService $costAllocation): Response
     {
-        $this->authorize('view', $managementUnit);
+        $this->authorizeStatement($managementUnit, $billingInterval);
 
         $entry = $this->findLeaseEntry($managementUnit, $billingInterval, $lease, $resolver);
         $prepared = $this->prepare($managementUnit, $billingInterval, collect([$entry]), $costAllocation);
@@ -91,7 +91,7 @@ class BillingStatementController extends Controller
      */
     public function pdfLease(ManagementUnit $managementUnit, BillingInterval $billingInterval, Lease $lease, BillingStatementLeaseResolver $resolver, BillingTemplateRenderer $renderer, BillingCostAllocationService $costAllocation): Response
     {
-        $this->authorize('view', $managementUnit);
+        $this->authorizeStatement($managementUnit, $billingInterval);
 
         $entry = $this->findLeaseEntry($managementUnit, $billingInterval, $lease, $resolver);
         $prepared = $this->prepare($managementUnit, $billingInterval, collect([$entry]), $costAllocation);
@@ -106,7 +106,7 @@ class BillingStatementController extends Controller
      */
     public function zip(ManagementUnit $managementUnit, BillingInterval $billingInterval, BillingStatementLeaseResolver $resolver, BillingTemplateRenderer $renderer, BillingCostAllocationService $costAllocation): BinaryFileResponse
     {
-        $this->authorize('view', $managementUnit);
+        $this->authorizeStatement($managementUnit, $billingInterval);
 
         $entries = $resolver->forInterval($managementUnit, $billingInterval);
 
@@ -125,6 +125,18 @@ class BillingStatementController extends Controller
         $year = $billingInterval->start_date->year;
 
         return response()->download($zipPath, "{$year}_Betriebskostenabrechnungen.zip")->deleteFileAfterSend();
+    }
+
+    /**
+     * Zugriff auf die Verwaltungseinheit (403) und Zugehörigkeit des Abrechnungsintervalls
+     * zu deren Verwaltungsgruppe (404 statt 403, damit fremde IDs nichts verraten). Ohne
+     * die zweite Prüfung zeigte die Abrechnung mit der ID eines fremden Intervalls dessen
+     * Zeitraum an. Die API (Api\ReportController) delegiert hierher und erbt die Prüfung.
+     */
+    private function authorizeStatement(ManagementUnit $managementUnit, BillingInterval $billingInterval): void
+    {
+        $this->authorize('view', $managementUnit);
+        abort_unless($billingInterval->belongsToManagementGroup($managementUnit->management_group_id), 404);
     }
 
     private function pdfDownloadResponse(string $pdf, string $filename): Response

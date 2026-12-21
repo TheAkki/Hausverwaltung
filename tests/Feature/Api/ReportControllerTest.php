@@ -8,6 +8,7 @@ use App\Models\User;
 use Database\Seeders\BillingTemplateSeeder;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
@@ -107,5 +108,29 @@ class ReportControllerTest extends TestCase
         $this->apiUser();
 
         $this->getJson(route('api.reports.statement-pdf', $route))->assertForbidden();
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public static function statementRoutes(): array
+    {
+        return [
+            'PDF' => ['api.reports.statement-pdf', false],
+            'ZIP' => ['api.reports.statement-zip', false],
+            'PDF Mietvertrag' => ['api.reports.lease-statement-pdf', true],
+        ];
+    }
+
+    #[DataProvider('statementRoutes')]
+    public function test_a_statement_with_another_management_groups_interval_is_not_found(string $routeName, bool $withLease): void
+    {
+        $user = $this->apiUser();
+        [$lease, [$managementUnit]] = $this->leaseWithStatementRoute($user);
+        $foreignInterval = $this->makeManagementGroup($user)->billingIntervals()->first();
+
+        $parameters = [$managementUnit, $foreignInterval];
+
+        $this->getJson(route($routeName, $withLease ? [...$parameters, $lease] : $parameters))->assertNotFound();
     }
 }

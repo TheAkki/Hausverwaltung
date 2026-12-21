@@ -6,15 +6,19 @@ use App\Http\Controllers\BillingStatementController;
 use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\BillingInterval;
+use App\Models\Group;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Services\Accounts\AccountStatement;
 use App\Services\FinancialOverviewService;
+use App\Services\Reports\AnnualStatement;
+use App\Services\Reports\BillingStatistics;
 use App\Services\Reports\TaxOverview;
 use App\Services\UnassignedBookingFinder;
 use App\Services\UnassignedPaymentFinder;
+use App\Support\ReportYear;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -31,11 +35,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class ReportController extends Controller
 {
-    /** Erlaubtes Berichtsjahr (Anfrage-Parameter "year", Standard: laufendes Jahr). */
-    private const YEAR_MIN = 1900;
-
-    private const YEAR_MAX = 2200;
-
     /** Felder eines Kontos in den Kontoberichten. */
     private const ACCOUNT_FIELDS = ['id', 'name', 'description', 'is_default', 'start_date', 'initial_balance'];
 
@@ -123,6 +122,68 @@ class ReportController extends Controller
     }
 
     /**
+     * Jahresabschluss (Konzept.md "#### Jahresabschluss"): Kontostände (nur mit
+     * Kontensystem, sonst null), Einnahmen und Ausgaben eines Jahres nach Geldfluss.
+     */
+    public function annualStatement(Request $request, ManagementGroup $managementGroup, AnnualStatement $annualStatement): JsonResponse
+    {
+        $this->authorize('view', $managementGroup);
+
+        return response()->json($annualStatement->for($managementGroup, $this->year($request)));
+    }
+
+    /**
+     * Zusammengefasster Jahresabschluss der für den Benutzer sichtbaren
+     * Verwaltungsgruppen einer Benutzergruppe.
+     */
+    public function groupAnnualStatement(Request $request, Group $group, AnnualStatement $annualStatement): JsonResponse
+    {
+        $this->authorize('view', $group);
+
+        return response()->json($annualStatement->forGroup($group, $request->user(), $this->year($request)));
+    }
+
+    /**
+     * Statistik der Betriebskostenabrechnung einer Verwaltungseinheit für ein
+     * Abrechnungsintervall (Konzept.md "### Statistik").
+     */
+    public function billingStatisticsForManagementUnit(ManagementUnit $managementUnit, BillingInterval $billingInterval, BillingStatistics $statistics): JsonResponse
+    {
+        $this->authorize('view', $managementUnit);
+        abort_unless($billingInterval->belongsToManagementGroup($managementUnit->management_group_id), 404);
+
+        return response()->json($this->withInterval($billingInterval, $statistics->forManagementUnit($managementUnit, $billingInterval)));
+    }
+
+    /**
+     * Statistik der Betriebskostenabrechnung der ganzen Verwaltungsgruppe für ein
+     * Abrechnungsintervall.
+     */
+    public function billingStatisticsForManagementGroup(ManagementGroup $managementGroup, BillingInterval $billingInterval, BillingStatistics $statistics): JsonResponse
+    {
+        $this->authorize('view', $managementGroup);
+        abort_unless($billingInterval->belongsToManagementGroup($managementGroup->id), 404);
+
+        return response()->json($this->withInterval($billingInterval, $statistics->forManagementGroup($managementGroup, $billingInterval)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $statistics
+     * @return array<string, mixed>
+     */
+    private function withInterval(BillingInterval $billingInterval, array $statistics): array
+    {
+        return [
+            'billing_interval' => [
+                'id' => $billingInterval->id,
+                'start_date' => $billingInterval->start_date->toDateString(),
+                'end_date' => $billingInterval->end_date->toDateString(),
+            ],
+            ...$statistics,
+        ];
+    }
+
+    /**
      * Kontoübersicht (Grobübersicht): Stand je Konto zu Jahresbeginn, Veränderung je
      * Monat und Stand am Jahresende.
      */
@@ -206,9 +267,7 @@ class ReportController extends Controller
 
     private function year(Request $request): int
     {
-        $validated = $request->validate(['year' => ['nullable', 'integer', 'min:'.self::YEAR_MIN, 'max:'.self::YEAR_MAX]]);
-
-        return (int) ($validated['year'] ?? now()->year);
+        return ReportYear::fromRequest($request);
     }
 
     private function authorizeKontosystem(ManagementGroup $managementGroup): void

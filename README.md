@@ -24,6 +24,11 @@ Die Oberfläche ist auf Deutsch und Englisch verfügbar.
 - **Konten:** optionales Kontensystem mit Umbuchungen, Wartungsverträge.
 - **Übersichten:** offene Zahlungen, nicht vollständig zugeordnete Buchungen, Ausgaben je
   Abrechnungszeitraum, Kontenübersicht und eine Steuerübersicht (Zuflussprinzip).
+- **Statistik:**
+  - je Abrechnungszeitraum Ausgaben, gebuchte und offene Forderungen sowie Betriebskosten
+    je m² und Monat;
+  - Jahresabschluss nach Geldfluss je Verwaltungsgruppe und Benutzergruppe, mit
+    Kontoabgleich.
 - **Betriebskostenabrechnung:**
   - Umlageschlüssel nach Fläche, Personen, Mieteinheit oder individuell;
   - Leerstände, Nachzahlungen und Erstattungen;
