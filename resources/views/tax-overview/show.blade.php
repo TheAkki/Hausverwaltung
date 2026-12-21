@@ -70,7 +70,7 @@
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <h3 class="font-semibold mb-4">{{ __('Werbungskosten') }}</h3>
 
-                @include('financials._expense-table', ['expenses' => $expenses])
+                @include('financials._expense-table', ['expenses' => $expenses, 'totalFirst' => true])
             </div>
         </div>
     </div>

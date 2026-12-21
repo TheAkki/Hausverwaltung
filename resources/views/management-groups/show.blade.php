@@ -273,7 +273,9 @@
                     @endif
 
                     @if ($transfers->isNotEmpty())
-                        <h4 id="{{ \App\Support\PageSection::ACCOUNT_TRANSFERS }}" class="font-medium text-sm mt-6 mb-2">{{ __('Umbuchungen') }}</h4>
+                        {{-- Standardmäßig zugeklappt; ein Rücksprung auf den Anker öffnet sie (open-details-for-hash.js). --}}
+                        <details id="{{ \App\Support\PageSection::ACCOUNT_TRANSFERS }}" class="mt-6" data-transfers-details>
+                        <summary class="cursor-pointer font-medium text-sm mb-2">{{ __('Umbuchungen') }} ({{ $transfers->count() }})</summary>
                         <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left" data-transfers>
                             <thead class="text-gray-600">
@@ -321,6 +323,7 @@
                             </tbody>
                         </table>
                         </div>
+                        </details>
                     @endif
                 </div>
             @endif

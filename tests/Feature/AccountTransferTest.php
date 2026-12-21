@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AccountTransfer;
 use App\Models\ManagementGroup;
 use App\Models\User;
+use App\Support\PageSection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -51,6 +52,34 @@ class AccountTransferTest extends TestCase
         $this->assertSame($from->id, $transfer->from_account_id);
         $this->assertSame($to->id, $transfer->to_account_id);
         $this->assertSame(250.5, (float) $transfer->amount);
+    }
+
+    // KI-generiert
+    public function test_the_transfer_list_is_collapsed_by_default_and_reachable_by_its_anchor(): void
+    {
+        $managementGroup = $this->makeManagementGroup();
+        $user = $managementGroup->userGroup->users()->first();
+        $from = $managementGroup->accounts()->create(['name' => 'Konto A']);
+        $to = $managementGroup->accounts()->create(['name' => 'Konto B']);
+        AccountTransfer::create(['from_account_id' => $from->id, 'to_account_id' => $to->id, 'amount' => 10, 'transfer_date' => '2026-03-01']);
+        AccountTransfer::create(['from_account_id' => $to->id, 'to_account_id' => $from->id, 'amount' => 20, 'transfer_date' => '2026-03-02']);
+
+        $html = $this->actingAs($user)->get(route('management-groups.show', $managementGroup))->assertOk()->getContent();
+
+        // Zugeklappt: kein open-Attribut; die Zusammenfassung nennt die Anzahl, die Tabelle steckt darin.
+        $this->assertMatchesRegularExpression('/<details id="'.PageSection::ACCOUNT_TRANSFERS.'" class="[^"]*" data-transfers-details>/', $html);
+        $this->assertMatchesRegularExpression('/<details[^>]*data-transfers-details>\s*<summary[^>]*>Umbuchungen \(2\)<\/summary>.*?data-transfers.*?<\/details>/s', $html);
+    }
+
+    // KI-generiert
+    public function test_without_transfers_no_collapsed_transfer_list_is_shown(): void
+    {
+        $managementGroup = $this->makeManagementGroup();
+        $user = $managementGroup->userGroup->users()->first();
+        $managementGroup->accounts()->create(['name' => 'Konto A']);
+
+        $this->actingAs($user)->get(route('management-groups.show', $managementGroup))
+            ->assertOk()->assertDontSee('data-transfers-details', false);
     }
 
     public function test_transferring_to_the_same_account_is_rejected(): void

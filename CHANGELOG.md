@@ -102,6 +102,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   `docker/backup/hv-backup.sh` für den Docker-Host, bei dem Token und Passwort in einer
   curl-Konfigurationsdatei stehen statt in `ps`, crontab oder Protokollen, und im
   Python-Client `backup_erstellen.py` und `backup_einspielen.py`.
+- **Steuerübersicht:** In den Werbungskosten steht die Summenspalte vor dem Januar.
+- **Umbuchungen zugeklappt:** Auf der Seite einer Verwaltungsgruppe ist die Liste der
+  Umbuchungen standardmäßig zugeklappt (mit Anzahl). Kehrt ein Formular zu ihr zurück,
+  etwa nach dem Hochladen eines Belegs, öffnet sie sich von selbst.
 - **Abgelaufene Mietverträge** sind auf der Seite eines Mieters ausgegraut, wie in der
   Mietvertragsliste und auf der Seite der Mieteinheit.
 - **Fläche mit zwei Nachkommastellen** auf der Seite einer Mieteinheit (z. B. „72,50 m²“).

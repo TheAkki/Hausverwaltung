@@ -7,7 +7,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test": "node --test --experimental-test-coverage --test-coverage-include=resources/js/tab-indent.js --test-coverage-include=resources/js/money-input.js --test-coverage-include=resources/js/lazy-select.js --test-coverage-include=resources/js/lazy-details.js \"tests/js/*.test.js\""
+        "test": "node --test --experimental-test-coverage --test-coverage-include=resources/js/tab-indent.js --test-coverage-include=resources/js/money-input.js --test-coverage-include=resources/js/lazy-select.js --test-coverage-include=resources/js/lazy-details.js --test-coverage-include=resources/js/open-details-for-hash.js \"tests/js/*.test.js\""
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.2",

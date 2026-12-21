@@ -126,6 +126,8 @@ class TaxOverviewControllerTest extends TestCase
         $response->assertDontSee('Wärmekosten');
         // Nur der gebuchte Betrag (300), nicht der unbebuchte (500).
         $response->assertSee(number_format(300, 2, ',', '.'));
+        // KI-generiert: In den Werbungskosten steht die Summenspalte vor dem Januar.
+        $response->assertSeeInOrder(['Werbungskosten', 'Kategorie', 'Summe', 'Jan', 'Dez', 'Heizkosten'], false);
     }
 
     public function test_a_user_cannot_view_the_tax_overview_of_a_management_group_they_cannot_access(): void
