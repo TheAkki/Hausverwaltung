@@ -51,6 +51,34 @@ class InvoiceIssuerAccount extends Model
     }
 
     /**
+     * Der gleiche Kundenaccount des Rechnungsstellers, falls vorhanden – für Seeder,
+     * Importskript und das Verschieben von Verwaltungsgruppen dieselbe Regel: gleiche
+     * Kundennummer und gleiche Beschreibung. Ein Versorger führt unter einer Kundennummer
+     * oft mehrere Accounts (z. B. Fernwärme und Betriebskostenabrechnung); nur über die
+     * Kundennummer erkannt, landeten deren Rechnungen still im falschen Account.
+     * Beschreibungen zählen ohne Leerzeichen am Rand, eine leere wie keine. Verglichen
+     * wird in PHP statt per SQL, damit Groß-/Kleinschreibung auf jeder Datenbank zählt.
+     */
+    public static function findSame(InvoiceIssuer $issuer, string $customerNumber, ?string $description): ?self
+    {
+        $wanted = self::normalizedDescription($description);
+
+        return $issuer->accounts()
+            ->where('customer_number', $customerNumber)
+            ->orderBy('id')
+            ->get()
+            ->first(fn (self $account) => self::normalizedDescription($account->description) === $wanted);
+    }
+
+    /** Beschreibung zum Vergleichen: ohne Leerzeichen am Rand, leer als null. */
+    public static function normalizedDescription(?string $description): ?string
+    {
+        $trimmed = trim((string) $description);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
      * Anzeigename in Auswahllisten: Kundennummer, mit Beschreibung in Klammern – so
      * bleiben Accounts mit gleicher (z. B. Platzhalter-)Kundennummer unterscheidbar.
      */

@@ -123,14 +123,18 @@ trait SeedsContacts
                 throw new \RuntimeException("Kundenaccount-{$key} des Rechnungsstellers \"{$issuer->name}\" hat keine Kundenummer.");
             }
 
-            $accountsByKey[$key] = InvoiceIssuerAccount::firstOrCreate([
-                'invoice_issuer_id' => $issuer->id,
-                'customer_number' => $customerNumber,
-            ], [
-                'description' => $accountData['Beschreibung'] ?? null,
-                'direct_debit' => (bool) ($accountData['Lastschrift'] ?? false),
-                'notes' => $accountData['Notizen'] ?? null,
-            ]);
+            // Wiedererkannt an Kundennummer und Beschreibung (InvoiceIssuerAccount::findSame()):
+            // zwei Kundenaccounts mit derselben Nummer, aber verschiedener Beschreibung
+            // bleiben getrennt.
+            $description = isset($accountData['Beschreibung']) ? (string) $accountData['Beschreibung'] : null;
+            $accountsByKey[$key] = InvoiceIssuerAccount::findSame($issuer, $customerNumber, $description)
+                ?? InvoiceIssuerAccount::create([
+                    'invoice_issuer_id' => $issuer->id,
+                    'customer_number' => $customerNumber,
+                    'description' => $description,
+                    'direct_debit' => (bool) ($accountData['Lastschrift'] ?? false),
+                    'notes' => $accountData['Notizen'] ?? null,
+                ]);
         }
 
         return $accountsByKey;

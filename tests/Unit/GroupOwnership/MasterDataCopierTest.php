@@ -72,6 +72,22 @@ class MasterDataCopierTest extends TestCase
         $this->assertSame($existing->accounts()->where('customer_number', 'S-1')->sole()->id, $map[$missing->id]);
     }
 
+    // KI-generiert
+    public function test_accounts_with_the_same_number_are_told_apart_by_their_description(): void
+    {
+        $issuer = $this->issuer($this->own);
+        $heating = $issuer->accounts()->create(['customer_number' => 'K-1', 'description' => 'Fernwärme']);
+        $statement = $issuer->accounts()->create(['customer_number' => 'K-1', 'description' => 'Betriebskostenabrechnung']);
+        $existing = $this->issuer($this->shared);
+        $existingHeating = $existing->accounts()->create(['customer_number' => 'K-1', 'description' => 'Fernwärme']);
+
+        $map = $this->copier->accountMap($issuer, $existing);
+
+        $this->assertSame($existingHeating->id, $map[$heating->id]);
+        $this->assertNotSame($existingHeating->id, $map[$statement->id]);
+        $this->assertSame(['Fernwärme', 'Betriebskostenabrechnung'], $existing->accounts()->orderBy('id')->pluck('description')->all());
+    }
+
     public function test_an_entry_already_in_the_group_is_returned_unchanged(): void
     {
         $issuer = $this->issuer($this->shared);

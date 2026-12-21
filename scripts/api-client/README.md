@@ -107,7 +107,7 @@ def importieren(hv):
 | `tenant(gruppe, …, documents=[…])` | Mieter, optional mit Dokumenten (Pfade relativ zur Datendatei) | Name und Anschrift |
 | `tenant_document(mieter, pfad)` | weiteres Dokument eines Mieters, z. B. eine Selbstauskunft; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |
 | `invoice_issuer(gruppe, …)` | Rechnungssteller | Name, PLZ, Ort |
-| `issuer_account(rechnungssteller, kundennummer, …)` | Kundenaccount, z. B. Strom und Wasser getrennt | Kundennummer |
+| `issuer_account(rechnungssteller, kundennummer, …)` | Kundenaccount, z. B. Strom und Wasser getrennt; unter derselben Kundennummer sind mehrere Accounts mit verschiedener `description` möglich (z. B. Fernwärme und Betriebskostenabrechnung) | Kundennummer und Beschreibung |
 | `unused_issuer_accounts(gruppe)` | leere Kundenaccounts der Gruppe (von keiner Rechnung verwendet) als Liste; nur für Admins der Gruppe, liest auch im Trockenlauf | – |
 | `delete_unused_issuer_accounts(gruppe, accounts=None)` | leere Kundenaccounts löschen – alle oder nur die übergebenen Einträge aus `unused_issuer_accounts()`; ein inzwischen verwendeter Account bleibt und erscheint als Problem; im Trockenlauf nur „geplant“ | – |
 | `category(gruppe, name, …)` | eigene Kategorie, Unterkategorie als `"Haupt::Unter"` | Name |

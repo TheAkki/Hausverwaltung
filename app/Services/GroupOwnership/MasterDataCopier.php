@@ -26,9 +26,6 @@ final class MasterDataCopier
         BillingTemplate::class => ['name'],
     ];
 
-    /** Woran ein gleiches Kundenkonto desselben Rechnungsstellers erkannt wird. */
-    public const ACCOUNT_KEY_FIELD = 'customer_number';
-
     /**
      * Ein gleicher Eintrag in der Gruppe, falls vorhanden.
      *
@@ -91,7 +88,8 @@ final class MasterDataCopier
 
     private function accountIn(InvoiceIssuerAccount $account, InvoiceIssuer $issuer): InvoiceIssuerAccount
     {
-        $existing = $issuer->accounts()->where(self::ACCOUNT_KEY_FIELD, $account->{self::ACCOUNT_KEY_FIELD})->first();
+        // Gleiche Kundennummer und Beschreibung – wie Seeder und Importskript.
+        $existing = InvoiceIssuerAccount::findSame($issuer, (string) $account->customer_number, $account->description);
 
         if ($existing !== null) {
             return $existing;

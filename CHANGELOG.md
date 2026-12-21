@@ -102,6 +102,13 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   `docker/backup/hv-backup.sh` für den Docker-Host, bei dem Token und Passwort in einer
   curl-Konfigurationsdatei stehen statt in `ps`, crontab oder Protokollen, und im
   Python-Client `backup_erstellen.py` und `backup_einspielen.py`.
+- **Kundenaccounts mit gleicher Kundennummer:** Führt ein Rechnungssteller unter einer
+  Kundennummer mehrere Accounts (z. B. „Fernwärme“ und „Betriebskostenabrechnung“),
+  bleiben sie getrennt. Seeder, Python-Client (`issuer_account()`) und das Kopieren
+  eines Rechnungsstellers in eine andere Gruppe erkennen einen Account jetzt an
+  Kundennummer und Beschreibung. Bisher landete der zweite still im ersten, samt seinen
+  Rechnungen. Hinweis: Wer die Beschreibung eines Accounts in der Oberfläche ändert,
+  bekommt beim nächsten Import mit der alten Beschreibung einen neuen Account.
 - **Steuerübersicht:** In den Werbungskosten steht die Summenspalte vor dem Januar.
 - **Umbuchungen zugeklappt:** Auf der Seite einer Verwaltungsgruppe ist die Liste der
   Umbuchungen standardmäßig zugeklappt (mit Anzahl). Kehrt ein Formular zu ihr zurück,

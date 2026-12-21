@@ -116,10 +116,14 @@ class MasterData(Base):
         )
 
     def issuer_account(self, issuer: Record, customer_number: str, **fields) -> Record:
-        """Kundenaccount beim Rechnungssteller (z. B. Strom und Wasser getrennt)."""
+        """Kundenaccount beim Rechnungssteller (z. B. Strom und Wasser getrennt);
+        wiedererkannt an Kundennummer und Beschreibung (wie im Seeder). So bleiben zwei
+        Accounts unter derselben Kundennummer getrennt, z. B. "Fernwärme" und
+        "Betriebskostenabrechnung"."""
+        key = {"customer_number": customer_number, "description": fields.get("description")}
         return self.session.ensure(
             "Kundenaccount", issuer_account_label(issuer, customer_number, fields.get("description")), [issuer],
-            find=lambda: self.first_match(issuer.data.get("accounts") or [], {"customer_number": customer_number}),
+            find=lambda: self.first_match(issuer.data.get("accounts") or [], key),
             create=lambda: self.client.post("/invoice-issuer-accounts", {
                 **fields, "customer_number": customer_number, "invoice_issuer_id": issuer.id}),
         )

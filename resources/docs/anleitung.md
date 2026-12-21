@@ -228,7 +228,7 @@ Die Datei beginnt mit der Sprachangabe `lang: "de"`. Darunter folgen beliebig vi
 
 - **Verwaltungsgruppen** (`Verwaltungsgruppe-1`, `Verwaltungsgruppe-2`, …) mit Beschreibung, optionalem Kontensystem-Schalter und darin verschachtelt **Verwaltungseinheiten** und wiederum darin **Mieteinheiten** samt **Mietverträgen** und **Mietintervallen**.
 - **Mieter** (`Mieter-1`, `Mieter-2`, …) mit Name, Anschrift und optionalen Kontaktdaten.
-- **Rechnungssteller** (`Rechnungssteller-1`, …) mit optionalen **Kundenaccounts**.
+- **Rechnungssteller** (`Rechnungssteller-1`, …) mit optionalen **Kundenaccounts**. Ein Kundenaccount wird an Kundennummer und Beschreibung erkannt: Zwei Accounts mit derselben `Kundenummer`, aber verschiedener `Beschreibung` (z. B. „Fernwärme“ und „Betriebskostenabrechnung“) bleiben getrennt.
 - **Rechnungen**, gruppiert nach Verwaltungsgruppe/-einheit/Mieteinheit, mit Kostenzuordnung.
 - **Kategorien**, um eigene Kostenkategorien anzulegen (z. B. "Zinsen" oder "Tilgung" für Kreditkosten), optional mit einem Abrechnungsschlüssel, der als Vorbelegung für alle Verwaltungsgruppen dieses Accounts übernommen wird.
 
