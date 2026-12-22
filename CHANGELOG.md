@@ -10,6 +10,13 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Abrechnungsintervalle ein- und ausblendbar:** Auf der Seite einer Verwaltungsgruppe
+  sind die Abrechnungsintervalle zugeklappt; ein Klick auf die Überschrift zeigt sie.
+  Nach dem Anlegen eines Intervalls ist der Bereich geöffnet.
+- **Hierarchisches Zurück:** Über dem Seitentitel steht ein Pfad (Brotkrumen), z. B.
+  Verwaltungsgruppen › Haus › Wohnung › Mietvertrag; jedes Glied führt zur Seite darüber.
+  Rechnungen, Forderungen, Konten und Wartungsverträge stehen unter dem Objekt, an dem
+  sie hängen, Stammdaten unter ihrer Übersicht.
 - **Struktur:** Verwaltungsgruppen, Häuser, Mieteinheiten und Abrechnungszeiträume.
 - **Mieter und Mietverträge:** Mietintervalle, gekoppelte Verträge, Vertragsdokumente
   und Zuordnung der Mieteingänge. Auch ein Mieter hat Dokumente (z. B. Selbstauskunft) –

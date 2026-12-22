@@ -23,13 +23,16 @@
             @include('layouts.navigation')
 
             <!-- Page Heading -->
-            @isset($header)
+            @if (isset($header) || ($breadcrumbs ?? []) !== [])
                 <header class="bg-white shadow">
                     <div class="max-w-[1536px] mx-auto py-6 px-4 sm:px-6 lg:px-8">
-                        {{ $header }}
+                        @if (($breadcrumbs ?? []) !== [])
+                            <x-breadcrumbs :items="$breadcrumbs" />
+                        @endif
+                        {{ $header ?? '' }}
                     </div>
                 </header>
-            @endisset
+            @endif
 
             <!-- Page Content -->
             <main>

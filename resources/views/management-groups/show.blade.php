@@ -56,15 +56,14 @@
             </div>
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 id="{{ \App\Support\PageSection::BILLING_INTERVALS }}" class="font-semibold">{{ __('Abrechnungsintervalle') }}</h3>
-                    @if ($canEdit)
-                        <a href="{{ route('billing-intervals.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline">
-                            {{ __('Neues Abrechnungsintervall') }}
-                        </a>
-                    @endif
-                </div>
-                <ul class="divide-y text-sm">
+                {{-- Standardmäßig zugeklappt; der Rücksprung nach dem Anlegen (Anker) klappt auf (open-details-for-hash.js). --}}
+                <div class="flex justify-between items-start gap-4">
+                    <details id="{{ \App\Support\PageSection::BILLING_INTERVALS }}" class="flex-1 min-w-0" data-billing-intervals-details>
+                        <summary class="cursor-pointer">
+                            <h3 class="inline font-semibold">{{ __('Abrechnungsintervalle') }}</h3>
+                            <span class="text-sm text-gray-500">({{ $billingIntervals->count() }})</span>
+                        </summary>
+                <ul class="divide-y text-sm mt-4">
                     @foreach ($billingIntervals as $billingInterval)
                         <li class="py-2">
                             <div class="flex justify-between">
@@ -81,6 +80,13 @@
                         </li>
                     @endforeach
                 </ul>
+                    </details>
+                    @if ($canEdit)
+                        <a href="{{ route('billing-intervals.create', ['management_group_id' => $managementGroup->id]) }}" class="text-sm text-gray-600 hover:underline whitespace-nowrap">
+                            {{ __('Neues Abrechnungsintervall') }}
+                        </a>
+                    @endif
+                </div>
             </div>
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">

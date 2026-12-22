@@ -990,5 +990,11 @@
     "Aktuelle Restschuld": "Current outstanding balance",
     "Restschuld über die ganze Laufzeit; die gestrichelte Linie zeigt den Höchststand der Schuld ohne Tilgungen.": "Outstanding balance over the whole term; the dashed line shows the peak of the debt without repayments.",
     "Der Kreditverlauf konnte nicht geladen werden.": "The loan history could not be loaded.",
-    "Kreditverlauf (alle Kredite)": "Loan history (all loans)"
+    "Kreditverlauf (alle Kredite)": "Loan history (all loans)",
+    "Mietintervall": "Rent interval",
+    "Neu": "New",
+    "Pfad": "Breadcrumb",
+    "Saldenbuchung": "Balance booking",
+    "Rechnungsserien": "Invoice series",
+    "Umbuchung": "Transfer"
 }

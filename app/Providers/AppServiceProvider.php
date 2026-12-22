@@ -8,6 +8,7 @@ use App\Models\ManagementUnit;
 use App\Models\PersonalAccessToken;
 use App\Models\RentalUnit;
 use App\Models\User;
+use App\Services\Navigation\BreadcrumbTrail;
 use App\Services\OrphanedFiles;
 use App\Support\MailUrl;
 use App\Support\RelativeUrlGenerator;
@@ -22,6 +23,7 @@ use Illuminate\Routing\UrlGenerator;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -54,6 +56,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // Konzept.md "#### Template" c): absoluter Beginn des Inhalts auf der ersten
         // Seite eines Briefs, z. B. @contentStart('75mm') – siehe ContentStart.
+        // Hierarchisches Zurück: der Brotkrumen-Pfad jeder Seite mit dem App-Layout.
+        View::composer('layouts.app', fn ($view) => $view->with('breadcrumbs', $this->app->make(BreadcrumbTrail::class)->forRequest(request())));
+
         Blade::directive('contentStart', fn (string $expression) => "<?php echo \\App\\Services\\ContentStart::marker({$expression}); ?>");
 
         Relation::enforceMorphMap([

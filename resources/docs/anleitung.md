@@ -52,9 +52,11 @@ Vermietest du ein Haus gemeinsam mit anderen, legst du dafür eine eigene Gruppe
 
 Die Verwaltung ist dreistufig aufgebaut:
 
-1. **Verwaltungsgruppe** – die oberste Ebene, z. B. für eine Liegenschaft mit mehreren Gebäuden oder eine gemeinsam gepflegte Grünfläche. Beim Anlegen wird automatisch das erste **Abrechnungsintervall** erzeugt.
+1. **Verwaltungsgruppe** – die oberste Ebene, z. B. für eine Liegenschaft mit mehreren Gebäuden oder eine gemeinsam gepflegte Grünfläche. Beim Anlegen wird automatisch das erste **Abrechnungsintervall** erzeugt. Auf der Seite der Verwaltungsgruppe sind die Abrechnungsintervalle zugeklappt; ein Klick auf „Abrechnungsintervalle“ zeigt sie mit ihren Buchungen und Statistiken.
 2. **Verwaltungseinheit** – ein postalisch adressierbares Gebäude innerhalb einer Verwaltungsgruppe (Straße, PLZ, Ort).
 3. **Mieteinheit** – eine einzelne vermietbare Einheit (Wohnung, Garage, Stellplatz) innerhalb einer Verwaltungseinheit, mit Größe und Angabe, ob sie für die Betriebskostenabrechnung relevant ist.
+
+Über dem Seitentitel zeigt ein Pfad, wo du dich in dieser Struktur befindest, z. B. „Verwaltungsgruppen › Musterstraße 1 › Musterstraße 1 › Wohnung (EG links) › Mietvertrag“. Jedes Glied führt zur Seite darüber. Rechnungen, Forderungen, Konten und Wartungsverträge stehen dort unter dem Objekt, zu dem sie gehören.
 
 Du siehst dabei immer nur die Verwaltungsgruppen, -einheiten und Mieteinheiten, die einer deiner Benutzergruppen zugeordnet sind.
 

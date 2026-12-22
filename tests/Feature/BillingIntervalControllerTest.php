@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ManagementGroup;
 use App\Models\User;
+use App\Support\PageSection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -178,5 +179,22 @@ class BillingIntervalControllerTest extends TestCase
         $response = $this->actingAs($outsider)->get(route('billing-intervals.create', ['management_group_id' => $managementGroup->id]));
 
         $response->assertForbidden();
+    }
+
+    // KI-generiert
+    public function test_the_intervals_on_the_management_group_page_are_collapsed_by_default(): void
+    {
+        $user = User::factory()->create();
+        $managementGroup = $this->makeManagementGroup($user);
+
+        $content = $this->actingAs($user)->get(route('management-groups.show', $managementGroup))->assertOk()
+            ->assertSeeInOrder(['data-billing-intervals-details', 'Abrechnungsintervalle', '(1)', '</details>', 'Neues Abrechnungsintervall'], false)
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/<details id="'.PageSection::BILLING_INTERVALS.'" class="[^"]*" data-billing-intervals-details>/', $content, 'Ohne "open" zugeklappt.');
+        $this->post(route('billing-intervals.store'), [
+            'management_group_id' => $managementGroup->id, 'start_date' => $managementGroup->billingIntervals()->first()->end_date->addDay()->toDateString(),
+            PageSection::FIELD => PageSection::BILLING_INTERVALS,
+        ])->assertRedirect(route('management-groups.show', $managementGroup).'#'.PageSection::BILLING_INTERVALS);
     }
 }
