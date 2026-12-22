@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\ManagementGroup;
 use App\Services\Accounts\AccountInput;
@@ -15,8 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * REST-API für Konten (Kontensystem) einer Verwaltungsgruppe, Umbuchungen zwischen
- * ihnen und Saldenbuchungen – gespiegelt von den Web-Controllern, mit denselben Regeln
- * (AccountInput, AccountBookingRules).
+ * ihnen, Saldenbuchungen und externe Sondertilgungen eines Kredits – gespiegelt von
+ * den Web-Controllern, mit denselben Regeln (AccountInput, AccountBookingRules,
+ * LoanAccounts).
  */
 class AccountController extends Controller
 {
@@ -120,6 +122,37 @@ class AccountController extends Controller
         $this->authorizeKontosystem($balanceBooking->account->managementGroup);
 
         $balanceBooking->delete();
+
+        return response()->json(status: 204);
+    }
+
+    public function storeExternalRepayment(Request $request, Account $account): JsonResponse
+    {
+        $this->authorizeKontosystem($account->managementGroup);
+
+        $repayment = $account->externalRepayments()->create(
+            AccountInput::externalRepaymentAttributes($request->validate(AccountInput::externalRepaymentRules()))
+        );
+
+        return response()->json($repayment, 201);
+    }
+
+    public function updateExternalRepayment(Request $request, AccountExternalRepayment $externalRepayment): JsonResponse
+    {
+        $this->authorizeKontosystem($externalRepayment->account->managementGroup);
+
+        $externalRepayment->update(AccountInput::externalRepaymentAttributes($request->validate(AccountInput::externalRepaymentRules())));
+
+        return response()->json($externalRepayment);
+    }
+
+    public function destroyExternalRepayment(AccountExternalRepayment $externalRepayment): JsonResponse
+    {
+        $this->authorizeKontosystem($externalRepayment->account->managementGroup);
+
+        $path = $externalRepayment->file_path;
+        $externalRepayment->delete();
+        DB::afterCommit(fn () => FileStorage::delete($path));
 
         return response()->json(status: 204);
     }

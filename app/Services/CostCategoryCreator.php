@@ -23,7 +23,7 @@ final class CostCategoryCreator
     /**
      * @param  array{user_group_id: int|string, name: string, parent_id?: int|string|null}  $validated
      */
-    public function create(array $validated, bool $relevantForBilling, bool $taxRelevant, ?CostCategory $parent = null): CostCategory
+    public function create(array $validated, bool $relevantForBilling, bool $taxRelevant, ?CostCategory $parent = null, bool $loanRepayment = false): CostCategory
     {
         $groupId = (int) $validated['user_group_id'];
 
@@ -46,6 +46,7 @@ final class CostCategoryCreator
             'name' => $fullName,
             'is_relevant_for_billing' => $relevantForBilling,
             'is_tax_relevant' => $taxRelevant,
+            CostCategory::FIELD_LOAN_REPAYMENT => $loanRepayment,
         ]);
     }
 }

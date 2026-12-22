@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\Account;
 use App\Models\CostCategory;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceIssuerAccount;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 /**
  * Auswahllisten der Formulare für Rechnungen und Serien: Rechnungssteller und ihre
  * Kundenaccounts, Zuordnungen samt Abrechnungsintervallen und Kategorien –
+ * Darlehenskonten (Kredite der Verwaltungsgruppe mit aktivem Kontensystem) –
  * jeweils nur, was der Benutzer sehen darf. Zuordnungen zum Anlegen und Bearbeiten
  * nur aus Gruppen, in denen er schreiben darf (ein Viewer liest nur).
  */
@@ -38,6 +40,8 @@ trait ProvidesInvoiceFormData
         $costables = [];
         $billingIntervalsByCostable = [];
         $costCategoriesByCostable = [];
+        $loanAccountsByCostable = [];
+        $loanAccountsByGroup = $this->loanAccountsByManagementGroup($managementGroups->filter->kontosystemEnabled()->pluck('id')->all());
 
         foreach ($managementGroups as $managementGroup) {
             $key = "management_group:{$managementGroup->id}";
@@ -45,6 +49,8 @@ trait ProvidesInvoiceFormData
             $billingIntervalsByCostable[$key] = $managementGroup->billingIntervals()->orderBy('start_date')->get()
                 ->map(fn ($bi) => ['id' => $bi->id, 'label' => $bi->start_date->format('d.m.Y').' – '.$bi->end_date->format('d.m.Y')]);
             $costCategoriesByCostable[$key] = $allCostCategories;
+            $loanAccounts = $loanAccountsByGroup[$managementGroup->id] ?? [];
+            $loanAccountsByCostable[$key] = $loanAccounts;
 
             // Kosten, die einem Mietvertrag direkt zugewiesen werden, zählen in der
             // Betriebskostenabrechnung nur, wenn ihre Kategorie für diese Verwaltungsgruppe
@@ -65,12 +71,14 @@ trait ProvidesInvoiceFormData
                 $costables[$key] = '– '.$managementUnit->street.', '.$managementUnit->city;
                 $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
                 $costCategoriesByCostable[$key] = $allCostCategories;
+                $loanAccountsByCostable[$key] = $loanAccounts;
 
                 foreach ($managementUnit->rentalUnits as $rentalUnit) {
                     $key = "rental_unit:{$rentalUnit->id}";
                     $costables[$key] = '–– '.$rentalUnit->label().' ('.$managementUnit->street.')';
                     $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
                     $costCategoriesByCostable[$key] = $allCostCategories;
+                    $loanAccountsByCostable[$key] = $loanAccounts;
 
                     // Nur für Kategorien mit Abrechnungsart "Individuell" nutzbar (siehe
                     // CostCategoryAllowsLeaseCostable).
@@ -79,6 +87,7 @@ trait ProvidesInvoiceFormData
                         $costables[$key] = '––– '.$lease->tenantNames().' ('.$rentalUnit->label().')';
                         $billingIntervalsByCostable[$key] = $billingIntervalsByCostable["management_group:{$managementGroup->id}"];
                         $costCategoriesByCostable[$key] = $individualCostCategories;
+                        $loanAccountsByCostable[$key] = $loanAccounts;
                     }
                 }
             }
@@ -101,6 +110,7 @@ trait ProvidesInvoiceFormData
             'billingIntervalsByCostable' => $billingIntervalsByCostable,
             'accountsByIssuer' => $accountsByIssuer,
             'costCategoriesByCostable' => $costCategoriesByCostable,
+            'loanAccountsByCostable' => $loanAccountsByCostable,
             'tagSuggestions' => app(RecordTags::class)->suggestions($user),
             // "Gehört zu Serie" (Konzept.md "#### Serie"): nur sichtbare Serien; das
             // Formular zeigt je Rechnungssteller nur dessen Serien an.
@@ -112,6 +122,27 @@ trait ProvidesInvoiceFormData
                     'label' => $series->label(),
                 ])->values(),
         ];
+    }
+
+    /**
+     * Kredite je Verwaltungsgruppe in einer Abfrage.
+     *
+     * @param  list<int>  $managementGroupIds  nur Verwaltungsgruppen mit aktivem Kontensystem
+     * @return array<int, list<array{id: int, label: string}>>
+     */
+    private function loanAccountsByManagementGroup(array $managementGroupIds): array
+    {
+        if ($managementGroupIds === []) {
+            return [];
+        }
+
+        return Account::whereIn('management_group_id', $managementGroupIds)
+            ->where(Account::FIELD_TYPE, Account::TYPE_LOAN)
+            ->orderBy('name')
+            ->get()
+            ->groupBy('management_group_id')
+            ->map(fn ($accounts) => $accounts->map(fn (Account $account) => ['id' => $account->id, 'label' => $account->name])->values()->all())
+            ->all();
     }
 
     /**

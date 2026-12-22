@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\BillingTemplateImage;
@@ -77,5 +78,12 @@ class FileDownloadController extends Controller
         $this->authorize('view', $accountTransfer);
 
         return FileStorage::response($accountTransfer->file_path, $accountTransfer->file_original_name, $request->boolean(self::INLINE));
+    }
+
+    public function externalRepayment(Request $request, AccountExternalRepayment $externalRepayment): StreamedResponse
+    {
+        $this->authorize('view', $externalRepayment);
+
+        return FileStorage::response($externalRepayment->file_path, $externalRepayment->file_original_name, $request->boolean(self::INLINE));
     }
 }

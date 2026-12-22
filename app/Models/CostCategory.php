@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  * root segment, itself a plain category with no SEPARATOR in its name), never stored
  * independently; CostCategoryObserver enforces this on every save.
  */
-#[Fillable(['user_group_id', 'name', 'is_relevant_for_billing', 'is_tax_relevant'])]
+#[Fillable(['user_group_id', 'name', 'is_relevant_for_billing', 'is_tax_relevant', 'is_loan_repayment'])]
 #[ObservedBy(CostCategoryObserver::class)]
 class CostCategory extends Model
 {
@@ -36,11 +36,22 @@ class CostCategory extends Model
      */
     public const SEPARATOR = '::';
 
+    /**
+     * Merkmal "Tilgung" (Formular- und API-Feld, Spalte): Der Anteil dieser Kategorie an
+     * einer Rechnung mit Darlehenskonto mindert die Restschuld dieses Kontos und ist im
+     * Jahresabschluss keine Ausgabe (Konzept.md "### Kontosystem").
+     */
+    public const FIELD_LOAN_REPAYMENT = 'is_loan_repayment';
+
+    /** Merkmale, die eine Unterkategorie von ihrer Hauptkategorie übernimmt. */
+    public const INHERITED_FLAGS = ['is_relevant_for_billing', 'is_tax_relevant', self::FIELD_LOAN_REPAYMENT];
+
     protected function casts(): array
     {
         return [
             'is_relevant_for_billing' => 'boolean',
             'is_tax_relevant' => 'boolean',
+            self::FIELD_LOAN_REPAYMENT => 'boolean',
         ];
     }
 

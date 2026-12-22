@@ -6,6 +6,7 @@ use App\Exceptions\SettlementNotAllowedException;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
 use App\Models\InvoiceSeries;
+use App\Services\Accounts\LoanAccounts;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ReferenceIntegrity;
 use App\Services\InvoiceSeries\SeriesForecast;
@@ -18,6 +19,8 @@ use Illuminate\Validation\ValidationException;
  * Kundenaccount zu diesem Rechnungssteller (ReferenceIntegrity). Geprüft wird nur, wenn
  * sich Rechnungssteller, Kundenaccount oder Zuordnung ändern – bestehende Rechnungen
  * bleiben sonst bearbeitbar.
+ *
+ * Ein Darlehenskonto der Rechnung prüft LoanAccounts.
  *
  * Gehört die Rechnung zu einer Serie (Konzept.md "#### Serie"), muss sie zu ihr passen
  * (SeriesMembership); ändert sich etwas, das die Erfüllung oder die Prognose der Serie
@@ -59,6 +62,7 @@ class InvoiceObserver
         // Gilt immer, auch beim Backup-Import (GroupOwnership ausgesetzt).
         $this->assertSettlingAllowed($invoice);
         $this->assertFitsSeries($invoice);
+        LoanAccounts::assertInvoiceAllowed($invoice);
 
         if (GroupOwnership::isSuspended()) {
             return;

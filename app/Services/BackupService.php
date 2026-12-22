@@ -7,6 +7,7 @@ use App\Enums\GroupRole;
 use App\Enums\LeaseDocumentSlot;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\BillingInterval;
 use App\Models\BillingTemplate;
@@ -100,8 +101,12 @@ class BackupService
      * bleiben importierbar (alle neuen Schlüssel sind optional, "file" wird weiter
      * gelesen, gebuchte Kostenzeilen werden zu Zahlungen). Version 5: Forderungen haben
      * ein Konto ("account_ref"); ältere bekommen beim Import das Defaultkonto.
+     * Version 6: Konten haben eine Kontoart ("type"), Kategorien das Merkmal Tilgung
+     * ("is_loan_repayment"), Rechnungen ein Darlehenskonto ("loan_account_ref"), und es
+     * gibt externe Sondertilgungen ("account_external_repayments"); ältere Konten werden
+     * Bankkonten.
      */
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -247,7 +252,7 @@ class BackupService
             'billing_templates' => BillingTemplate::whereNull('user_group_id')->orderBy('id')->get()
                 ->map(fn (BillingTemplate $template) => $this->exportTemplate($template))->all(),
             'cost_categories' => CostCategory::whereNull('user_group_id')->orderBy('id')->get()
-                ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing']))->all(),
+                ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing', CostCategory::FIELD_LOAN_REPAYMENT]))->all(),
             'groups' => Group::orderBy('id')->get()->map(fn (Group $group) => $this->exportGroup($group))->all(),
         ];
 
@@ -356,6 +361,7 @@ class BackupService
             foreach ($data['cost_categories'] ?? [] as $category) {
                 CostCategory::firstOrCreate(['name' => $category['name']], [
                     'is_relevant_for_billing' => (bool) ($category['is_relevant_for_billing'] ?? false),
+                    CostCategory::FIELD_LOAN_REPAYMENT => (bool) ($category[CostCategory::FIELD_LOAN_REPAYMENT] ?? false),
                 ]);
             }
 
@@ -483,7 +489,7 @@ class BackupService
                 Landlord::where('user_group_id', $group->id)->whereNull('management_group_id')->first()
             ),
             'cost_categories' => CostCategory::where('user_group_id', $group->id)->orderBy('id')->get()
-                ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing', 'is_tax_relevant']))
+                ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing', 'is_tax_relevant', CostCategory::FIELD_LOAN_REPAYMENT]))
                 ->all(),
             'billing_templates' => BillingTemplate::where('user_group_id', $group->id)->orderBy('id')->get()
                 ->map(fn (BillingTemplate $template) => $this->exportTemplate($template))->all(),
@@ -586,6 +592,7 @@ class BackupService
             'cost_categories' => $managementGroup->costCategories->map(fn (CostCategory $category) => [
                 'name' => $category->name,
                 'is_relevant_for_billing' => (bool) $category->is_relevant_for_billing,
+                CostCategory::FIELD_LOAN_REPAYMENT => (bool) $category->is_loan_repayment,
                 'allocation_key' => $category->pivot->allocation_key,
             ])->all(),
             'billing_intervals' => $managementGroup->billingIntervals()->orderBy('id')->get()
@@ -598,7 +605,7 @@ class BackupService
             'accounts' => $managementGroup->accounts()->orderBy('id')->get()
                 ->map(fn (Account $account) => [
                     'ref' => $account->id,
-                    ...$account->only(['name', 'description', 'initial_balance', 'is_default']),
+                    ...$account->only(['name', Account::FIELD_TYPE, 'description', 'initial_balance', 'is_default']),
                     'start_date' => $account->start_date?->toDateString(),
                 ])->all(),
             'account_balance_bookings' => AccountBalanceBooking::whereIn('account_id', $managementGroup->accounts()->pluck('id'))
@@ -617,6 +624,15 @@ class BackupService
                     'transfer_date' => $transfer->transfer_date?->toDateString(),
                     'comment' => $transfer->comment,
                     'file' => $this->fileEntry($transfer->file_path, $transfer->file_original_name),
+                ])->all(),
+            'account_external_repayments' => AccountExternalRepayment::whereIn('account_id', $managementGroup->accounts()->pluck('id'))
+                ->orderBy('id')->get()
+                ->map(fn (AccountExternalRepayment $repayment) => [
+                    'account_ref' => $repayment->account_id,
+                    'repayment_date' => $repayment->repayment_date->toDateString(),
+                    'amount' => $repayment->amount,
+                    'comment' => $repayment->comment,
+                    'file' => $this->fileEntry($repayment->file_path, $repayment->file_original_name),
                 ])->all(),
             'maintenance_contracts' => $managementGroup->maintenanceContracts()->orderBy('id')->get()
                 ->map(fn (MaintenanceContract $contract) => [
@@ -710,6 +726,7 @@ class BackupService
             'ref' => $invoice->id,
             'issuer_ref' => $invoice->invoice_issuer_id,
             'issuer_account_ref' => $invoice->invoice_issuer_account_id,
+            'loan_account_ref' => $invoice->loan_account_id,
             'costable' => $invoice->costable_type !== null
                 ? ['type' => $invoice->costable_type, 'ref' => $invoice->costable_id]
                 : null,
@@ -868,6 +885,7 @@ class BackupService
             $this->resolveOrCreateCostCategory($group, $categoryData['name'], [
                 'is_relevant_for_billing' => (bool) ($categoryData['is_relevant_for_billing'] ?? false),
                 'is_tax_relevant' => (bool) ($categoryData['is_tax_relevant'] ?? true),
+                CostCategory::FIELD_LOAN_REPAYMENT => (bool) ($categoryData[CostCategory::FIELD_LOAN_REPAYMENT] ?? false),
             ]);
         }
 
@@ -1081,6 +1099,7 @@ class BackupService
         foreach ($data['cost_categories'] ?? [] as $categoryData) {
             $category = $this->resolveOrCreateCostCategory($group, $categoryData['name'], [
                 'is_relevant_for_billing' => (bool) ($categoryData['is_relevant_for_billing'] ?? false),
+                CostCategory::FIELD_LOAN_REPAYMENT => (bool) ($categoryData[CostCategory::FIELD_LOAN_REPAYMENT] ?? false),
             ]);
             $managementGroup->costCategories()
                 ->syncWithoutDetaching([$category->id => ['allocation_key' => $categoryData['allocation_key'] ?? null]]);
@@ -1099,7 +1118,8 @@ class BackupService
         foreach ($data['accounts'] ?? [] as $accountData) {
             $account = Account::create([
                 'management_group_id' => $managementGroup->id,
-                ...collect($accountData)->only(['name', 'description', 'initial_balance', 'is_default', 'start_date'])->all(),
+                // Ältere Backups ohne Kontoart: Bankkonto (Standardwert).
+                ...collect($accountData)->only(['name', Account::FIELD_TYPE, 'description', 'initial_balance', 'is_default', 'start_date'])->all(),
             ]);
             $this->accountMap[$accountData['ref']] = $account->id;
         }
@@ -1132,6 +1152,20 @@ class BackupService
                 'transfer_date' => $transferData['transfer_date'],
                 'comment' => $transferData['comment'] ?? null,
                 ...$this->restoreReceipt($transferData, FileStorage::ACCOUNT_TRANSFERS),
+            ]);
+        }
+
+        foreach ($data['account_external_repayments'] ?? [] as $repaymentData) {
+            $accountId = $this->accountMap[$repaymentData['account_ref'] ?? null] ?? null;
+
+            if ($accountId === null) {
+                continue;
+            }
+
+            AccountExternalRepayment::create([
+                'account_id' => $accountId,
+                ...collect($repaymentData)->only([AccountExternalRepayment::FIELD_REPAYMENT_DATE, AccountExternalRepayment::FIELD_AMOUNT, 'comment'])->all(),
+                ...$this->restoreReceipt($repaymentData, FileStorage::EXTERNAL_REPAYMENTS),
             ]);
         }
 
@@ -1306,6 +1340,7 @@ class BackupService
             'costable_type' => $costableType,
             'costable_id' => $costableId,
             InvoiceSeries::FIELD_SERIES => isset($data['series_ref']) ? ($this->seriesMap[$data['series_ref']] ?? null) : null,
+            Invoice::FIELD_LOAN_ACCOUNT => isset($data['loan_account_ref']) ? ($this->accountMap[$data['loan_account_ref']] ?? null) : null,
             ...collect($data)->only([
                 'amount', 'effective_amount', 'invoice_number', 'invoice_date', 'booking_date', 'description',
                 'periodicity', 'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments',

@@ -134,7 +134,7 @@ class ReportsApiTest extends TestCase
 
         $this->assertEquals(1000, $response->json('closingTotal'));
         $this->assertEqualsCanonicalizing(
-            ['id', 'name', 'description', 'is_default', 'start_date', 'initial_balance'],
+            ['id', 'name', 'type', 'description', 'is_default', 'start_date', 'initial_balance'],
             array_keys($response->json('rows.0.account')),
         );
     }

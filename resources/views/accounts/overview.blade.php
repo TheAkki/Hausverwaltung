@@ -7,6 +7,8 @@
 
     @php
         $monthLabels = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+        // Zwischensummen je Kontoart nur, wenn es mehr als eine Kontoart gibt.
+        $typeTotals = count($balances['typeTotals']) > 1 ? $balances['typeTotals'] : [];
     @endphp
 
     <div class="py-12">
@@ -26,6 +28,9 @@
                             @foreach ($balances['rows'] as $row)
                                 <th class="px-2 py-3 text-right whitespace-nowrap"><a href="{{ route('accounts.show', ['account' => $row['account'], 'from' => $year . '-01-01', 'to' => $year . '-12-31']) }}" class="hover:underline">{{ $row['account']->name }}</a></th>
                             @endforeach
+                            @foreach ($typeTotals as $typeTotal)
+                                <th class="px-2 py-3 text-right whitespace-nowrap" data-account-type-total="{{ $typeTotal['type'] }}">{{ __('Summe :type', ['type' => $typeTotal['label']]) }}</th>
+                            @endforeach
                             <th class="px-2 py-3 text-right whitespace-nowrap">{{ __('Summe') }}</th>
                         </tr>
                     </thead>
@@ -34,6 +39,9 @@
                             <td class="px-4 py-2">{{ __('Saldo Jahresanfang') }}</td>
                             @foreach ($balances['rows'] as $row)
                                 <td class="px-2 py-2 text-right whitespace-nowrap">{{ euro($row['opening']) }} €</td>
+                            @endforeach
+                            @foreach ($typeTotals as $typeTotal)
+                                <td class="px-2 py-2 text-right whitespace-nowrap">{{ euro($typeTotal['opening']) }} €</td>
                             @endforeach
                             <td class="px-2 py-2 text-right whitespace-nowrap">{{ euro($balances['openingTotal']) }} €</td>
                         </tr>
@@ -46,6 +54,11 @@
                                         {{ $row['months'][$month] >= 0 ? '+' : '' }}{{ euro($row['months'][$month]) }} €
                                     </td>
                                 @endforeach
+                                @foreach ($typeTotals as $typeTotal)
+                                    <td class="px-2 py-2 text-right whitespace-nowrap {{ $typeTotal['months'][$month] < 0 ? 'text-red-600' : 'text-green-700' }}">
+                                        {{ $typeTotal['months'][$month] >= 0 ? '+' : '' }}{{ euro($typeTotal['months'][$month]) }} €
+                                    </td>
+                                @endforeach
                                 <td class="px-2 py-2 text-right whitespace-nowrap {{ $balances['monthTotals'][$month] < 0 ? 'text-red-600' : 'text-green-700' }}">
                                     {{ $balances['monthTotals'][$month] >= 0 ? '+' : '' }}{{ euro($balances['monthTotals'][$month]) }} €
                                 </td>
@@ -55,6 +68,9 @@
                             <td class="px-4 py-2">{{ __('Saldo Jahresende / Ist-Saldo') }}</td>
                             @foreach ($balances['rows'] as $row)
                                 <td class="px-2 py-2 text-right whitespace-nowrap">{{ euro($row['closing']) }} €</td>
+                            @endforeach
+                            @foreach ($typeTotals as $typeTotal)
+                                <td class="px-2 py-2 text-right whitespace-nowrap">{{ euro($typeTotal['closing']) }} €</td>
                             @endforeach
                             <td class="px-2 py-2 text-right whitespace-nowrap">{{ euro($balances['closingTotal']) }} €</td>
                         </tr>

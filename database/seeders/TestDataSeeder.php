@@ -75,6 +75,17 @@ class TestDataSeeder extends Seeder
     /** Einträge unter "Kategorien". */
     private const CATEGORY_PREFIX = 'Kategorie';
 
+    /** Kontoart eines "Konto-*" (Konzept.md "### Kontosystem"). */
+    private const KONTO_ART_KEY = 'Art';
+
+    /** Werte von "Art" => Kontoart. */
+    private const KONTO_ARTEN = [
+        'Bank' => Account::TYPE_BANK,
+        'Bankkonto' => Account::TYPE_BANK,
+        'Kredit' => Account::TYPE_LOAN,
+        'Einlage' => Account::TYPE_CONTRIBUTION,
+    ];
+
     private const SHAREGROUP_KEYS = ['Name', self::SHAREGROUP_ADMINS, self::SHAREGROUP_USERS, self::SHAREGROUP_VIEWERS, 'Groups', 'Templates', 'Kategorien', self::DOCUMENT_WARNINGS_KEY];
 
     /** Mitgliederlisten unter Group-*: Accounts mit Rolle Admin, Benutzer bzw. Viewer (nur Lesen). */
@@ -401,6 +412,26 @@ class TestDataSeeder extends Seeder
         }
 
         return $node;
+    }
+
+    /**
+     * "Art" eines Kontos (Konzept.md "### Kontosystem") => Kontoart; ohne Angabe bleibt
+     * sie unverändert (neu: Bankkonto).
+     *
+     * @param  array<string, mixed>  $kontoData
+     * @return array<string, string>
+     */
+    private function kontoArt(array $kontoData, string $context): array
+    {
+        if (! array_key_exists(self::KONTO_ART_KEY, $kontoData)) {
+            return [];
+        }
+
+        $art = trim((string) $kontoData[self::KONTO_ART_KEY]);
+
+        return [Account::FIELD_TYPE => self::KONTO_ARTEN[$art] ?? throw new \RuntimeException(
+            "{$context}: 'Art' ist \"{$art}\", erlaubt sind ".implode(', ', array_keys(self::KONTO_ARTEN)).'.'
+        )];
     }
 
     /**
@@ -791,11 +822,13 @@ class TestDataSeeder extends Seeder
                 throw new \RuntimeException("Konto-{$kontoKey} ({$name}): 'Startdatum' ist eine Pflichtangabe (Beginn des Kontos, Datum der Initialbuchung).");
             }
 
-            // Startsaldo und Startdatum bilden die Initialbuchung; sie gelten auch für ein
-            // bei einem früheren Lauf schon angelegtes Konto.
+            // Startsaldo und Startdatum bilden die Initialbuchung; sie gelten – wie eine
+            // angegebene Kontoart ("Art") – auch für ein bei einem früheren Lauf schon
+            // angelegtes Konto.
             $initialBooking = [
                 'initial_balance' => $this->parseDecimal($kontoData['Initial'] ?? null) ?? 0,
                 'start_date' => $startDate,
+                ...$this->kontoArt($kontoData, "Konto-{$kontoKey} ({$name})"),
             ];
 
             // Populates the by-reference out-param so the caller can resolve an

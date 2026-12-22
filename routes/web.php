@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountBalanceBookingController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AccountExternalRepaymentController;
 use App\Http\Controllers\AccountOverviewController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\AnnualStatementController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LeaseController;
 use App\Http\Controllers\LeaseDocumentController;
 use App\Http\Controllers\LeaseIntervalController;
+use App\Http\Controllers\LoanHistoryController;
 use App\Http\Controllers\MaintenanceContractController;
 use App\Http\Controllers\ManagementGroupController;
 use App\Http\Controllers\ManagementGroupCostCategoryController;
@@ -133,6 +135,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/files/account-transfers/{accountTransfer}', [FileDownloadController::class, 'accountTransfer'])->name('files.account-transfer');
     Route::post('/account-transfers/{accountTransfer}/file', [AccountTransferController::class, 'storeFile'])->name('account-transfers.file.store');
     Route::delete('/account-transfers/{accountTransfer}/file', [AccountTransferController::class, 'destroyFile'])->name('account-transfers.file.destroy');
+    Route::get('/files/external-repayments/{externalRepayment}', [FileDownloadController::class, 'externalRepayment'])->name('files.external-repayment');
+    Route::post('/external-repayments/{externalRepayment}/file', [AccountExternalRepaymentController::class, 'storeFile'])->name('external-repayments.file.store');
+    Route::delete('/external-repayments/{externalRepayment}/file', [AccountExternalRepaymentController::class, 'destroyFile'])->name('external-repayments.file.destroy');
 
     Route::get('/lease-intervals/create', [LeaseIntervalController::class, 'create'])->name('lease-intervals.create');
     Route::post('/lease-intervals', [LeaseIntervalController::class, 'store'])->name('lease-intervals.store');
@@ -194,6 +199,8 @@ Route::middleware('auth')->group(function () {
         ->name('management-groups.annual-statement');
     Route::get('/groups/{group}/annual-statement', [AnnualStatementController::class, 'group'])
         ->name('groups.annual-statement');
+    Route::get('/management-groups/{managementGroup}/loan-history', [LoanHistoryController::class, 'managementGroup'])
+        ->name('loan-history.management-group');
     Route::get('/management-groups/{managementGroup}/billing-intervals/{billingInterval}/statistics', [BillingStatisticsController::class, 'managementGroup'])
         ->name('billing-statistics.management-group');
     Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statistics', [BillingStatisticsController::class, 'managementUnit'])
@@ -215,6 +222,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/account-transfers/{accountTransfer}/edit', [AccountTransferController::class, 'edit'])->name('account-transfers.edit');
     Route::put('/account-transfers/{accountTransfer}', [AccountTransferController::class, 'update'])->name('account-transfers.update');
     Route::delete('/account-transfers/{accountTransfer}', [AccountTransferController::class, 'destroy'])->name('account-transfers.destroy');
+    Route::post('/accounts/{account}/external-repayments', [AccountExternalRepaymentController::class, 'store'])->name('external-repayments.store');
+    Route::get('/external-repayments/{externalRepayment}/edit', [AccountExternalRepaymentController::class, 'edit'])->name('external-repayments.edit');
+    Route::put('/external-repayments/{externalRepayment}', [AccountExternalRepaymentController::class, 'update'])->name('external-repayments.update');
+    Route::delete('/external-repayments/{externalRepayment}', [AccountExternalRepaymentController::class, 'destroy'])->name('external-repayments.destroy');
     Route::get('/management-groups/{managementGroup}/balance-bookings', [AccountBalanceBookingController::class, 'index'])->name('balance-bookings.index');
     Route::post('/management-groups/{managementGroup}/balance-bookings', [AccountBalanceBookingController::class, 'store'])->name('balance-bookings.store');
     Route::get('/balance-bookings/{balanceBooking}/edit', [AccountBalanceBookingController::class, 'edit'])->name('balance-bookings.edit');

@@ -1055,10 +1055,13 @@ class FinancialOverviewService
     /**
      * Builds the Kontoübersicht (Grobübersicht): for every Konto of the group the balance
      * at the start of the given year, the net change per month (incl. the dynamic amount
-     * of Initial- and Saldenbuchungen, see AccountLedger) and the closing balance.
+     * of Initial- and Saldenbuchungen, see AccountLedger) and the closing balance. The
+     * accounts are ordered by Kontoart (Account::TYPES); typeTotals sums them per Kontoart
+     * that occurs.
      *
      * @return array{
      *     rows: array<int, array{account: Account, opening: float, months: array<int, float>, closing: float}>,
+     *     typeTotals: list<array{type: string, label: string, opening: float, months: array<int, float>, closing: float}>,
      *     openingTotal: float,
      *     monthTotals: array<int, float>,
      *     closingTotal: float
@@ -1068,12 +1071,15 @@ class FinancialOverviewService
     {
         $yearStart = Carbon::create($year, 1, 1)->toDateString();
         $yearEnd = Carbon::create($year, 12, 31)->toDateString();
-        $ledgers = (new AccountLedger)->forAccounts($managementGroup->accounts);
+        $accounts = $managementGroup->accounts
+            ->sortBy(fn (Account $account) => [array_search($account->type, Account::TYPES, true), $account->id])
+            ->values();
+        $ledgers = (new AccountLedger)->forAccounts($accounts);
 
         $rows = [];
         $monthTotals = array_fill(1, self::MONTHS_PER_YEAR, 0.0);
 
-        foreach ($managementGroup->accounts as $account) {
+        foreach ($accounts as $account) {
             $ledger = $ledgers[$account->id];
             $opening = AccountLedger::balanceBefore($ledger, $yearStart);
             $months = array_fill(1, self::MONTHS_PER_YEAR, 0.0);
@@ -1097,9 +1103,47 @@ class FinancialOverviewService
 
         return [
             'rows' => $rows,
+            'typeTotals' => $this->accountTypeTotals($rows),
             'openingTotal' => round(array_sum(array_column($rows, 'opening')), MONEY_DECIMALS),
             'monthTotals' => array_map(fn (float $total) => round($total, MONEY_DECIMALS), $monthTotals),
             'closingTotal' => round(array_sum(array_column($rows, 'closing')), MONEY_DECIMALS),
         ];
+    }
+
+    /**
+     * Zwischensummen der Kontoübersicht je vorkommender Kontoart.
+     *
+     * @param  array<int, array{account: Account, opening: float, months: array<int, float>, closing: float}>  $rows
+     * @return list<array{type: string, label: string, opening: float, months: array<int, float>, closing: float}>
+     */
+    private function accountTypeTotals(array $rows): array
+    {
+        $totals = [];
+
+        foreach (Account::TYPES as $type) {
+            $typeRows = array_filter($rows, fn (array $row) => $row['account']->type === $type);
+
+            if ($typeRows === []) {
+                continue;
+            }
+
+            $months = array_fill(1, self::MONTHS_PER_YEAR, 0.0);
+
+            foreach ($typeRows as $row) {
+                foreach ($row['months'] as $month => $amount) {
+                    $months[$month] += $amount;
+                }
+            }
+
+            $totals[] = [
+                'type' => $type,
+                'label' => Account::typeLabel($type),
+                'opening' => round(array_sum(array_column($typeRows, 'opening')), MONEY_DECIMALS),
+                'months' => array_map(fn (float $amount) => round($amount, MONEY_DECIMALS), $months),
+                'closing' => round(array_sum(array_column($typeRows, 'closing')), MONEY_DECIMALS),
+            ];
+        }
+
+        return $totals;
     }
 }

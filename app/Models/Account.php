@@ -19,14 +19,57 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * and nothing may be booked earlier (AccountBookingRules). Can be marked as the
  * group's default account and receives InvoicePayment (Ausgabe) and RentPayment allocations,
  * inter-account transfers and Saldenbuchungen.
+ *
+ * Its Kontoart (type) is Bankkonto, Kredit or Einlage (Konzept.md "### Kontosystem"). A
+ * Kredit is credited with the Tilgungsanteil of the payments of invoices that name it as
+ * their Darlehenskonto and with external Sondertilgungen (AccountExternalRepayment).
  */
 #[ObservedBy(AccountObserver::class)]
-#[Fillable(['management_group_id', 'name', 'description', 'initial_balance', 'start_date', 'is_default'])]
+#[Fillable(['management_group_id', 'name', 'type', 'description', 'initial_balance', 'start_date', 'is_default'])]
 class Account extends Model
 {
     use HasFactory;
 
     public const FIELD_START_DATE = 'start_date';
+
+    /** Kontoart (Formular- und API-Feld, Spalte). */
+    public const FIELD_TYPE = 'type';
+
+    public const TYPE_BANK = 'bank';
+
+    public const TYPE_LOAN = 'loan';
+
+    public const TYPE_CONTRIBUTION = 'contribution';
+
+    /** Kontoarten in der Reihenfolge, in der Übersichten sie gruppieren. */
+    public const TYPES = [self::TYPE_BANK, self::TYPE_LOAN, self::TYPE_CONTRIBUTION];
+
+    /**
+     * Bezeichnung einer Kontoart (übersetzt).
+     */
+    public static function typeLabel(string $type): string
+    {
+        return match ($type) {
+            self::TYPE_LOAN => __('Kredit'),
+            self::TYPE_CONTRIBUTION => __('Einlage'),
+            default => __('Bankkonto'),
+        };
+    }
+
+    /**
+     * Kontoarten mit Bezeichnung für Auswahllisten.
+     *
+     * @return array<string, string>
+     */
+    public static function typeOptions(): array
+    {
+        return collect(self::TYPES)->mapWithKeys(fn (string $type) => [$type => self::typeLabel($type)])->all();
+    }
+
+    public function isLoan(): bool
+    {
+        return $this->type === self::TYPE_LOAN;
+    }
 
     protected function casts(): array
     {
@@ -38,11 +81,41 @@ class Account extends Model
     }
 
     /**
+     * Ohne Angabe ist ein Konto ein Bankkonto (wie der Standardwert der Spalte), auch an
+     * einem noch nicht gespeicherten Modell.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        self::FIELD_TYPE => self::TYPE_BANK,
+    ];
+
+    /**
      * @return HasMany<AccountBalanceBooking, $this>
      */
     public function balanceBookings(): HasMany
     {
         return $this->hasMany(AccountBalanceBooking::class);
+    }
+
+    /**
+     * Externe Sondertilgungen eines Kreditkontos.
+     *
+     * @return HasMany<AccountExternalRepayment, $this>
+     */
+    public function externalRepayments(): HasMany
+    {
+        return $this->hasMany(AccountExternalRepayment::class)->orderBy('repayment_date')->orderBy('id');
+    }
+
+    /**
+     * Rechnungen, deren Tilgungsanteil diesem (Kredit-)Konto gutgeschrieben wird.
+     *
+     * @return HasMany<Invoice, $this>
+     */
+    public function loanInvoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class, Invoice::FIELD_LOAN_ACCOUNT);
     }
 
     /**

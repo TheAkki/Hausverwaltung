@@ -182,6 +182,7 @@
                         <thead class="text-gray-600">
                             <tr>
                                 <th class="py-2">{{ __('Name') }}</th>
+                                <th class="py-2">{{ __('Kontoart') }}</th>
                                 <th class="py-2">{{ __('Startdatum') }}</th>
                                 <th class="py-2">{{ __('Startsaldo') }}</th>
                                 <th class="py-2" title="{{ __('Stand am Ende des heutigen Tages') }}">{{ __('Aktueller Saldo') }}</th>
@@ -198,6 +199,7 @@
                                             <p class="text-xs text-gray-500">{{ $account->description }}</p>
                                         @endif
                                     </td>
+                                    <td class="py-2 whitespace-nowrap" data-account-type="{{ $account->id }}">{{ \App\Models\Account::typeLabel($account->type) }}</td>
                                     <td class="py-2 whitespace-nowrap">{{ $account->start_date?->format('d.m.Y') }}</td>
                                     <td class="py-2 whitespace-nowrap">{{ euro($account->initial_balance) }} €</td>
                                     @php($currentBalance = $accountBalances[$account->id] ?? 0.0)
@@ -216,10 +218,17 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="6" class="py-2 text-gray-500">{{ __('Keine Konten vorhanden.') }}</td></tr>
+                                <tr><td colspan="7" class="py-2 text-gray-500">{{ __('Keine Konten vorhanden.') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
+
+                    @if ($managementGroup->accounts->contains(fn ($account) => $account->isLoan()))
+                        <details class="mb-6" data-lazy-url="{{ route('loan-history.management-group', $managementGroup) }}" data-lazy-error="{{ __('Der Kreditverlauf konnte nicht geladen werden.') }}" data-loan-history-lazy>
+                            <summary class="cursor-pointer font-medium text-sm">{{ __('Kreditverlauf (alle Kredite)') }}</summary>
+                            <div data-lazy-target class="mt-2 text-sm text-gray-500">{{ __('Wird geladen …') }}</div>
+                        </details>
+                    @endif
 
                     @if ($canEdit && $managementGroup->accounts->count() >= 2)
                         <h4 id="{{ \App\Support\PageSection::NEW_ACCOUNT_TRANSFER }}" class="font-medium text-sm mb-2">{{ __('Geld zwischen Konten verschieben') }}</h4>

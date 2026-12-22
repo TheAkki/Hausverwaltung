@@ -367,6 +367,7 @@ class InvoiceController extends Controller
             'recurrence_start' => ['nullable', 'date'],
             'recurrence_end' => ['nullable', 'date', new DateAfterField($request->input('recurrence_start'), 'Das Ende der Wiederholung muss am oder nach dem Beginn liegen.', orEqual: true)],
             InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
+            Invoice::FIELD_LOAN_ACCOUNT => ['nullable', 'integer'],
         ]);
 
         $tags = app(RecordTags::class)->fromRequest($request);
@@ -506,6 +507,7 @@ class InvoiceController extends Controller
             'billing_interval_id' => ['required', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required', 'exists:cost_categories,id'],
             InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
+            Invoice::FIELD_LOAN_ACCOUNT => ['nullable', 'integer'],
         ]);
 
         if ($validated['periodicity'] === Invoice::PERIODICITY_MANUAL && empty($validated['occurrences'])) {

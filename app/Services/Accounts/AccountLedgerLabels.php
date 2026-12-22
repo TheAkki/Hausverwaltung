@@ -4,6 +4,7 @@ namespace App\Services\Accounts;
 
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\InvoicePayment;
 use App\Models\RentPayment;
@@ -29,7 +30,9 @@ final class AccountLedgerLabels
             $ids[$entry['type']][] = $entry['id'];
         }
 
-        $invoicePayments = InvoicePayment::with('invoice.invoiceIssuer')->findMany($ids[AccountLedger::TYPE_INVOICE_PAYMENT] ?? [])->keyBy('id');
+        $invoicePayments = InvoicePayment::with('invoice.invoiceIssuer')
+            ->findMany([...($ids[AccountLedger::TYPE_INVOICE_PAYMENT] ?? []), ...($ids[AccountLedger::TYPE_LOAN_REPAYMENT] ?? [])])->keyBy('id');
+        $externalRepayments = AccountExternalRepayment::findMany($ids[AccountLedger::TYPE_EXTERNAL_REPAYMENT] ?? [])->keyBy('id');
         $payments = RentPayment::with('leaseInterval.lease.tenants')->findMany($ids[AccountLedger::TYPE_RENT] ?? [])->keyBy('id');
         $transfers = AccountTransfer::with('fromAccount', 'toAccount')
             ->findMany([...($ids[AccountLedger::TYPE_TRANSFER_IN] ?? []), ...($ids[AccountLedger::TYPE_TRANSFER_OUT] ?? [])])->keyBy('id');
@@ -40,6 +43,8 @@ final class AccountLedgerLabels
         foreach ($entries as $entry) {
             $labels[self::key($entry)] = match ($entry['type']) {
                 AccountLedger::TYPE_INVOICE_PAYMENT => $this->invoicePayment($invoicePayments->get($entry['id'])),
+                AccountLedger::TYPE_LOAN_REPAYMENT => $this->loanRepayment($invoicePayments->get($entry['id'])),
+                AccountLedger::TYPE_EXTERNAL_REPAYMENT => $this->externalRepayment($externalRepayments->get($entry['id'])),
                 AccountLedger::TYPE_RENT => $this->rent($payments->get($entry['id'])),
                 AccountLedger::TYPE_SETTLEMENT_CLAIM => $this->claim($claims->get($entry['id'])),
                 AccountLedger::TYPE_TRANSFER_IN => $this->transfer($transfers->get($entry['id']), incoming: true),
@@ -72,6 +77,37 @@ final class AccountLedgerLabels
             'detail' => $invoice?->description ?: null,
             'url' => $invoice === null ? null : route('invoices.show', $invoice),
             'edits' => false,
+        ];
+    }
+
+    /**
+     * Tilgungsanteil einer Zahlung auf dem Darlehenskonto: verweist auf die Rechnung.
+     *
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
+     */
+    private function loanRepayment(?InvoicePayment $payment): array
+    {
+        $invoice = $payment?->invoice;
+        $issuer = $invoice?->invoiceIssuer?->fullName();
+
+        return [
+            'label' => $issuer === null ? __('Tilgung') : __('Tilgung: :issuer', ['issuer' => $issuer]),
+            'detail' => $invoice?->description ?: null,
+            'url' => $invoice === null ? null : route('invoices.show', $invoice),
+            'edits' => false,
+        ];
+    }
+
+    /**
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
+     */
+    private function externalRepayment(?AccountExternalRepayment $repayment): array
+    {
+        return [
+            'label' => __('Sondertilgung (extern)'),
+            'detail' => $repayment?->comment ?: null,
+            'url' => $repayment === null ? null : route('external-repayments.edit', $repayment),
+            'edits' => true,
         ];
     }
 

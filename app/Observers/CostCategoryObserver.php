@@ -8,7 +8,7 @@ use App\Models\CostCategory;
  * Enforces Konzept.md "### Kosten": "Ob eine Unterkategorie abrechnungsrelevant bzw.
  * steuerrelevant ist bestimmt die Hauptkategorie." A subcategory (name containing
  * CostCategory::SEPARATOR) never stores an independent is_relevant_for_billing/
- * is_tax_relevant – it always mirrors its Hauptkategorie's (the outermost/root
+ * is_tax_relevant/is_loan_repayment (CostCategory::INHERITED_FLAGS) – it always mirrors its Hauptkategorie's (the outermost/root
  * segment's), regardless of what a caller tries to set on the subcategory itself. When
  * the Hauptkategorie's own flags change, every subcategory nested under it (at any
  * depth) is updated to match.
@@ -33,8 +33,9 @@ class CostCategoryObserver
             return;
         }
 
-        $costCategory->is_relevant_for_billing = $main->is_relevant_for_billing;
-        $costCategory->is_tax_relevant = $main->is_tax_relevant;
+        foreach (CostCategory::INHERITED_FLAGS as $flag) {
+            $costCategory->setAttribute($flag, $main->getAttribute($flag));
+        }
     }
 
     /**
@@ -45,7 +46,7 @@ class CostCategoryObserver
      */
     public function updated(CostCategory $costCategory): void
     {
-        if ($costCategory->wasChanged(['is_relevant_for_billing', 'is_tax_relevant'])) {
+        if ($costCategory->wasChanged(CostCategory::INHERITED_FLAGS)) {
             $this->cascadeToSubcategories($costCategory);
         }
     }
@@ -62,16 +63,34 @@ class CostCategoryObserver
 
     private function cascadeToSubcategories(CostCategory $costCategory): void
     {
-        if ($costCategory->isSubcategory()) {
+        $flags = $this->flagsOf($costCategory);
+
+        if ($costCategory->isSubcategory() || $flags === []) {
             return;
         }
 
         // Nur Unterkategorien derselben Gruppe; die einer Systemkategorie in allen Gruppen.
         CostCategory::where('name', 'like', $costCategory->name.CostCategory::SEPARATOR.'%')
             ->when($costCategory->user_group_id !== null, fn ($q) => $q->where('user_group_id', $costCategory->user_group_id))
-            ->update([
-                'is_relevant_for_billing' => $costCategory->is_relevant_for_billing,
-                'is_tax_relevant' => $costCategory->is_tax_relevant,
-            ]);
+            ->update($flags);
+    }
+
+    /**
+     * Die Merkmale der Hauptkategorie; ein beim Anlegen nicht gesetztes Merkmal (es gilt
+     * der Standardwert der Spalte) bleibt an den Unterkategorien unverändert.
+     *
+     * @return array<string, bool>
+     */
+    private function flagsOf(CostCategory $costCategory): array
+    {
+        $flags = [];
+
+        foreach (CostCategory::INHERITED_FLAGS as $flag) {
+            if ($costCategory->getAttribute($flag) !== null) {
+                $flags[$flag] = (bool) $costCategory->getAttribute($flag);
+            }
+        }
+
+        return $flags;
     }
 }

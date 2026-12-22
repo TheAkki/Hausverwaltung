@@ -8,6 +8,9 @@
         ? $group->name
         : ($managementGroup->description ?: __('Verwaltungsgruppe').' #'.$managementGroup->id);
     $accounts = $statement['accounts'];
+    $repayments = $statement['repayments'];
+    // Gruppiert nach Kontoart nur, wenn es mehr als eine Kontoart gibt.
+    $groupedByType = $accounts !== null && count($accounts['types']) > 1;
 @endphp
 <x-app-layout>
     <x-slot name="header">
@@ -39,18 +42,32 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y">
-                            @foreach ($accounts['rows'] as $row)
-                                <tr>
-                                    <td class="py-1">
-                                        {{ $row['name'] }}
-                                        @isset($group)
-                                            <span class="text-gray-500">({{ $row['managementGroup'] }})</span>
-                                        @endisset
-                                    </td>
-                                    <td class="py-1 text-right whitespace-nowrap">{{ euro($row['opening']) }} €</td>
-                                    <td class="py-1 text-right whitespace-nowrap">{{ euro($row['closing']) }} €</td>
-                                    <td class="py-1 text-right whitespace-nowrap">{{ euro($row['change']) }} €</td>
-                                </tr>
+                            @foreach ($accounts['types'] as $typeTotal)
+                                @if ($groupedByType)
+                                    <tr><td colspan="4" class="pt-3 pb-1 text-xs text-gray-500 uppercase tracking-wide">{{ $typeTotal['label'] }}</td></tr>
+                                @endif
+                                @foreach ($accounts['rows'] as $row)
+                                    @continue($row['type'] !== $typeTotal['type'])
+                                    <tr>
+                                        <td class="py-1 {{ $groupedByType ? 'pl-2' : '' }}">
+                                            {{ $row['name'] }}
+                                            @isset($group)
+                                                <span class="text-gray-500">({{ $row['managementGroup'] }})</span>
+                                            @endisset
+                                        </td>
+                                        <td class="py-1 text-right whitespace-nowrap">{{ euro($row['opening']) }} €</td>
+                                        <td class="py-1 text-right whitespace-nowrap">{{ euro($row['closing']) }} €</td>
+                                        <td class="py-1 text-right whitespace-nowrap">{{ euro($row['change']) }} €</td>
+                                    </tr>
+                                @endforeach
+                                @if ($groupedByType)
+                                    <tr class="font-medium" data-annual-account-type="{{ $typeTotal['type'] }}">
+                                        <td class="py-1 pl-2">{{ __('Summe :type', ['type' => $typeTotal['label']]) }}</td>
+                                        <td class="py-1 text-right whitespace-nowrap">{{ euro($typeTotal['opening']) }} €</td>
+                                        <td class="py-1 text-right whitespace-nowrap">{{ euro($typeTotal['closing']) }} €</td>
+                                        <td class="py-1 text-right whitespace-nowrap">{{ euro($typeTotal['change']) }} €</td>
+                                    </tr>
+                                @endif
                             @endforeach
                             <tr class="font-semibold">
                                 <td class="py-1">{{ __('Summe') }}</td>
@@ -66,6 +83,10 @@
                         <dd class="text-right" data-annual-change>{{ euro($accounts['change']) }} €</dd>
                         <dt>{{ __('Differenz der Summen (Einnahmen − Ausgaben)') }}</dt>
                         <dd class="text-right">{{ euro($accounts['difference']) }} €</dd>
+                        @if (abs($accounts['externalRepayments']) >= 0.01)
+                            <dt>{{ __('Externe Sondertilgungen') }}</dt>
+                            <dd class="text-right" data-annual-external>{{ euro($accounts['externalRepayments']) }} €</dd>
+                        @endif
                         <dt>{{ __('Abweichung') }}</dt>
                         <dd class="text-right font-medium">{{ euro($accounts['deviation']) }} €</dd>
                     </dl>
@@ -121,6 +142,27 @@
                     <span>{{ euro($statement['difference']) }} €</span>
                 </div>
             </div>
+
+            @if (abs($repayments['total']) >= 0.01)
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6 text-sm" data-annual-repayments>
+                    <h3 class="font-semibold mb-1">{{ __('Tilgungen') }}</h3>
+                    <p class="text-gray-500 mb-4">{{ __('Tilgungsanteile von Rechnungen mit Darlehenskonto mindern die Restschuld des Kredits und zählen nicht als Ausgabe.') }}</p>
+                    <table class="w-full lg:w-1/2">
+                        <tbody class="divide-y">
+                            @foreach ($repayments['rows'] as $row)
+                                <tr>
+                                    <td class="py-1 pl-2">{{ $row['label'] }}</td>
+                                    <td class="py-1 text-right whitespace-nowrap">{{ euro($row['amount']) }} €</td>
+                                </tr>
+                            @endforeach
+                            <tr class="font-semibold">
+                                <td class="py-1">{{ __('Summe Tilgungen') }}</td>
+                                <td class="py-1 text-right whitespace-nowrap">{{ euro($repayments['total']) }} €</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

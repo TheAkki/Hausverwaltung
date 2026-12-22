@@ -106,6 +106,10 @@ Das Kontensystem schaltest du je Verwaltungsgruppe ein (**Kontensystem** in den 
 - **Initialbuchung:** Jedes Konto hat ein **Startdatum** und einen **Startsaldo**. Davor steht das Konto auf 0,00 €, und es kann nichts früher gebucht werden – weder Ausgaben, Mietzahlungen, Umbuchungen noch Saldenbuchungen. Startsaldo und Startdatum änderst du über **Bearbeiten** am Konto; ein Startdatum nach einer vorhandenen Buchung wird abgelehnt.
 - **Buchungen:** Zahlungen von Rechnungen zählen an ihrem **Zahlungsdatum** auf ihrem Konto, Mietzahlungen und Forderungen (Nachzahlungen und Rückzahlungen aus der Betriebskostenabrechnung) an ihrem **Buchungsdatum**; eine noch nicht gebuchte Zahlung verändert den Kontostand nicht. Wird ein Konto gelöscht, bleiben seine Zahlungen ohne Konto erhalten.
 - **Umbuchung:** verschiebt einen positiven Betrag zwischen zwei Konten derselben Verwaltungsgruppe, optional mit Kommentar und Beleg. Die Liste der Umbuchungen ist zugeklappt; ein Klick auf „Umbuchungen“ öffnet sie. Über das Datum in der Liste bearbeitest oder löschst du eine Umbuchung.
+- **Kontoart:** Jedes Konto ist ein **Bankkonto** (Standard), ein **Kredit** oder eine **Einlage**. Die Art wählst du beim Anlegen oder Bearbeiten. Kontoübersicht und Jahresabschluss gruppieren die Konten danach und zeigen Zwischensummen je Art. Ein Kredit führt die Restschuld als negativen Kontostand; es kann mehrere Kredite geben.
+- **Tilgung:** Gib einer Kreditrate (z. B. aufgeteilt auf „Zinsen“ und „Tilgung“) das **Darlehenskonto** an. Dann wird bei jeder Zahlung der Tilgungsanteil dem Kredit gutgeschrieben, die Restschuld sinkt. Welche Kategorien als Tilgung zählen, legst du unter **Kategorien** in der Spalte „Tilgung“ fest; die systemweite Kategorie „Tilgung“ ist schon markiert. Die Rate darf nicht vom Kredit selbst bezahlt werden und keine Zahlung vor dem Startdatum des Kredits haben.
+- **Kreditverlauf:** Im Detailbild eines Kredits zeigt ein Diagramm die Restschuld über die ganze Laufzeit und, als breite Linie darunter, die Schuld ohne Tilgungen: Sie steigt mit jeder Auszahlung bis zum Höchststand und bleibt danach waagerecht, während die Restschuld mit den Tilgungen sinkt. Eine gestrichelte Linie markiert den Höchststand ohne Tilgungen, also alles, was je aufgenommen wurde; darunter stehen dieser Höchststand mit Datum, die Summe der Tilgungen (davon extern) und die aktuelle Restschuld. Im Detailbild der Verwaltungsgruppe klappst du unter **Konten** den **Kreditverlauf (alle Kredite)** auf – dort sind alle Kredite zusammengezählt. Die Farben richten sich nach deinem Theme; ein eigenes Theme färbt sie über die Klassen `loan-chart-*` ein (der Theme-Editor listet sie).
+- **Externe Sondertilgung:** Im Detailbild eines Kredits erfasst du unter **Externe Sondertilgungen** Tilgungen, die von keinem eigenen Konto kommen, z. B. einen Tilgungszuschuss. Sie mindern die Restschuld, optional mit Kommentar und Beleg, und sind keine Einnahme.
 - **Saldenbuchung:** legt fest, welchen Stand ein Konto zu **Tagesanfang** (vor allen Buchungen des Tages) oder **Tagesende** (nach allen) hat – etwa den Stand laut Kontoauszug. Die Buchungshöhe ergibt sich aus der Differenz zum berechneten Stand und passt sich an, wenn sich davor etwas ändert. Je Konto, Tag und Zeitpunkt gibt es eine Saldenbuchung. Unter **Saldenbuchungen** siehst du alle samt Initialbuchungen und ihrer Buchungshöhe und legst neue an.
 - **Kontoübersicht (Grobübersicht):** Saldo zum Jahresanfang, Veränderung je Monat und Saldo zum Jahresende für jedes Konto und in Summe, umschaltbar nach Jahr.
 - **Feinübersicht:** Ein Klick auf ein Konto zeigt jede Buchung eines frei wählbaren Zeitraums mit dem Kontostand danach, dazu den Stand zu Beginn und am Ende.
@@ -118,7 +122,7 @@ Unter **Wartungsverträge** hinterlegst du wiederkehrende Verträge wie Rauchwar
 
 - Im Detailbild einer **Verwaltungseinheit** findest du die monatlichen Mieteinnahmen (Kaltmiete + Betriebskostenvorauszahlung je Mieter und Monat) sowie die Ausgaben gruppiert nach Kategorie – umschaltbar nach Jahr.
 - Im Detailbild einer **Verwaltungsgruppe** stehen die Einnahmen gruppiert nach Mieteinheitstyp sowie die Ausgaben gruppiert nach Kategorie (inklusive der Kosten untergeordneter Verwaltungseinheiten und Mieteinheiten) zur Verfügung.
-- Der **Jahresabschluss** (Link im Detailbild der Verwaltungsgruppe, zusammengefasst auch im Detailbild der Benutzergruppe) zeigt, was in einem Jahr tatsächlich geflossen ist. Einnahmen sind die gebuchten Mietzahlungen (Kaltmiete und Betriebskostenvorauszahlungen) sowie die gebuchten Nach- und Rückzahlungen. Ausgaben sind die Zahlungen des Jahres, im Verhältnis der Kostenzeilen auf die Kategorien umgelegt. Die Ausgaben stehen als Baum der Kategorien; alle abrechnungsrelevanten Kategorien sind unter „Betriebskosten“ zusammengefasst. Jede Zeile zeigt die Summe nur dieser Kategorie und die Summe samt Unterkategorien, darunter stehen beide Gesamtsummen und ihre Differenz. Mit Kontensystem stehen oben die Kontostände zu Jahresbeginn und -ende. Je Konto und in Summe steht außerdem die Veränderung (Jahresende − Jahresbeginn). Der Abgleich prüft, ob diese Veränderung der Differenz aus Einnahmen und Ausgaben entspricht – das ist auch dann aussagekräftig, wenn Kredit- oder Einlagenkonten die absoluten Stände prägen; eine Abweichung entsteht z. B. durch Saldenbuchungen, Zahlungen ohne Kategorie oder Buchungen ohne Konto. Der Jahresabschluss einer Benutzergruppe umfasst nur die Verwaltungsgruppen, die du sehen darfst.
+- Der **Jahresabschluss** (Link im Detailbild der Verwaltungsgruppe, zusammengefasst auch im Detailbild der Benutzergruppe) zeigt, was in einem Jahr tatsächlich geflossen ist. Einnahmen sind die gebuchten Mietzahlungen (Kaltmiete und Betriebskostenvorauszahlungen) sowie die gebuchten Nach- und Rückzahlungen. Ausgaben sind die Zahlungen des Jahres, im Verhältnis der Kostenzeilen auf die Kategorien umgelegt. Die Ausgaben stehen als Baum der Kategorien; alle abrechnungsrelevanten Kategorien sind unter „Betriebskosten“ zusammengefasst. Jede Zeile zeigt die Summe nur dieser Kategorie und die Summe samt Unterkategorien, darunter stehen beide Gesamtsummen und ihre Differenz. Mit Kontensystem stehen oben die Kontostände zu Jahresbeginn und -ende. Je Konto und in Summe steht außerdem die Veränderung (Jahresende − Jahresbeginn). Der Abgleich prüft, ob diese Veränderung der Differenz aus Einnahmen und Ausgaben entspricht – das ist auch dann aussagekräftig, wenn Kredit- oder Einlagenkonten die absoluten Stände prägen; eine Abweichung entsteht z. B. durch Saldenbuchungen, Zahlungen ohne Kategorie oder Buchungen ohne Konto. Tilgungsanteile von Rechnungen mit Darlehenskonto sind keine Ausgaben, sie stehen unter **Tilgungen** zusammen mit den externen Sondertilgungen; diese zieht der Abgleich ab, weil sie den Kredit ohne Gegenbuchung verändern. Der Jahresabschluss einer Benutzergruppe umfasst nur die Verwaltungsgruppen, die du sehen darfst.
 - **Offene Zahlungen** listet alle Ausgaben und Mieteinnahmen, deren Termin erreicht, die aber noch nicht (vollständig) bezahlt bzw. gebucht sind – bei Rechnungen mit dem offenen Rest.
 - **Nicht zugeordnet** listet jeden Termin einer Rechnung bis heute, bei dem die Summe der Kostenzeilen nicht dem Rechnungsbetrag entspricht – etwa wenn ein Teil der Rechnung noch keiner Kategorie zugeordnet ist. Bei Rechnungen mit Betragsintervallen (z. B. einer Lohnerhöhung) gilt der Betrag des jeweiligen Intervalls. Rechnungen mit deaktiviertem Betragsdeckel fehlen hier. Darunter stehen die **Zahlungen ohne Kategorie**: Zahlungen, deren Termin keine Kostenzeile mehr hat, etwa weil du die letzte Kostenzeile gelöscht hast. Sie bleiben erhalten und stehen im Kontenbuch, fehlen aber in Steuerübersicht und Auswertungen nach Kategorie, bis du für den Termin wieder Kostenzeilen anlegst oder die Zahlung einem anderen Termin zuordnest. Die Rechnungsseite zeigt dafür einen Hinweis.
 
@@ -314,7 +318,7 @@ Unter `Zuordnung` darf jede Kategorie nur einmal vorkommen: Zwei `Kategorie-n` m
         Betrag: 2329,99
 ```
 
-Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit `Initial` (Startsaldo) bildet es die Initialbuchung und gilt auch für ein schon vorhandenes Konto. Umbuchungen und Saldenbuchungen stehen unter `Buchungen` bei der Verwaltungsgruppe; `Time` ist `Anfang` oder `Ende` des Tages:
+Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit `Initial` (Startsaldo) bildet es die Initialbuchung und gilt auch für ein schon vorhandenes Konto. `Art` ist `Bankkonto` (Standard), `Kredit` oder `Einlage`. Umbuchungen, Saldenbuchungen und externe Sondertilgungen stehen unter `Buchungen` bei der Verwaltungsgruppe; `Time` ist `Anfang` oder `Ende` des Tages. Eine Kreditrate verweist mit `Darlehenskonto: Konto-n` auf ihren Kredit:
 
 ```yaml
   Verwaltungsgruppe-1:
@@ -326,6 +330,11 @@ Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit 
       Default: true
     Konto-2:
       Name: "Rücklage"
+      Startdatum: 2024-01-01
+    Konto-3:
+      Name: "Darlehen"
+      Art: Kredit
+      Initial: -50000,00€
       Startdatum: 2024-01-01
 
   Buchungen:
@@ -343,6 +352,12 @@ Bei aktivem **Kontensystem** braucht jedes Konto ein `Startdatum`; zusammen mit 
           Betrag: 1234,56€
           Time: Ende
           Notiz: "Kontoauszug März"
+      Sondertilgungen:
+        Sondertilgung-1:
+          Konto: Konto-3
+          Datum: 2024-06-30
+          Betrag: 2500,00€
+          Notiz: "Tilgungszuschuss"
 ```
 
 Attribute in eckigen Klammern (z. B. `[Beschreibung]`) sind optional; ein Sternchen im Namen (z. B. `Mieteinheit-*`) bedeutet, dass beliebig viele nummerierte Einträge dieser Art vorkommen können (`Mieteinheit-1`, `Mieteinheit-2`, …). Die vollständige, ausführlich kommentierte Schemabeschreibung findest du im Abschnitt "Testdaten" der `Konzept.md` im Projektverzeichnis.

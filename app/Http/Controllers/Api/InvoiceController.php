@@ -360,6 +360,8 @@ class InvoiceController extends Controller
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
             // "Gehört zu Serie" (Konzept.md "#### Serie"); passt sie nicht, lehnt InvoiceObserver ab.
             InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
+            // Darlehenskonto (Kredit der Verwaltungsgruppe); passt es nicht, lehnt LoanAccounts ab.
+            Invoice::FIELD_LOAN_ACCOUNT => ['nullable', 'integer'],
             'allocations' => [Rule::requiredIf(! $hasSegments), 'array', 'min:1'],
             'allocations.*.cost_category_id' => ['required', 'integer'],
             'allocations.*.amount' => ['nullable', 'numeric'],
@@ -398,6 +400,8 @@ class InvoiceController extends Controller
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
             // "Gehört zu Serie" (Konzept.md "#### Serie"); passt sie nicht, lehnt InvoiceObserver ab.
             InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
+            // Darlehenskonto (Kredit der Verwaltungsgruppe); passt es nicht, lehnt LoanAccounts ab.
+            Invoice::FIELD_LOAN_ACCOUNT => ['nullable', 'integer'],
         ]);
         $tags = app(RecordTags::class)->fromRequest($request);
 
@@ -489,6 +493,8 @@ class InvoiceController extends Controller
             Invoice::FIELD_SETTLED_VIA_BILLING => ['boolean'],
             // "Gehört zu Serie" (Konzept.md "#### Serie"); passt sie nicht, lehnt InvoiceObserver ab.
             InvoiceSeries::FIELD_SERIES => ['nullable', 'integer'],
+            // Darlehenskonto (Kredit der Verwaltungsgruppe); passt es nicht, lehnt LoanAccounts ab.
+            Invoice::FIELD_LOAN_ACCOUNT => ['nullable', 'integer'],
             'billing_interval_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:billing_intervals,id'],
             'cost_category_id' => ['required_unless:'.self::GENERATE_COSTS.',false,0', 'nullable', 'exists:cost_categories,id'],
             // Konto der gebuchten Kostenzeilen (Kontensystem), ohne Angabe das Defaultkonto.

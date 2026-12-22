@@ -115,7 +115,8 @@ final class AccountBookingRules
     /**
      * Frühester Tag (Y-m-d), an dem auf dem Konto gebucht ist: Zahlungsdatum einer Rechnung
      * oder Mietzahlung, Datum einer Umbuchung oder Saldenbuchung, Buchungsdatum einer
-     * Forderung.
+     * Forderung, Zahlungsdatum einer Rechnung mit diesem Darlehenskonto, Datum einer
+     * externen Sondertilgung.
      */
     public static function earliestBookingDate(int $accountId): ?string
     {
@@ -128,6 +129,9 @@ final class AccountBookingRules
                 ->min('transfer_date'),
             DB::table('account_balance_bookings')->where('account_id', $accountId)->min('booking_date'),
             DB::table('settlement_claims')->where('account_id', $accountId)->min('booking_date'),
+            DB::table('invoice_payments')->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
+                ->where('invoices.loan_account_id', $accountId)->min('invoice_payments.payment_date'),
+            DB::table('account_external_repayments')->where('account_id', $accountId)->min('repayment_date'),
         ]);
 
         return $dates === [] ? null : substr((string) min($dates), 0, 10);

@@ -19,8 +19,11 @@ use Illuminate\Support\Facades\DB;
  *   Buchungsdatum ist sie noch offen und zählt nicht.
  * - Eine Saldenbuchung setzt den Stand zu Tagesanfang (vor allen Buchungen des Tages)
  *   bzw. Tagesende (nach allen) auf ihren Betrag; ihre Buchungshöhe ist die Differenz.
+ * - Ein Kreditkonto bekommt am Zahlungsdatum den Tilgungsanteil jeder Zahlung einer
+ *   Rechnung gutgeschrieben, deren Darlehenskonto es ist (LoanRepayments), und am Datum
+ *   jeder externen Sondertilgung deren Betrag.
  *
- * Je Aufruf fünf Abfragen für beliebig viele Konten, gerechnet wird in PHP.
+ * Je Aufruf zehn Abfragen für beliebig viele Konten, gerechnet wird in PHP.
  */
 final class AccountLedger
 {
@@ -40,6 +43,12 @@ final class AccountLedger
 
     public const TYPE_TRANSFER_OUT = 'transfer_out';
 
+    /** Tilgungsanteil einer Zahlung auf dem Darlehenskonto der Rechnung (Id der Zahlung). */
+    public const TYPE_LOAN_REPAYMENT = 'loan_repayment';
+
+    /** Externe Sondertilgung (AccountExternalRepayment). */
+    public const TYPE_EXTERNAL_REPAYMENT = 'external_repayment';
+
     /** Typen, deren Buchungshöhe sich aus dem Zielsaldo ergibt. */
     public const BALANCE_TYPES = [self::TYPE_INITIAL, self::TYPE_BALANCE];
 
@@ -57,11 +66,15 @@ final class AccountLedger
         self::TYPE_RENT => 0,
         self::TYPE_SETTLEMENT_CLAIM => 1,
         self::TYPE_TRANSFER_IN => 2,
-        self::TYPE_INVOICE_PAYMENT => 3,
-        self::TYPE_TRANSFER_OUT => 4,
+        self::TYPE_EXTERNAL_REPAYMENT => 3,
+        self::TYPE_LOAN_REPAYMENT => 4,
+        self::TYPE_INVOICE_PAYMENT => 5,
+        self::TYPE_TRANSFER_OUT => 6,
     ];
 
     private const DATE_LENGTH = 10;
+
+    public function __construct(private readonly LoanRepayments $loanRepayments = new LoanRepayments) {}
 
     /**
      * Kontoverlauf je Konto: 'base' ist der Stand vor der ersten Buchung, 'entries' die
@@ -81,6 +94,8 @@ final class AccountLedger
         $this->collectSettlementClaims($ids, $raw);
         $this->collectTransfers($ids, $raw);
         $this->collectBalanceBookings($ids, $raw);
+        $this->collectLoanRepayments($ids, $raw);
+        $this->collectExternalRepayments($ids, $raw);
 
         $ledgers = [];
 
@@ -246,6 +261,32 @@ final class AccountLedger
                 'target' => (float) $row->balance,
                 'position' => $row->position,
             ];
+        }
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @param  array<int, list<array<string, mixed>>>  $raw
+     */
+    private function collectLoanRepayments(array $ids, array &$raw): void
+    {
+        foreach ($this->loanRepayments->forAccounts($ids) as $repayment) {
+            $raw[$repayment['account_id']][] = $this->regular($repayment['payment_date'], self::TYPE_LOAN_REPAYMENT, $repayment['payment_id'], $repayment['amount']);
+        }
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @param  array<int, list<array<string, mixed>>>  $raw
+     */
+    private function collectExternalRepayments(array $ids, array &$raw): void
+    {
+        $rows = DB::table('account_external_repayments')
+            ->whereIn('account_id', $ids)
+            ->get(['id', 'account_id', 'repayment_date', 'amount']);
+
+        foreach ($rows as $row) {
+            $raw[$row->account_id][] = $this->regular($row->repayment_date, self::TYPE_EXTERNAL_REPAYMENT, $row->id, (float) $row->amount);
         }
     }
 

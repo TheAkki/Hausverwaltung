@@ -101,6 +101,8 @@ class FakeApi:
                 (r"/management-groups", self.creator("management-groups")), (r"/billing-intervals", self.creator("intervals")),
                 (r"/accounts", self.create_account), (r"/account-transfers", self.creator("transfers")),
                 (r"/accounts/(\d+)/balance-bookings", self.create_balance),
+                (r"/accounts/(\d+)/external-repayments", self.create_external_repayment),
+                (r"/external-repayments/(\d+)/file", self.file_attacher("external-repayments")),
                 (r"/management-units", self.creator("management-units")), (r"/rental-units", self.creator("rental-units")),
                 (r"/leases", self.create_lease), (r"/lease-intervals", self.creator("lease-intervals")),
                 (r"/settlement-claims", self.create_claim), (r"/invoices", self.create_invoice),
@@ -122,6 +124,7 @@ class FakeApi:
                 (r"/settlement-claims/(\d+)/tags", self.tag_setter("settlement-claims")),
                 (r"/settlement-claims/(\d+)", self.updater("settlement-claims")),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
+                (r"/external-repayments/(\d+)", self.updater("external-repayments")),
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
                 (r"/leases/(\d+)/document-checks", self.set_document_checks),
                 (r"/groups/(\d+)/document-warnings", self.set_document_warnings),
@@ -272,7 +275,8 @@ class FakeApi:
 
     def show_management_group(self, group_id, body, query, files):
         accounts = [{**a, "transfers_out": [t for t in self.data["transfers"] if t["from_account_id"] == a["id"]],
-                     "balance_bookings": [b for b in self.data["balances"] if b["account_id"] == a["id"]]}
+                     "balance_bookings": [b for b in self.data["balances"] if b["account_id"] == a["id"]],
+                     "external_repayments": [r for r in self.data["external-repayments"] if r["account_id"] == a["id"]]}
                     for a in self.data["accounts"] if a["management_group_id"] == int(group_id)]
         return {**self._get("management-groups", group_id), "accounts": accounts}
 
@@ -284,6 +288,13 @@ class FakeApi:
 
     def create_balance(self, account_id, body, query, files):
         return self._add("balances", {**body, "account_id": int(account_id)})
+
+    def create_external_repayment(self, account_id, body, query, files):
+        """POST /accounts/{id}/external-repayments: nur auf einem Kredit."""
+        if self._get("accounts", account_id).get("type") != "loan":
+            raise ApiError("POST", "/external-repayments", 422,
+                           {"message": "kein Kredit", "errors": {"account_id": ["kein Kredit"]}})
+        return self._add("external-repayments", {**body, "account_id": int(account_id)})
 
     def updater(self, kind):
         def update(item_id, body, query, files):

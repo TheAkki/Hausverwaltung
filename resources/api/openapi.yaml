@@ -1555,6 +1555,7 @@ paths:
                 name: { type: string }
                 is_relevant_for_billing: { type: boolean }
                 is_tax_relevant: { type: boolean }
+                is_loan_repayment: { type: boolean, description: 'Tilgung: Der Anteil an einer Rechnung mit Darlehenskonto mindert dessen Restschuld und ist im Jahresabschluss keine Ausgabe. Unterkategorien übernehmen den Wert der Hauptkategorie.' }
       responses:
         '201': { $ref: '#/components/responses/Object' }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -1569,7 +1570,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
     put:
       tags: [Kategorien]
-      summary: Abrechnungs-/Steuerrelevanz ändern (nur gruppeneigene Kategorien)
+      summary: Abrechnungs-/Steuerrelevanz und Merkmal Tilgung ändern (nur gruppeneigene Kategorien)
       requestBody:
         required: true
         content:
@@ -1579,6 +1580,7 @@ paths:
               properties:
                 is_relevant_for_billing: { type: boolean }
                 is_tax_relevant: { type: boolean }
+                is_loan_repayment: { type: boolean, description: Ohne Angabe unverändert }
       responses:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1744,6 +1746,85 @@ paths:
     delete:
       tags: [Konten]
       summary: Beleg der Umbuchung löschen
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /accounts/{account}/external-repayments:
+    parameters:
+      - { name: account, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Konten]
+      summary: Externe Sondertilgung eines Kredits anlegen
+      description: >-
+        Mindert die Restschuld des Kredits (Gutschrift auf dem Konto), ohne dass ein anderes
+        Konto belastet wird – z. B. ein Tilgungszuschuss. Nur auf einem Konto der Art
+        `loan`, mit positivem Betrag und nicht vor dem Startdatum (sonst 422).
+        `GET /management-groups/{id}` liefert sie je Konto unter `external_repayments`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExternalRepaymentInput' }
+      responses:
+        '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /external-repayments/{externalRepayment}:
+    parameters:
+      - { name: externalRepayment, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Konten]
+      summary: Externe Sondertilgung bearbeiten (gleiche Regeln wie beim Anlegen)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExternalRepaymentInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Konten]
+      summary: Externe Sondertilgung samt Beleg löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /external-repayments/{externalRepayment}/file:
+    parameters:
+      - { name: externalRepayment, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Konten]
+      summary: Beleg (Datei) der Sondertilgung anhängen bzw. ersetzen
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [Konten]
+      summary: Beleg der Sondertilgung herunterladen
+      responses:
+        '200':
+          description: Beleg-Datei (Original-Dateiname im Content-Disposition-Header)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Kein Beleg vorhanden }
+    delete:
+      tags: [Konten]
+      summary: Beleg der Sondertilgung löschen
       responses:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2431,6 +2512,17 @@ paths:
                         opening: { type: number }
                         months: { type: object, additionalProperties: { type: number } }
                         closing: { type: number }
+                  typeTotals:
+                    type: array
+                    description: Summen je vorkommender Kontoart (Reihenfolge bank, loan, contribution); die Konten in rows stehen in derselben Reihenfolge
+                    items:
+                      type: object
+                      properties:
+                        type: { type: string, enum: [bank, loan, contribution] }
+                        label: { type: string }
+                        opening: { type: number }
+                        months: { type: object, additionalProperties: { type: number } }
+                        closing: { type: number }
                   openingTotal: { type: number }
                   monthTotals: { type: object, additionalProperties: { type: number } }
                   closingTotal: { type: number }
@@ -2466,15 +2558,28 @@ paths:
                           properties:
                             id: { type: integer }
                             name: { type: string }
+                            type: { type: string, enum: [bank, loan, contribution] }
                             managementGroup: { type: string }
                             opening: { type: number }
                             closing: { type: number }
                             change: { type: number, description: closing − opening }
+                      types:
+                        type: array
+                        description: Stand und Veränderung je vorkommender Kontoart
+                        items:
+                          type: object
+                          properties:
+                            type: { type: string, enum: [bank, loan, contribution] }
+                            label: { type: string }
+                            opening: { type: number }
+                            closing: { type: number }
+                            change: { type: number }
                       openingTotal: { type: number }
                       closingTotal: { type: number }
                       change: { type: number, description: Veränderung der Kontostände (closingTotal − openingTotal) }
                       difference: { type: number, description: Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem }
-                      deviation: { type: number, description: change − difference }
+                      externalRepayments: { type: number, description: Externe Sondertilgungen dieser Verwaltungsgruppen im Jahr }
+                      deviation: { type: number, description: change − difference − externalRepayments }
                   income:
                     type: object
                     properties:
@@ -2491,6 +2596,19 @@ paths:
                     type: object
                     properties:
                       categories: { type: array, items: { $ref: '#/components/schemas/AnnualStatementCategory' } }
+                      total: { type: number }
+                  repayments:
+                    type: object
+                    description: Tilgungsanteile von Rechnungen mit Darlehenskonto (keine Ausgabe) und externe Sondertilgungen
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key: { type: string, enum: [invoices, external] }
+                            label: { type: string }
+                            amount: { type: number }
                       total: { type: number }
                   difference: { type: number, description: Einnahmen − Ausgaben }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2525,15 +2643,28 @@ paths:
                           properties:
                             id: { type: integer }
                             name: { type: string }
+                            type: { type: string, enum: [bank, loan, contribution] }
                             managementGroup: { type: string }
                             opening: { type: number }
                             closing: { type: number }
                             change: { type: number, description: closing − opening }
+                      types:
+                        type: array
+                        description: Stand und Veränderung je vorkommender Kontoart
+                        items:
+                          type: object
+                          properties:
+                            type: { type: string, enum: [bank, loan, contribution] }
+                            label: { type: string }
+                            opening: { type: number }
+                            closing: { type: number }
+                            change: { type: number }
                       openingTotal: { type: number }
                       closingTotal: { type: number }
                       change: { type: number, description: Veränderung der Kontostände (closingTotal − openingTotal) }
                       difference: { type: number, description: Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem }
-                      deviation: { type: number, description: change − difference }
+                      externalRepayments: { type: number, description: Externe Sondertilgungen dieser Verwaltungsgruppen im Jahr }
+                      deviation: { type: number, description: change − difference − externalRepayments }
                   income:
                     type: object
                     properties:
@@ -2550,6 +2681,19 @@ paths:
                     type: object
                     properties:
                       categories: { type: array, items: { $ref: '#/components/schemas/AnnualStatementCategory' } }
+                      total: { type: number }
+                  repayments:
+                    type: object
+                    description: Tilgungsanteile von Rechnungen mit Darlehenskonto (keine Ausgabe) und externe Sondertilgungen
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key: { type: string, enum: [invoices, external] }
+                            label: { type: string }
+                            amount: { type: number }
                       total: { type: number }
                   difference: { type: number, description: Einnahmen − Ausgaben }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2615,7 +2759,7 @@ paths:
                       type: object
                       properties:
                         date: { type: string, format: date }
-                        type: { type: string, enum: [initial, balance, invoice_payment, rent, settlement_claim, transfer_in, transfer_out] }
+                        type: { type: string, enum: [initial, balance, invoice_payment, rent, settlement_claim, transfer_in, transfer_out, loan_repayment, external_repayment] }
                         id: { type: integer }
                         amount: { type: number }
                         balance: { type: number }
@@ -2624,6 +2768,49 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /accounts/{account}/loan-history:
+    get:
+      tags: [Berichte]
+      summary: Kreditverlauf eines Kreditkontos über die ganze Laufzeit
+      description: >-
+        Restschuld und Schuld ohne Tilgungen je Tag mit Buchungen (Stand am Tagesende), bis
+        heute fortgeschrieben, dazu der Höchststand ohne Tilgungen. 404, wenn das Konto
+        kein Kredit ist oder das Kontensystem nicht aktiviert ist.
+      parameters:
+        - { name: account, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Kreditverlauf
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      account: { type: object, additionalProperties: true }
+                  - $ref: '#/components/schemas/LoanHistory'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /management-groups/{managementGroup}/loan-history:
+    get:
+      tags: [Berichte]
+      summary: Kreditverlauf aller Kredite einer Verwaltungsgruppe zusammen
+      description: Wie der Kreditverlauf eines Kontos, summiert über alle Konten der Art loan. Ohne Kredit sind points leer und peak null. 404, wenn das Kontensystem nicht aktiviert ist.
+      parameters:
+        - $ref: '#/components/parameters/ManagementGroup'
+      responses:
+        '200':
+          description: Kreditverlauf
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      accounts: { type: array, items: { type: object, additionalProperties: true }, description: Die einbezogenen Kreditkonten }
+                  - $ref: '#/components/schemas/LoanHistory'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /unassigned-bookings:
     get:
       tags: [Berichte]
@@ -3186,6 +3373,7 @@ components:
         recurrence_end: { type: string, format: date, nullable: true }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
+        loan_account_id: { type: integer, nullable: true, description: 'Darlehenskonto: ein Konto der Art loan derselben Verwaltungsgruppe (Kontensystem aktiv). Der Anteil der Tilgungskategorien jeder Zahlung wird ihm gutgeschrieben; keine Zahlung darf von ihm abgehen und keine vor seinem Startdatum liegen (sonst 422). Beim Bearbeiten ohne Angabe unverändert, null entfernt es.' }
         settled_via_billing:
           type: boolean
           description: >-
@@ -3229,6 +3417,7 @@ components:
         account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Auch bei einem Mietvertrag (bezahlt vom Konto, angerechnet dem Mieter). Verboten ohne Kontensystem (422)' }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
+        loan_account_id: { type: integer, nullable: true, description: 'Darlehenskonto: ein Konto der Art loan derselben Verwaltungsgruppe (Kontensystem aktiv). Der Anteil der Tilgungskategorien jeder Zahlung wird ihm gutgeschrieben; keine Zahlung darf von ihm abgehen und keine vor seinem Startdatum liegen (sonst 422). Beim Bearbeiten ohne Angabe unverändert, null entfernt es.' }
         settled_via_billing:
           type: boolean
           description: >-
@@ -3267,6 +3456,7 @@ components:
         account_id: { type: integer, nullable: true, description: 'Konto der Zahlungen bei aktivem Kontensystem (auch der automatischen aus dem Buchungsdatum); ohne Angabe das Defaultkonto der Verwaltungsgruppe. Auch bei einem Mietvertrag (bezahlt vom Konto, angerechnet dem Mieter). Verboten ohne Kontensystem (422)' }
         disable_amount_cap: { type: boolean }
         invoice_series_id: { type: integer, nullable: true, description: 'Gehört zu Serie: nur bei einer einmaligen Rechnung mit Zuordnung, gleicher Rechnungssteller und gleiche Verwaltungsgruppe wie die Serie (sonst 422). null löst die Zuordnung.' }
+        loan_account_id: { type: integer, nullable: true, description: 'Darlehenskonto: ein Konto der Art loan derselben Verwaltungsgruppe (Kontensystem aktiv). Der Anteil der Tilgungskategorien jeder Zahlung wird ihm gutgeschrieben; keine Zahlung darf von ihm abgehen und keine vor seinem Startdatum liegen (sonst 422). Beim Bearbeiten ohne Angabe unverändert, null entfernt es.' }
         settled_via_billing:
           type: boolean
           description: >-
@@ -3393,6 +3583,13 @@ components:
       required: [name, start_date]
       properties:
         name: { type: string, maxLength: 255 }
+        type:
+          type: string
+          enum: [bank, loan, contribution]
+          description: >-
+            Kontoart: Bankkonto (Standard beim Anlegen), Kredit oder Einlage; ohne Angabe
+            beim Bearbeiten unverändert. Ein Kredit, auf den Rechnungen (Darlehenskonto) oder
+            externe Sondertilgungen verweisen, behält seine Art (sonst 422).
         description: { type: string, nullable: true }
         initial_balance: { type: number, nullable: true, description: 'Startsaldo (Initialbuchung), Standard 0' }
         start_date: { type: string, format: date, description: 'Startdatum (Initialbuchung); keine Buchung davor' }
@@ -3405,6 +3602,34 @@ components:
         to_account_id: { type: integer }
         amount: { type: number, minimum: 0.01 }
         transfer_date: { type: string, format: date }
+        comment: { type: string, nullable: true }
+    LoanHistory:
+      type: object
+      properties:
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              debt: { type: number, description: Restschuld (negativer Kontostand) }
+              gross: { type: number, description: Schuld ohne Tilgungen (Restschuld plus alle bis dahin gutgeschriebenen Tilgungen und externen Sondertilgungen) }
+        peak:
+          type: object
+          nullable: true
+          description: Höchststand ohne Tilgungen (erster Tag, an dem er erreicht ist); null ohne positive Schuld
+          properties:
+            date: { type: string, format: date }
+            amount: { type: number }
+        current: { type: number, description: Aktuelle Restschuld }
+        repaid: { type: number, description: Summe aller Tilgungen einschließlich externer Sondertilgungen }
+        external: { type: number, description: Davon externe Sondertilgungen }
+    ExternalRepaymentInput:
+      type: object
+      required: [repayment_date, amount]
+      properties:
+        repayment_date: { type: string, format: date, description: 'Nicht vor dem Startdatum des Kredits' }
+        amount: { type: number, minimum: 0.01 }
         comment: { type: string, nullable: true }
     BalanceBookingInput:
       type: object

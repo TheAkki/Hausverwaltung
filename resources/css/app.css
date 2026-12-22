@@ -1,3 +1,14 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Kreditverlauf (resources/views/loan-history/_chart.blade.php). Bewusst eigene Klassen
+   statt Tailwind-Farben: Themes überschreiben sie (ThemeSeeder), und der Theme-Editor
+   zeigt sie als bekannte Elemente. */
+.loan-chart-grid { stroke: #e5e7eb; stroke-width: 1; }
+.loan-chart-label { fill: #6b7280; font-size: 12px; }
+.loan-chart-debt { stroke: #dc2626; stroke-width: 2.5; fill: none; }
+.loan-chart-gross { stroke: #f59e0b; stroke-width: 6; stroke-opacity: 0.55; stroke-linejoin: round; fill: none; }
+.loan-chart-peak { stroke: #4f46e5; stroke-width: 1.5; stroke-dasharray: 6 4; }
+.loan-chart-peak-point { fill: #4f46e5; }
+.loan-chart-peak-label { fill: #4f46e5; font-size: 12px; font-weight: 600; }

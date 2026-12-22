@@ -7,6 +7,7 @@ namespace Tests\Concerns;
 use App\Enums\GroupRole;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\Cost;
@@ -93,6 +94,15 @@ trait ViewerFixtures
             'transfer_date' => $billingInterval->start_date->copy()->addDays(5)->toDateString(),
             'file_path' => 'viewer/transfer.pdf', 'file_original_name' => 'transfer.pdf',
         ]);
+        // KI-generiert: Kredit mit externer Sondertilgung (samt Beleg) für deren Routen.
+        $loanAccount = Account::create([
+            'management_group_id' => $managementGroup->id, 'name' => 'Darlehen', 'type' => Account::TYPE_LOAN,
+            'initial_balance' => -1000, 'start_date' => $billingInterval->start_date->toDateString(), 'is_default' => false,
+        ]);
+        $externalRepayment = AccountExternalRepayment::create([
+            'account_id' => $loanAccount->id, 'repayment_date' => $billingInterval->start_date->copy()->addDays(7)->toDateString(),
+            'amount' => 100, 'file_path' => 'viewer/repayment.pdf', 'file_original_name' => 'repayment.pdf',
+        ]);
         $balanceBooking = AccountBalanceBooking::create([
             'account_id' => $account->id, 'booking_date' => $billingInterval->start_date->copy()->addDays(10)->toDateString(),
             'position' => AccountBalanceBooking::POSITIONS[0], 'balance' => 50,
@@ -166,6 +176,8 @@ trait ViewerFixtures
             'secondAccount' => $secondAccount,
             'accountTransfer' => $transfer,
             'balanceBooking' => $balanceBooking,
+            'loanAccount' => $loanAccount,
+            'externalRepayment' => $externalRepayment,
             'costCategory' => $category,
             'invoiceIssuer' => $issuer,
             'invoiceIssuerAccount' => $issuerAccount,

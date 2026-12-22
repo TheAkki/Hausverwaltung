@@ -27,5 +27,6 @@ return [
         'billing_template_images' => 'billing-template-images',
         'settlement_claims' => 'settlement-claims',
         'account_transfers' => 'account-transfers',
+        'account_external_repayments' => 'external-repayments',
     ],
 ];

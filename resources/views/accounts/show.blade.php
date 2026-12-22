@@ -22,6 +22,7 @@
                 @if ($account->description)
                     <p class="text-sm text-gray-500 mb-2">{{ $account->description }}</p>
                 @endif
+                <p class="text-sm text-gray-500 mb-2" data-account-type>{{ __('Kontoart') }}: {{ \App\Models\Account::typeLabel($account->type) }}</p>
                 @if ($account->start_date)
                     <p class="text-sm text-gray-500 mb-4">{{ __('Startdatum') }}: {{ $account->start_date->format($dateFormat) }} &middot; {{ __('Startsaldo') }}: {{ euro($account->initial_balance) }} €</p>
                 @endif
@@ -94,6 +95,16 @@
                     <a href="{{ route('management-groups.show', $managementGroup) }}" class="text-gray-600 hover:underline">{{ __('Zurück zur Verwaltungsgruppe') }}</a>
                 </div>
             </div>
+
+            @if ($account->isLoan())
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" data-loan-history>
+                    <h3 class="font-semibold mb-1">{{ __('Kreditverlauf') }}</h3>
+                    <p class="text-sm text-gray-500 mb-4">{{ __('Restschuld über die ganze Laufzeit; die gestrichelte Linie zeigt den Höchststand der Schuld ohne Tilgungen.') }}</p>
+                    @include('loan-history._chart', ['history' => $loanHistory, 'chart' => $loanChart])
+                </div>
+
+                @include('external-repayments._section')
+            @endif
         </div>
     </div>
 </x-app-layout>

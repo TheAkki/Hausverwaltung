@@ -2,9 +2,12 @@
 
 namespace App\Services\Reports;
 
+use App\Models\Account;
+use App\Models\AccountExternalRepayment;
 use App\Models\Cost;
 use App\Models\CostCategory;
 use App\Models\Group;
+use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Lease;
 use App\Models\LeaseInterval;
@@ -28,11 +31,11 @@ use Illuminate\Support\Carbon;
  * Benutzergruppe.
  *
  * - Konten (nur mit aktivem Kontensystem): Stand zu Jahresbeginn und -ende und die
- *   Veränderung (Ende − Beginn) je Konto und in Summe, abgeglichen mit der Differenz der
- *   Summen (Einnahmen − Ausgaben). Die Summe der absoluten Stände sagt wenig, wenn
- *   Kredit- oder Einlagenkonten dabei sind; die Veränderung schon. Eine Abweichung
- *   erklären Salden-/Initialbuchungen, Zahlungen ohne Kategorie oder Buchungen ohne
- *   Konto.
+ *   Veränderung (Ende − Beginn) je Konto, je Kontoart und in Summe, abgeglichen mit der
+ *   Differenz der Summen (Einnahmen − Ausgaben) zuzüglich der externen Sondertilgungen.
+ *   Die Summe der absoluten Stände sagt wenig, wenn Kredit- oder Einlagenkonten dabei
+ *   sind; die Veränderung schon. Eine Abweichung erklären Salden-/Initialbuchungen,
+ *   Zahlungen ohne Kategorie oder Buchungen ohne Konto.
  * - Einnahmen: Kaltmiete und Betriebskostenvorauszahlungen der Mietzahlungen mit
  *   Buchungsdatum im Jahr, Nach-/Rückzahlungen (Forderungen) mit Buchungsdatum im Jahr.
  * - Ausgaben: die Zahlungen mit Zahlungsdatum im Jahr, im Verhältnis der Kostenzeilen
@@ -40,6 +43,10 @@ use Illuminate\Support\Carbon;
  *   als Baum der Kategorien ("::"); alle abrechnungsrelevanten Kategorien stehen unter
  *   einem Sammelknoten "Betriebskosten". Jeder Knoten hat seine eigene Summe und die
  *   Summe einschließlich aller Unterkategorien.
+ * - Tilgungen: Der Anteil der Tilgungskategorien an Zahlungen von Rechnungen mit
+ *   Darlehenskonto ist keine Ausgabe – er mindert die Restschuld des Kredits und steht
+ *   als eigene Zeile "Tilgung", daneben die externen Sondertilgungen des Jahres. Ohne
+ *   Darlehenskonto bleibt eine Tilgung eine Ausgabe.
  */
 final class AnnualStatement
 {
@@ -49,6 +56,11 @@ final class AnnualStatement
     public const INCOME_UTILITY_ADVANCES = 'utility_advances';
 
     public const INCOME_SETTLEMENTS = 'settlements';
+
+    /** Schlüssel der Tilgungsarten. */
+    public const REPAYMENT_INVOICES = 'invoices';
+
+    public const REPAYMENT_EXTERNAL = 'external';
 
     /** Reihenfolge der Einnahmenarten. */
     private const INCOME_KEYS = [self::INCOME_RENT, self::INCOME_UTILITY_ADVANCES, self::INCOME_SETTLEMENTS];
@@ -66,9 +78,10 @@ final class AnnualStatement
      *
      * @return array{
      *     year: int,
-     *     accounts: array{rows: list<array{id: int, name: string, managementGroup: string, opening: float, closing: float, change: float}>, openingTotal: float, closingTotal: float, change: float, difference: float, deviation: float}|null,
+     *     accounts: array{rows: list<array{id: int, name: string, type: string, managementGroup: string, opening: float, closing: float, change: float}>, types: list<array{type: string, label: string, opening: float, closing: float, change: float}>, openingTotal: float, closingTotal: float, change: float, difference: float, externalRepayments: float, deviation: float}|null,
      *     income: array{rows: list<array{key: string, label: string, amount: float}>, total: float},
      *     expenses: array{categories: list<array<string, mixed>>, total: float},
+     *     repayments: array{rows: list<array{key: string, label: string, amount: float}>, total: float},
      *     difference: float
      * }
      */
@@ -109,11 +122,15 @@ final class AnnualStatement
         $categoryAmounts = [];
         $categories = [];
         $accountGroups = [];
+        $repaymentAmounts = [self::REPAYMENT_INVOICES => 0.0, self::REPAYMENT_EXTERNAL => 0.0];
 
         foreach ($managementGroups as $managementGroup) {
             $idsByType = ManagementGroupCostables::idsOf($managementGroup);
             $groupIncome = $this->incomeAmounts($idsByType, $from, $until);
-            $groupExpenses = $this->categoryAmounts($idsByType, $year, $from, $until, $categories);
+            [$groupExpenses, $groupRepayment] = $this->categoryAmounts($idsByType, $year, $from, $until, $categories);
+            $groupExternal = $this->externalRepayments($managementGroup, $from, $until);
+            $repaymentAmounts[self::REPAYMENT_INVOICES] += $groupRepayment;
+            $repaymentAmounts[self::REPAYMENT_EXTERNAL] += $groupExternal;
 
             foreach ($groupIncome as $key => $amount) {
                 $incomeAmounts[$key] += $amount;
@@ -124,7 +141,7 @@ final class AnnualStatement
             }
 
             if ($managementGroup->kontosystemEnabled()) {
-                $accountGroups[] = [$managementGroup, array_sum($groupIncome) - array_sum($groupExpenses)];
+                $accountGroups[] = [$managementGroup, array_sum($groupIncome) - array_sum($groupExpenses), $groupExternal];
             }
         }
 
@@ -137,6 +154,7 @@ final class AnnualStatement
             'accounts' => $accountGroups === [] ? null : $this->accounts($accountGroups, $year),
             'income' => $income,
             'expenses' => ['categories' => $tree, 'total' => $expenseTotal],
+            'repayments' => $this->repaymentRows($repaymentAmounts),
             'difference' => round($income['total'] - $expenseTotal, MONEY_DECIMALS),
         ];
     }
@@ -206,11 +224,38 @@ final class AnnualStatement
     }
 
     /**
+     * @param  array<string, float>  $amounts
+     * @return array{rows: list<array{key: string, label: string, amount: float}>, total: float}
+     */
+    private function repaymentRows(array $amounts): array
+    {
+        $rows = [
+            ['key' => self::REPAYMENT_INVOICES, 'label' => __('Tilgung'), 'amount' => round($amounts[self::REPAYMENT_INVOICES], MONEY_DECIMALS)],
+            ['key' => self::REPAYMENT_EXTERNAL, 'label' => __('Sondertilgung (extern)'), 'amount' => round($amounts[self::REPAYMENT_EXTERNAL], MONEY_DECIMALS)],
+        ];
+
+        return ['rows' => $rows, 'total' => round(array_sum(array_column($rows, 'amount')), MONEY_DECIMALS)];
+    }
+
+    /**
+     * Externe Sondertilgungen des Jahres auf den Konten der Verwaltungsgruppe.
+     */
+    private function externalRepayments(ManagementGroup $managementGroup, string $from, string $until): float
+    {
+        return (float) AccountExternalRepayment::whereIn('account_id', Account::where('management_group_id', $managementGroup->id)->select('id'))
+            ->where(AccountExternalRepayment::FIELD_REPAYMENT_DATE, '>=', $from)
+            ->where(AccountExternalRepayment::FIELD_REPAYMENT_DATE, '<', $until)
+            ->sum(AccountExternalRepayment::FIELD_AMOUNT);
+    }
+
+    /**
      * Bezahlte Beträge je Kategorie: Zahlungen im Jahr, anteilig umgelegt (PaymentShares).
+     * Der Anteil der Tilgungskategorien an Rechnungen mit Darlehenskonto zählt nicht als
+     * Ausgabe, sondern als Tilgung.
      *
      * @param  array<string, list<int>>  $idsByType
      * @param  array<int, CostCategory>  $categories  wird um die gefundenen Kategorien ergänzt
-     * @return array<int, float> Kategorie-ID => Betrag
+     * @return array{0: array<int, float>, 1: float} Kategorie-ID => Betrag, Tilgung
      */
     private function categoryAmounts(array $idsByType, int $year, string $from, string $until, array &$categories): array
     {
@@ -225,15 +270,26 @@ final class AnnualStatement
             ->with('costCategory')
             ->get();
 
+        $loanInvoiceIds = Invoice::whereIn('id', $costs->pluck('invoice_id')->unique())
+            ->whereNotNull(Invoice::FIELD_LOAN_ACCOUNT)
+            ->pluck('id')
+            ->flip();
         $amounts = [];
+        $repayment = 0.0;
 
         foreach ($this->paymentShares->paidRows($costs, $year) as $row) {
             /** @var Cost $row */
+            if ($row->costCategory->is_loan_repayment && $loanInvoiceIds->has($row->invoice_id)) {
+                $repayment += (float) $row->amount;
+
+                continue;
+            }
+
             $categories[$row->cost_category_id] = $row->costCategory;
             $amounts[$row->cost_category_id] = ($amounts[$row->cost_category_id] ?? 0.0) + (float) $row->amount;
         }
 
-        return $amounts;
+        return [$amounts, $repayment];
     }
 
     /**
@@ -315,24 +371,29 @@ final class AnnualStatement
 
     /**
      * Konten der Verwaltungsgruppen mit Kontensystem und Abgleich: Veränderung der
-     * Kontostände im Jahr gegen die Differenz der Summen dieser Verwaltungsgruppen.
+     * Kontostände im Jahr gegen die Differenz der Summen dieser Verwaltungsgruppen
+     * zuzüglich ihrer externen Sondertilgungen (sie erhöhen den Stand eines Kredits, ohne
+     * dass ein anderes Konto belastet wird).
      *
-     * @param  list<array{0: ManagementGroup, 1: float}>  $accountGroups  Verwaltungsgruppe und ihre Differenz
-     * @return array{rows: list<array{id: int, name: string, managementGroup: string, opening: float, closing: float, change: float}>, openingTotal: float, closingTotal: float, change: float, difference: float, deviation: float}
+     * @param  list<array{0: ManagementGroup, 1: float, 2: float}>  $accountGroups  Verwaltungsgruppe, ihre Differenz und ihre externen Sondertilgungen
+     * @return array{rows: list<array<string, mixed>>, types: list<array<string, mixed>>, openingTotal: float, closingTotal: float, change: float, difference: float, externalRepayments: float, deviation: float}
      */
     private function accounts(array $accountGroups, int $year): array
     {
         $rows = [];
         $difference = 0.0;
+        $external = 0.0;
 
-        foreach ($accountGroups as [$managementGroup, $groupDifference]) {
+        foreach ($accountGroups as [$managementGroup, $groupDifference, $groupExternal]) {
             $managementGroup->loadMissing('accounts');
             $difference += $groupDifference;
+            $external += $groupExternal;
 
             foreach ($this->overview->accountBalances($managementGroup, $year)['rows'] as $row) {
                 $rows[] = [
                     'id' => $row['account']->id,
                     'name' => $row['account']->name,
+                    'type' => $row['account']->type,
                     'managementGroup' => (string) $managementGroup->description,
                     'opening' => $row['opening'],
                     'closing' => $row['closing'],
@@ -345,14 +406,63 @@ final class AnnualStatement
         $closingTotal = round(array_sum(array_column($rows, 'closing')), MONEY_DECIMALS);
         $change = round($closingTotal - $openingTotal, MONEY_DECIMALS);
         $difference = round($difference, MONEY_DECIMALS);
+        $external = round($external, MONEY_DECIMALS);
 
         return [
-            'rows' => $rows,
+            'rows' => $this->sortedByType($rows),
+            'types' => $this->typeTotals($rows),
             'openingTotal' => $openingTotal,
             'closingTotal' => $closingTotal,
             'change' => $change,
             'difference' => $difference,
-            'deviation' => round($change - $difference, MONEY_DECIMALS),
+            'externalRepayments' => $external,
+            'deviation' => round($change - $difference - $external, MONEY_DECIMALS),
         ];
+    }
+
+    /**
+     * Konten nach Kontoart (Account::TYPES), innerhalb einer Art in der bisherigen Folge.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function sortedByType(array $rows): array
+    {
+        $order = array_flip(Account::TYPES);
+        $indexed = array_map(null, array_keys($rows), $rows);
+        usort($indexed, fn (array $a, array $b) => [$order[$a[1]['type']] ?? 0, $a[0]] <=> [$order[$b[1]['type']] ?? 0, $b[0]]);
+
+        return array_column($indexed, 1);
+    }
+
+    /**
+     * Stand zu Jahresbeginn und -ende und Veränderung je vorkommender Kontoart.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array{type: string, label: string, opening: float, closing: float, change: float}>
+     */
+    private function typeTotals(array $rows): array
+    {
+        $totals = [];
+
+        foreach (Account::TYPES as $type) {
+            $typeRows = array_filter($rows, fn (array $row) => $row['type'] === $type);
+
+            if ($typeRows === []) {
+                continue;
+            }
+
+            $opening = round(array_sum(array_column($typeRows, 'opening')), MONEY_DECIMALS);
+            $closing = round(array_sum(array_column($typeRows, 'closing')), MONEY_DECIMALS);
+            $totals[] = [
+                'type' => $type,
+                'label' => Account::typeLabel($type),
+                'opening' => $opening,
+                'closing' => $closing,
+                'change' => round($closing - $opening, MONEY_DECIMALS),
+            ];
+        }
+
+        return $totals;
     }
 }

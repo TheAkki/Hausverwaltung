@@ -17,12 +17,13 @@
                             <th class="px-6 py-3">{{ __('Name') }}</th>
                             <th class="px-6 py-3">{{ __('Abrechnungsrelevant') }}</th>
                             <th class="px-6 py-3">{{ __('Steuerrelevant') }}</th>
+                            <th class="px-6 py-3" title="{{ __('Der Anteil dieser Kategorie an einer Rechnung mit Darlehenskonto mindert die Restschuld des Kredits.') }}">{{ __('Tilgung') }}</th>
                         </tr>
                     </thead>
                     @foreach ($sections as $section)
                     <tbody class="divide-y border-t" data-origin="{{ $section['label'] }}">
                         <tr class="bg-gray-50">
-                            <th colspan="3" scope="rowgroup" class="px-6 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                            <th colspan="4" scope="rowgroup" class="px-6 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
                                 {{ __('Herkunft') }}: {{ $section['label'] }}
                                 <span class="font-normal normal-case text-gray-400">({{ $section['categories']->count() }})</span>
                             </th>
@@ -77,6 +78,23 @@
                                         </form>
                                     @else
                                         <input type="checkbox" disabled @checked($costCategory->is_tax_relevant)>
+                                    @endif
+                                </td>
+                                <td class="px-6 py-3" data-loan-repayment="{{ $costCategory->id }}">
+                                    @if ($costCategory->isSubcategory())
+                                        <input type="checkbox" disabled title="{{ __('Von der Hauptkategorie übernommen') }}" @checked($costCategory->is_loan_repayment)>
+                                    @elseif (Auth::user()->can('update', $costCategory))
+                                        <form method="POST" action="{{ route('cost-categories.update', $costCategory) }}">
+                                            @csrf
+                                            <x-return-section :name="\App\Support\PageSection::costCategory($costCategory->id)" />
+                                            @method('PATCH')
+                                            <input type="hidden" name="is_relevant_for_billing" value="{{ $costCategory->is_relevant_for_billing ? 1 : 0 }}">
+                                            <input type="hidden" name="is_tax_relevant" value="{{ $costCategory->is_tax_relevant ? 1 : 0 }}">
+                                            <input type="hidden" name="is_loan_repayment" value="0">
+                                            <input type="checkbox" name="is_loan_repayment" value="1" onchange="this.form.submit()" @checked($costCategory->is_loan_repayment)>
+                                        </form>
+                                    @else
+                                        <input type="checkbox" disabled @checked($costCategory->is_loan_repayment)>
                                     @endif
                                 </td>
                             </tr>

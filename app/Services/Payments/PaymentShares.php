@@ -25,6 +25,9 @@ final class PaymentShares
     /** Attribut der Kopien mit dem Konto der Zahlung. */
     public const ACCOUNT = 'paid_from_account_id';
 
+    /** Attribut der Kopien mit der Id der Zahlung. */
+    public const PAYMENT = 'paid_by_payment_id';
+
     private const INVOICE = 'invoice';
 
     private const COSTS = 'costs';
@@ -140,6 +143,7 @@ final class PaymentShares
         $row->amount = $share;
         $row->setAttribute(self::PAID_ON, $payment->payment_date->copy());
         $row->setAttribute(self::ACCOUNT, $payment->account_id);
+        $row->setAttribute(self::PAYMENT, $payment->id);
 
         return $row;
     }

@@ -107,6 +107,13 @@ input::-webkit-calendar-picker-indicator {
 }
 /* Linien ohne eigene Farbklasse (z. B. Trennlinien von divide-y) erben die Grundfarbe. */
 *, ::before, ::after { border-color: #1f8a3d; }
+/* Kreditverlauf: Restschuld grün, Schuld ohne Tilgungen breit gelbgrün, Höchststand gelbgrün. */
+.loan-chart-grid { stroke: #0b2b14 !important; }
+.loan-chart-label { fill: #1f8a3d !important; }
+.loan-chart-debt { stroke: #33ff66 !important; }
+.loan-chart-gross { stroke: #ccff33 !important; stroke-opacity: 0.45 !important; }
+.loan-chart-peak { stroke: #ccff33 !important; }
+.loan-chart-peak-point, .loan-chart-peak-label { fill: #ccff33 !important; }
 CSS;
     }
 
@@ -146,6 +153,12 @@ input, select, textarea {
 }
 .text-red-600, .text-red-700 { color: #ff5555 !important; }
 .bg-red-600, .bg-red-500, .bg-red-700 { background-color: #330000 !important; color: #ff5555 !important; }
+.loan-chart-grid { stroke: #0a2a35 !important; }
+.loan-chart-label { fill: #3ab6e8 !important; }
+.loan-chart-debt { stroke: #00d2ff !important; }
+.loan-chart-gross { stroke: #ffffff !important; stroke-opacity: 0.45 !important; }
+.loan-chart-peak { stroke: #ffffff !important; }
+.loan-chart-peak-point, .loan-chart-peak-label { fill: #ffffff !important; }
 CSS;
     }
 
@@ -179,6 +192,12 @@ input, select, textarea {
 .text-red-600, .text-red-700 { color: #ffff55 !important; }
 .bg-red-600, .bg-red-500, .bg-red-700 { background-color: #aa0000 !important; color: #ffffff !important; }
 .bg-green-500 { background-color: #0000aa !important; }
+.loan-chart-grid { stroke: #5555ff !important; }
+.loan-chart-label { fill: #55ffff !important; }
+.loan-chart-debt { stroke: #ffff55 !important; }
+.loan-chart-gross { stroke: #55ffff !important; stroke-opacity: 0.6 !important; }
+.loan-chart-peak { stroke: #ff55ff !important; }
+.loan-chart-peak-point, .loan-chart-peak-label { fill: #ff55ff !important; }
 CSS;
     }
 }

@@ -216,6 +216,10 @@ Wenn das Kontosystems aktiv ist sollen unterschiedliche Konten angelegt werden k
 Ein Konto soll als das Defaultkonto markiert werden können. Wenn das erste Konto dieser Verwaltung erstellt wird soll die Option "Defaultkonto" angewählt sein.
 Zwischen den Konten kann buchungsneutral Geld verschoben werden. Dieser Buchung kann ein Kommentar angefügt werden.
 
+Jedes Konto hat eine Kontoart: "Bankkonto" (Standard), "Kredit" oder "Einlage". Die Kontoart gruppiert die Konten in der Kontoübersicht und im Jahresabschluss (Zwischensummen je Art, sobald es mehr als eine Art gibt). Ein Kredit führt die Restschuld als negativen Kontostand. Es kann mehrere Kreditkonten geben. Ein Kredit, auf den eine Rechnung (Darlehenskonto) oder eine externe Sondertilgung verweist, behält seine Art.
+
+Eine Rechnung kann ein Darlehenskonto haben (ein Kredit derselben Verwaltungsgruppe). Von jeder Zahlung der Rechnung wird der Anteil der Kategorien mit dem Merkmal "Tilgung" am Zahlungsdatum dem Darlehenskonto gutgeschrieben; die Zahlung selbst geht wie immer vom Zahlkonto ab. Keine Zahlung der Rechnung darf vom Darlehenskonto selbst abgehen oder vor seinem Startdatum liegen. Ein Kredit ohne Rechnungen mit Darlehenskonto bleibt ein gewöhnliches Konto, das z. B. über Saldenbuchungen gepflegt wird.
+
 Eine Rechnung kann aus mehreren Konten bezahlt werden, wobei im allgemeinen nur ein Konto benutzt wird: Jede Zahlung (siehe "#### Zahlungen") hat ihr eigenes Konto, das bei der Zahlung ausgewählt wird (ohne Angabe das Konto der Rechnung bzw. das Defaultkonto).
 
 Auch eine Forderung (Betriebskostennachzahlung bzw. -rückzahlung) hat ein Konto, ohne Angabe das Defaultkonto. Mit Buchungsdatum zählt sie an diesem Tag im Kontostand: eine Nachzahlung als Eingang, eine Rückzahlung als Ausgang. Ohne Buchungsdatum ist sie noch offen und zählt nicht. Ein angegebenes Konto gehört zur Verwaltungsgruppe, und gebucht wird nicht vor seinem Startdatum. Liegt das Buchungsdatum vor dem Startdatum des Defaultkontos, bleibt eine Forderung ohne angegebenes Konto ohne Konto (z. B. beim Import eines älteren Backups).
@@ -239,6 +243,12 @@ Es gibt eine Übersicht über die Saldenbuchungen.
 ##### Umbuchung
 Mit einer Umbuchung kann von einem Konto auf ein anderes Konto gebucht werden. Dazu muss des Quell- und Zielkonto angegeben werden. Außerdem auch der Umbuchungsbetrag.
 Der Umbuchungsbetrag kann nur positiv sein.
+
+##### Kreditverlauf
+Für jeden Kredit gibt es eine grafische, zeitliche Übersicht über die ganze Laufzeit: die Restschuld und die Schuld ohne Tilgungen (Restschuld plus alle bis dahin gutgeschriebenen Tilgungen und externen Sondertilgungen). Der Höchststand der Schuld ohne Tilgungen – also alles, was je aufgenommen wurde – ist als Linie markiert und mit Betrag und Datum genannt, dazu die Summe der Tilgungen (davon extern) und die aktuelle Restschuld. Die Übersicht steht in der Feinübersicht jedes Kredits und, über alle Kredite summiert, im Detailbild der Verwaltungsgruppe (beim Aufklappen nachgeladen). Die Farben kommen aus eigenen CSS-Klassen (`loan-chart-*`), die jedes Theme überschreiben kann.
+
+##### Externe Sondertilgung
+Eine externe Sondertilgung mindert die Restschuld eines Kredits, ohne dass ein anderes Konto belastet wird (z. B. ein Tilgungszuschuss eines Förderinstituts). Sie hat ein Datum, einen positiven Betrag, optional einen Kommentar und einen Beleg. Sie ist nur auf einem Konto der Art "Kredit" möglich und nicht vor dessen Startdatum. Sie ist keine Einnahme, im Jahresabschluss steht sie bei den Tilgungen und im Abgleich der Konten.
 
 
 #### Kontoübersicht
@@ -666,7 +676,9 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
   - **Jahresabschluss:** `for()` je Verwaltungsgruppe, `forGroup()` je Benutzergruppe, nur über die für den Betrachter sichtbaren Verwaltungsgruppen (`ManagementGroup::visibleTo`; der Administrator sieht Benutzergruppen, nicht aber deren Verwaltungsgruppen).
     - Grundlage ist der Geldfluss: Mietzahlungen und Forderungen (an Mietvertrag oder Mieteinheit) mit Buchungsdatum im Jahr; Rechnungszahlungen mit Zahlungsdatum im Jahr, über `PaymentShares` auf die Kategorien umgelegt, aller Ebenen.
     - Ausgaben als Baum nach `CostCategory::SEPARATOR`. Abrechnungsrelevante Kategorien hängen unter dem Sammelknoten „Betriebskosten“ (`AnnualStatement::OPERATING_COSTS_PATH`). Jeder Knoten hat `own` (nur diese Kategorie) und `total` (mit Unterkategorien); fehlende Überkategorien entstehen mit `own` = 0.
-    - Mit Kontensystem: Stand zu Jahresbeginn und -ende je Konto (`FinancialOverviewService::accountBalances`) mit der Veränderung `change` = Jahresende − Jahresbeginn je Konto und in Summe; abgeglichen wird sie mit der Differenz `difference` (Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem), `deviation` = `change` − `difference`. Bei einer Benutzergruppe zählen nur Verwaltungsgruppen mit Kontensystem.
+    - Mit Kontensystem: Stand zu Jahresbeginn und -ende je Konto (`FinancialOverviewService::accountBalances`) mit der Veränderung `change` = Jahresende − Jahresbeginn je Konto und in Summe; abgeglichen wird sie mit der Differenz `difference` (Einnahmen − Ausgaben der Verwaltungsgruppen mit Kontensystem), `deviation` = `change` − `difference` − `externalRepayments`. Bei einer Benutzergruppe zählen nur Verwaltungsgruppen mit Kontensystem. Die Konten stehen nach Kontoart sortiert, `types` enthält Stand und Veränderung je Art.
+    - Kreditverlauf (`App\Services\Accounts\LoanHistory`, Geometrie `App\Support\StepChart`): je Tag mit Buchungen der Stand aller einbezogenen Kredite am Tagesende aus dem `AccountLedger`, bis heute fortgeschrieben; `gross` = Restschuld + kumulierte Buchungen der Arten `loan_repayment` und `external_repayment`. Das Diagramm ist ein auf dem Server gezeichnetes SVG (kein JavaScript, keine Bibliothek). Web: Feinübersicht des Kredits, `/management-groups/{id}/loan-history` (nachgeladener Block); API: `GET /api/accounts/{id}/loan-history`, `GET /api/management-groups/{id}/loan-history`.
+    - Tilgungen: Der Anteil der Kategorien mit `is_loan_repayment` an Zahlungen von Rechnungen mit Darlehenskonto (`LoanRepayments`) fehlt bei den Ausgaben und steht unter `repayments` (`invoices`), zusammen mit den externen Sondertilgungen des Jahres (`external`). Er bleibt Teil der Differenz der Konten, weil er dem Kredit gutgeschrieben wird.
     - Web: `/management-groups/{id}/annual-statement`, `/groups/{id}/annual-statement`; API: `GET /api/management-groups/{id}/annual-statement`, `GET /api/groups/{id}/annual-statement`. Das Berichtsjahr prüft `App\Support\ReportYear` für Web und API gleich.
 
 Geplant bzw. in Ausarbeitung: Auslastungsübersichten. Belege gibt es inzwischen für Rechnungen (beliebig viele je Rechnung), Forderungen und Umbuchungen (je einer); Mietzahlungen haben keinen eigenen Beleg.
@@ -724,6 +736,7 @@ lang: "de"
       [Beschreibung]: ""
       [Initial]: 0.00
       [Default]: false | true
+      [Art]: Bankkonto | Kredit | Einlage  # Standard: Bankkonto
       Startdatum: Datum
 
     [Verwaltungseinheit-*]:
@@ -847,6 +860,7 @@ lang: "de"
               [Betragsüberprüfung]: true | false
               [BKA]: true | false
               [Konto]: Konto-*  # nur mit Kontosystem; Standard: Defaultkonto
+              [Darlehenskonto]: Konto-*  # nur mit Kontosystem; ein Konto mit Art "Kredit"
               Beschreibung: ""
               [Anfang]: Datum
               [Ende]: Datum
@@ -1097,6 +1111,7 @@ Verwaltungsgruppe-1:
 Unterhalb des Elements gibt es Kategorien. Die haben einen Namen und sind entweder abrechnungsrelevant oder nicht.
 Wenn sie Abrechnungsrelevant sind müssen sie einen Abrechnungsschlüssel zugewiesen haben.
 Wenn der Name schon existiert wid der Abrechnungsschlüssel überschrieben.
+Eine Kategorie kann das Merkmal "Tilgung" haben (systemweit: "Tilgung"). Unterkategorien übernehmen es von der Hauptkategorie. Der Anteil einer solchen Kategorie an einer Rechnung mit Darlehenskonto ist keine Ausgabe, sondern mindert die Restschuld des Kredits.
 Unter "Kategorien" (Account und Group-*) stehen nur "Kategorie-*"-Einträge; ein anderer Eintrag (z. B. ein Konto-*) bricht den Seed mit einer Fehlermeldung ab, statt still übergangen zu werden.
 Eine Fehlermeldung beim Seeden nennt am Ende, wo der Fehler steckt: Account und Datei (Seed-Datei oder From-File), Verwaltungsgruppe samt Beschreibung und bei Buchungen die Buchungen-Dateien.
 Desweiteren hat eine Kategorie die Information, ob diese steuerliche Relevanz hat.
@@ -1156,6 +1171,14 @@ Buchungen:
         Time: Anfang | Ende
         [Notiz]: ""
 
+    [Sondertilgungen]:
+      [Sondertilgung-*]:
+        Konto: Konto-n  # ein Konto mit Art "Kredit"
+        Datum: Datum
+        Betrag: x,xx €
+        [Notiz]: ""
+        [Beleg]: LOCAL_PATH
+
 ```
 
 Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. Mit Buchungsdatum zählt sie im Kontostand ihres "Konto" (ein Konto-* der Verwaltungsgruppe, ohne Angabe das Defaultkonto; ohne Kontosystem oder vor dem Startdatum des Kontos bricht ein "Konto" den Seed ab). "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
@@ -1172,6 +1195,12 @@ Eine "Umbuchung" bildet eine buchungsneutrale Verschiebung von Geld zwischen zwe
 Ein "Saldo" ist eine Saldenbuchung (siehe "##### Saldenbuchung") und steht unter "Salden" der Verwaltungsgruppe. "Konto" referenziert ein Konto-* dieser Verwaltungsgruppe, "Betrag" ist der Kontostand zum Zeitpunkt "Time" ("Anfang" oder "Ende" des Tages). Konto, Datum, Betrag und Time sind Pflichtangaben. Wiedererkannt wird ein Saldo an Konto, Datum und Time; Betrag und Notiz gelten auch für einen bei einem früheren Lauf schon angelegten. Am Anfang des Startdatums gilt die Initialbuchung, dort ist kein Saldo möglich.
 
 "Konto" einer Rechnung referenziert ein Konto-* ihrer Verwaltungsgruppe: Alle Zahlungen der Rechnung ohne eigenes Konto gehen auf dieses Konto, ohne Angabe auf das Defaultkonto (wie die Mietzahlungen). Ein erneuter Lauf mit einem anderen Konto bucht sie um. Ohne Kontosystem, bei einer Rechnung an einem Mietvertrag oder mit einem unbekannten Konto bricht der Seed ab; ebenso, wenn die Verwaltungsgruppe mit Kontosystem gar kein Konto hat. Dieselbe Regel gilt in der API ("account_id").
+
+"Art" eines Kontos ist "Bankkonto" (Standard, auch "Bank"), "Kredit" oder "Einlage"; ein anderer Wert bricht den Seed ab. Ohne "Art" bleibt die Art eines vorhandenen Kontos unverändert.
+
+"Darlehenskonto" einer Rechnung referenziert ein Konto-* ihrer Verwaltungsgruppe mit der Art "Kredit" (siehe "### Aktives Kontensystem"). Ein anderes Konto, ein Konto, von dem eine Zahlung der Rechnung abgeht, oder eine Zahlung vor dem Startdatum des Kredits bricht den Seed ab. Ein erneuter Lauf mit einem anderen Darlehenskonto übernimmt es. Dieselbe Regel gilt in der API ("loan_account_id").
+
+Eine "Sondertilgung" ist eine externe Sondertilgung (siehe "##### Externe Sondertilgung") und steht unter "Sondertilgungen" der Verwaltungsgruppe. Konto, Datum und Betrag sind Pflichtangaben; wiedererkannt wird sie an Konto, Datum und Betrag. "Notiz" und "Beleg" gelten auch für eine schon angelegte; derselbe Dateiname bleibt bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
 
 Das "Startdatum" eines Kontos ist das Datum seiner Initialbuchung, "Initial" ihr Betrag (Standard 0,00 €). Fehlt das Startdatum, bricht der Seed ab. Beide gelten auch für ein bei einem früheren Lauf schon angelegtes Konto. Liegt eine Buchung (Ausgabe, Mietzahlung, Umbuchung oder Saldo) vor dem Startdatum ihres Kontos, bricht der Seed mit einer Fehlermeldung ab.
 

@@ -29,6 +29,9 @@ final class PageSection
 
     public const NEW_ACCOUNT_TRANSFER = 'umbuchung-anlegen';
 
+    // Konto (Feinübersicht)
+    public const EXTERNAL_REPAYMENTS = 'sondertilgungen';
+
     public const MANAGEMENT_GROUP_COST_CATEGORIES = 'kostenkategorien';
 
     // Rechnung

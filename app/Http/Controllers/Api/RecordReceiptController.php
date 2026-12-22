@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\SettlementClaim;
 use App\Services\RecordReceipt;
@@ -12,7 +13,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * REST-API: Beleg einer Forderung bzw. Umbuchung hochladen (ersetzt einen vorhandenen),
+ * REST-API: Beleg einer Forderung, Umbuchung bzw. externen Sondertilgung hochladen (ersetzt einen vorhandenen),
  * herunterladen und entfernen – wie /api/invoices/{invoice}/file.
  */
 class RecordReceiptController extends Controller
@@ -49,7 +50,22 @@ class RecordReceiptController extends Controller
         return $this->destroy($accountTransfer);
     }
 
-    private function store(Request $request, SettlementClaim|AccountTransfer $record): JsonResponse
+    public function storeExternalRepayment(Request $request, AccountExternalRepayment $externalRepayment): JsonResponse
+    {
+        return $this->store($request, $externalRepayment);
+    }
+
+    public function showExternalRepayment(AccountExternalRepayment $externalRepayment): StreamedResponse
+    {
+        return $this->show($externalRepayment);
+    }
+
+    public function destroyExternalRepayment(AccountExternalRepayment $externalRepayment): JsonResponse
+    {
+        return $this->destroy($externalRepayment);
+    }
+
+    private function store(Request $request, SettlementClaim|AccountTransfer|AccountExternalRepayment $record): JsonResponse
     {
         $this->authorize('update', $record);
 
@@ -59,14 +75,14 @@ class RecordReceiptController extends Controller
         return response()->json($record);
     }
 
-    private function show(SettlementClaim|AccountTransfer $record): StreamedResponse
+    private function show(SettlementClaim|AccountTransfer|AccountExternalRepayment $record): StreamedResponse
     {
         $this->authorize('view', $record);
 
         return FileStorage::response($record->file_path, $record->file_original_name);
     }
 
-    private function destroy(SettlementClaim|AccountTransfer $record): JsonResponse
+    private function destroy(SettlementClaim|AccountTransfer|AccountExternalRepayment $record): JsonResponse
     {
         $this->authorize('update', $record);
 

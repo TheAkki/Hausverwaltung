@@ -12,6 +12,8 @@ INVOICES = "/invoices"
 SETTLED_VIA_BILLING = "settled_via_billing"
 # "Gehört zu Serie" einer einmaligen Rechnung.
 SERIES_FIELD = "invoice_series_id"
+# Darlehenskonto: Kredit, dem der Tilgungsanteil der Zahlungen gutgeschrieben wird.
+LOAN_ACCOUNT_FIELD = "loan_account_id"
 # Pflichtfelder von PUT /invoices/{id}, aus der vorhandenen Rechnung übernommen.
 INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 
@@ -19,7 +21,8 @@ INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 RENT_PAYMENT_PARTS = 2
 
 # Datensätze, die einen Beleg haben können, und ihr API-Pfad (…/{id}/file).
-FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Umbuchung": "/account-transfers"}
+FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Umbuchung": "/account-transfers",
+                  "Sondertilgung": "/external-repayments"}
 # Rechnungen haben beliebig viele Belege: POST /invoices/{id}/receipts fügt einen hinzu.
 INVOICE_KIND = "Rechnung"
 RECEIPTS = "receipts"
@@ -30,7 +33,7 @@ class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,
                 issuer_account: Record | None = None, file: str | list[str] | None = None, account: Record | None = None,
-                tags=None, series: Record | None = None, **fields) -> Record:
+                tags=None, series: Record | None = None, loan_account: Record | None = None, **fields) -> Record:
         """Rechnung mit Aufteilung auf Kategorien, z. B. ``allocations=[("Zinsen", 300),
         ("Tilgung", 200)]`` (Betrag None: bei einem Anteil der ganze Betrag, sonst 0).
 
@@ -50,15 +53,20 @@ class Invoices(Base):
         ``series`` ist die Serie (``series()``), zu der eine einmalige Rechnung gehört –
         z. B. die Jahresrechnung eines Abos; eine Angabe gilt auch für eine schon
         vorhandene Rechnung.
+        ``loan_account`` ist das Darlehenskonto (ein Kredit, ``account(...,
+        account_type=ACCOUNT_LOAN)``): Der Anteil der Tilgungskategorien jeder Zahlung wird
+        ihm gutgeschrieben. Eine Angabe gilt auch für eine schon vorhandene Rechnung.
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
         Beschreibung.
         """
         if series is not None:
             fields = {**fields, SERIES_FIELD: series.id}
+        if loan_account is not None:
+            fields = {**fields, LOAN_ACCOUNT_FIELD: loan_account.id}
         management_group = management_group_of(costable)
         label = f"{issuer.label} {invoice_date} {fields.get('description') or ''}".strip()
         record = self.session.ensure(
-            "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account, series],
+            "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account, series, loan_account],
             find=lambda: self._find_invoice(issuer, costable, invoice_date, amount, segments, fields.get("description")),
             create=lambda: self._appended(INVOICES, self._invoice_body(
                 issuer, costable, invoice_date, periodicity, amount, allocations, segments,
@@ -73,6 +81,9 @@ class Invoices(Base):
         if record.existed and series is not None and record.data.get(SERIES_FIELD) != series.id:
             self.session.apply("Rechnung Serie", label, [record, series],
                                lambda: self._update_fields(record, {SERIES_FIELD: series.id}))
+        if record.existed and loan_account is not None and record.data.get(LOAN_ACCOUNT_FIELD) != loan_account.id:
+            self.session.apply("Rechnung Darlehenskonto", label, [record, loan_account],
+                               lambda: self._update_fields(record, {LOAN_ACCOUNT_FIELD: loan_account.id}))
         if record.existed and tags is not None:
             self.tag(record, tags)
         for path in ([file] if isinstance(file, str) else file or []):
@@ -154,10 +165,10 @@ class Invoices(Base):
                 "recurrence_start": fields.get("recurrence_start"), "recurrence_end": fields.get("recurrence_end")}
 
     def attach_file(self, record: Record, path: str) -> bool:
-        """Beleg an eine Rechnung, Forderung oder Umbuchung hängen (wie beim Seeder).
-        Eine Rechnung kann mehrere Belege haben: ein Beleg mit diesem Dateinamen bleibt,
-        eine Datei mit anderem Namen kommt hinzu. Forderung und Umbuchung haben einen
-        Beleg: gleicher Dateiname bleibt, ein anderer ersetzt ihn."""
+        """Beleg an eine Rechnung, Forderung, Umbuchung oder Sondertilgung hängen (wie beim
+        Seeder). Eine Rechnung kann mehrere Belege haben: ein Beleg mit diesem Dateinamen
+        bleibt, eine Datei mit anderem Namen kommt hinzu. Die übrigen haben einen Beleg:
+        gleicher Dateiname bleibt, ein anderer ersetzt ihn."""
         if record.kind == INVOICE_KIND:
             return self.session.apply("Beleg", f"{record.label}: {path}", [record],
                                       lambda: self._upload_receipt(record, path))

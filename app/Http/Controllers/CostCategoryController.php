@@ -91,6 +91,7 @@ class CostCategoryController extends Controller
             }],
             'is_relevant_for_billing' => ['boolean'],
             'is_tax_relevant' => ['boolean'],
+            CostCategory::FIELD_LOAN_REPAYMENT => ['boolean'],
         ]);
 
         $parent = null;
@@ -99,7 +100,7 @@ class CostCategoryController extends Controller
             $this->authorize('view', $parent);
         }
 
-        $creator->create($validated, $request->boolean('is_relevant_for_billing'), $request->boolean('is_tax_relevant'), $parent);
+        $creator->create($validated, $request->boolean('is_relevant_for_billing'), $request->boolean('is_tax_relevant'), $parent, $request->boolean(CostCategory::FIELD_LOAN_REPAYMENT));
 
         return redirect()->route('cost-categories.index');
     }
@@ -115,11 +116,16 @@ class CostCategoryController extends Controller
         $request->validate([
             'is_relevant_for_billing' => ['boolean'],
             'is_tax_relevant' => ['boolean'],
+            CostCategory::FIELD_LOAN_REPAYMENT => ['boolean'],
         ]);
 
         $costCategory->update([
             'is_relevant_for_billing' => $request->boolean('is_relevant_for_billing'),
             'is_tax_relevant' => $request->boolean('is_tax_relevant'),
+            // "Tilgung" nur mit Angabe – ältere Formulare und Clients senden es nicht.
+            ...($request->has(CostCategory::FIELD_LOAN_REPAYMENT)
+                ? [CostCategory::FIELD_LOAN_REPAYMENT => $request->boolean(CostCategory::FIELD_LOAN_REPAYMENT)]
+                : []),
         ]);
 
         return redirect()->route('cost-categories.index');

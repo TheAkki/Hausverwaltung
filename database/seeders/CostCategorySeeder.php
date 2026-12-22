@@ -55,6 +55,16 @@ class CostCategorySeeder extends Seeder
     ];
 
     /**
+     * Categories marked as loan repayment (Tilgung): their share of an invoice with a
+     * Darlehenskonto reduces that loan account's outstanding debt.
+     *
+     * @var array<int, string>
+     */
+    public const LOAN_REPAYMENT_CATEGORIES = [
+        'Tilgung',
+    ];
+
+    /**
      * Run the database seeds.
      */
     public function run(): void
@@ -78,6 +88,7 @@ class CostCategorySeeder extends Seeder
             [
                 'is_relevant_for_billing' => $isRelevantForBilling,
                 'is_tax_relevant' => ! in_array($name, self::NON_TAX_RELEVANT_CATEGORIES, true),
+                'is_loan_repayment' => in_array($name, self::LOAN_REPAYMENT_CATEGORIES, true),
             ]
         );
     }

@@ -28,6 +28,7 @@
                                     value="{{ $parentOption->id }}"
                                     data-billing="{{ $parentOption->is_relevant_for_billing ? 1 : 0 }}"
                                     data-tax="{{ $parentOption->is_tax_relevant ? 1 : 0 }}"
+                                    data-loan="{{ $parentOption->is_loan_repayment ? 1 : 0 }}"
                                     @selected((string) old('parent_id') === (string) $parentOption->id)
                                 >{{ str_repeat('　', $parentOption->depth()) }}{{ $parentOption->name }}</option>
                             @endforeach
@@ -60,6 +61,15 @@
                             </label>
                             <x-input-error :messages="$errors->get('is_tax_relevant')" class="mt-2" />
                         </div>
+
+                        <div class="mt-4">
+                            <label for="is_loan_repayment" class="inline-flex items-center">
+                                <input type="hidden" name="is_loan_repayment" value="0">
+                                <input type="checkbox" id="is_loan_repayment" name="is_loan_repayment" value="1" class="rounded border-gray-300 text-indigo-600 shadow-sm" @checked(old('is_loan_repayment', false)) />
+                                <span class="ms-2 text-sm text-gray-700">{{ __('Tilgung (mindert die Restschuld eines Darlehenskontos)') }}</span>
+                            </label>
+                            <x-input-error :messages="$errors->get('is_loan_repayment')" class="mt-2" />
+                        </div>
                     </div>
 
                     <div class="flex items-center gap-4">
@@ -80,6 +90,7 @@
             const parentSelect = document.getElementById('parent_id');
             const billingCheckbox = document.getElementById('is_relevant_for_billing');
             const taxCheckbox = document.getElementById('is_tax_relevant');
+            const loanCheckbox = document.getElementById('is_loan_repayment');
 
             function syncRelevanceFields() {
                 const option = parentSelect.options[parentSelect.selectedIndex];
@@ -89,6 +100,10 @@
                 taxCheckbox.checked = option.dataset.tax === '1';
                 billingCheckbox.disabled = isSubcategory;
                 taxCheckbox.disabled = isSubcategory;
+                if (isSubcategory) {
+                    loanCheckbox.checked = option.dataset.loan === '1';
+                }
+                loanCheckbox.disabled = isSubcategory;
             }
 
             parentSelect.addEventListener('change', syncRelevanceFields);

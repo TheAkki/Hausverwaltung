@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Accounts\AccountBookingRules;
+use App\Services\Accounts\LoanAccounts;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ReferenceIntegrity;
 use App\Services\InvoiceSeries\CostableManagementGroup;
@@ -18,7 +19,8 @@ use Illuminate\Support\Carbon;
  * in den Kostenzeilen des Termins.
  *
  * Ein Konto gehört zur Verwaltungsgruppe der Rechnung und die Zahlung liegt nicht vor
- * seinem Startdatum.
+ * seinem Startdatum. Hat die Rechnung ein Darlehenskonto, geht die Zahlung nicht von ihm
+ * ab und liegt nicht vor seinem Startdatum (LoanAccounts).
  *
  * @property int $id
  * @property int $invoice_id
@@ -45,6 +47,10 @@ class InvoicePayment extends Model
     protected static function booted(): void
     {
         static::saving(function (self $payment): void {
+            if ($payment->isDirty(['invoice_id', self::FIELD_ACCOUNT, self::FIELD_PAYMENT_DATE])) {
+                LoanAccounts::assertPaymentAllowed($payment);
+            }
+
             if ($payment->account_id === null) {
                 return;
             }

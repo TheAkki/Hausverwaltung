@@ -231,6 +231,22 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   eigener und kumulierter Summe. Mit Kontensystem kommen die Kontostände zu Jahresbeginn
   und -ende und ihre Veränderung dazu, abgeglichen mit der Differenz der Summen. API: `GET /api/management-groups/{id}/annual-statement`
   und `GET /api/groups/{id}/annual-statement`.
+- **Kontoarten und Kredite:** Ein Konto ist ein Bankkonto, ein Kredit oder eine Einlage;
+  Kontoübersicht und Jahresabschluss zeigen Zwischensummen je Art. Eine Rechnung kann
+  ein Darlehenskonto haben: Der Anteil der Kategorien mit dem Merkmal „Tilgung“ wird
+  ihm bei jeder Zahlung gutgeschrieben und zählt im Jahresabschluss nicht als Ausgabe,
+  sondern unter „Tilgungen“. Externe Sondertilgungen (z. B. Tilgungszuschüsse) mindern
+  die Restschuld ohne Gegenbuchung, mit Beleg. In Weboberfläche, API (`type`,
+  `loan_account_id`, `is_loan_repayment`, `/api/accounts/{id}/external-repayments`),
+  Seeder (`Art`, `Darlehenskonto`, `Sondertilgungen`), Python-Client
+  (`account(…, account_type=…)`, `invoice(…, loan_account=…)`,
+  `external_repayment()`) und Backup.
+- **Kreditverlauf:** grafische, zeitliche Übersicht je Kredit (Feinübersicht) und über
+  alle Kredite einer Verwaltungsgruppe (Detailbild, beim Aufklappen nachgeladen):
+  Restschuld, Schuld ohne Tilgungen und deren Höchststand als markierte Linie. Das
+  Diagramm ist ein auf dem Server gezeichnetes SVG ohne zusätzliche Bibliothek; die
+  Farben kommen aus den Klassen `loan-chart-*` und folgen den Themes. API:
+  `GET /api/accounts/{id}/loan-history`, `GET /api/management-groups/{id}/loan-history`.
 - **Betriebskostenabrechnung:** als PDF mit frei gestaltbaren Vorlagen, mit Leerständen,
   Nachzahlungen und Erstattungen. Vorschau, PDF und ZIP (Weboberfläche und API)
   akzeptieren nur Abrechnungszeiträume der eigenen Verwaltungsgruppe; ein fremder

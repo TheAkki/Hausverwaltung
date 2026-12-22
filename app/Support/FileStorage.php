@@ -27,6 +27,8 @@ final class FileStorage
 
     public const ACCOUNT_TRANSFERS = 'account_transfers';
 
+    public const EXTERNAL_REPAYMENTS = 'account_external_repayments';
+
     /** Erlaubte Dateitypen für Belege und Dokumente. */
     public const ALLOWED_EXTENSIONS = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
 

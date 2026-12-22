@@ -32,6 +32,7 @@ final class AccountInput
     {
         return [
             'name' => ['required', 'string', 'max:'.self::MAX_NAME_LENGTH],
+            Account::FIELD_TYPE => ['sometimes', 'required', Rule::in(Account::TYPES)],
             'description' => ['nullable', 'string', 'max:'.self::MAX_COMMENT_LENGTH],
             'initial_balance' => ['nullable', 'numeric', 'between:'.-self::MAX_AMOUNT.','.self::MAX_AMOUNT],
             Account::FIELD_START_DATE => ['required', 'date'],
@@ -40,12 +41,15 @@ final class AccountInput
     }
 
     /**
+     * Ohne Angabe der Kontoart bleibt sie unverändert (neu: Bankkonto).
+     *
      * @param  array<string, mixed>  $validated
      * @return array<string, mixed>
      */
     public static function accountAttributes(Request $request, array $validated): array
     {
         return [
+            ...(array_key_exists(Account::FIELD_TYPE, $validated) ? [Account::FIELD_TYPE => $validated[Account::FIELD_TYPE]] : []),
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'initial_balance' => $validated['initial_balance'] ?? 0,
@@ -98,6 +102,34 @@ final class AccountInput
             'to_account_id' => (int) $validated['to_account_id'],
             'amount' => $validated['amount'],
             'transfer_date' => $validated['transfer_date'],
+            'comment' => $validated['comment'] ?? null,
+        ];
+    }
+
+    /**
+     * Externe Sondertilgung: positiver Betrag (LoanAccounts prüft zusätzlich Kontoart und
+     * Startdatum).
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    public static function externalRepaymentRules(): array
+    {
+        return [
+            'repayment_date' => ['required', 'date'],
+            'amount' => ['required', 'numeric', 'min:'.self::MIN_TRANSFER_AMOUNT, 'max:'.self::MAX_AMOUNT],
+            'comment' => ['nullable', 'string', 'max:'.self::MAX_COMMENT_LENGTH],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public static function externalRepaymentAttributes(array $validated): array
+    {
+        return [
+            'repayment_date' => $validated['repayment_date'],
+            'amount' => $validated['amount'],
             'comment' => $validated['comment'] ?? null,
         ];
     }

@@ -12,6 +12,7 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Services\Accounts\AccountStatement;
+use App\Services\Accounts\LoanHistory;
 use App\Services\FinancialOverviewService;
 use App\Services\Reports\AnnualStatement;
 use App\Services\Reports\BillingStatistics;
@@ -36,7 +37,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class ReportController extends Controller
 {
     /** Felder eines Kontos in den Kontoberichten. */
-    private const ACCOUNT_FIELDS = ['id', 'name', 'description', 'is_default', 'start_date', 'initial_balance'];
+    private const ACCOUNT_FIELDS = ['id', 'name', 'type', 'description', 'is_default', 'start_date', 'initial_balance'];
 
     /** Felder einer Rechnung in der Liste der nicht zugeordneten Buchungen. */
     private const INVOICE_FIELDS = ['id', 'invoice_number', 'invoice_date', 'description', 'amount', 'periodicity'];
@@ -221,6 +222,31 @@ class ReportController extends Controller
         ], $result['entries']);
 
         return response()->json(['account' => $account->only(self::ACCOUNT_FIELDS), ...$result]);
+    }
+
+    /**
+     * Kreditverlauf eines Kreditkontos über die ganze Laufzeit (Konzept.md "##### Kreditverlauf").
+     * Ein Konto einer anderen Art ergibt 404.
+     */
+    public function accountLoanHistory(Account $account, LoanHistory $loans): JsonResponse
+    {
+        $this->authorizeKontosystem($account->managementGroup);
+        abort_unless($account->isLoan(), 404, __('Das Konto „:account“ ist kein Kredit.', ['account' => $account->name]));
+
+        return response()->json(['account' => $account->only(self::ACCOUNT_FIELDS), ...$loans->forAccount($account)]);
+    }
+
+    /**
+     * Kreditverlauf aller Kredite einer Verwaltungsgruppe zusammen.
+     */
+    public function managementGroupLoanHistory(ManagementGroup $managementGroup, LoanHistory $loans): JsonResponse
+    {
+        $this->authorizeKontosystem($managementGroup);
+
+        return response()->json([
+            'accounts' => LoanHistory::loanAccounts($managementGroup)->map->only(self::ACCOUNT_FIELDS)->values()->all(),
+            ...$loans->forManagementGroup($managementGroup),
+        ]);
     }
 
     /**

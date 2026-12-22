@@ -147,6 +147,12 @@ Route::name('api.')->group(function () {
         Route::post('/account-transfers/{accountTransfer}/file', [RecordReceiptController::class, 'storeTransfer'])->name('account-transfers.file.store');
         Route::get('/account-transfers/{accountTransfer}/file', [RecordReceiptController::class, 'showTransfer'])->name('account-transfers.file.show');
         Route::delete('/account-transfers/{accountTransfer}/file', [RecordReceiptController::class, 'destroyTransfer'])->name('account-transfers.file.destroy');
+        Route::post('/accounts/{account}/external-repayments', [AccountController::class, 'storeExternalRepayment'])->name('external-repayments.store');
+        Route::put('/external-repayments/{externalRepayment}', [AccountController::class, 'updateExternalRepayment'])->name('external-repayments.update');
+        Route::delete('/external-repayments/{externalRepayment}', [AccountController::class, 'destroyExternalRepayment'])->name('external-repayments.destroy');
+        Route::post('/external-repayments/{externalRepayment}/file', [RecordReceiptController::class, 'storeExternalRepayment'])->name('external-repayments.file.store');
+        Route::get('/external-repayments/{externalRepayment}/file', [RecordReceiptController::class, 'showExternalRepayment'])->name('external-repayments.file.show');
+        Route::delete('/external-repayments/{externalRepayment}/file', [RecordReceiptController::class, 'destroyExternalRepayment'])->name('external-repayments.file.destroy');
 
         Route::post('/maintenance-contracts', [MaintenanceContractController::class, 'store'])->name('maintenance-contracts.store');
         Route::put('/maintenance-contracts/{maintenanceContract}', [MaintenanceContractController::class, 'update'])->name('maintenance-contracts.update');
@@ -205,6 +211,10 @@ Route::name('api.')->group(function () {
             ->name('reports.billing-statistics.management-unit');
         Route::get('/accounts/{account}/statement', [ReportController::class, 'accountStatement'])
             ->name('reports.account-statement');
+        Route::get('/accounts/{account}/loan-history', [ReportController::class, 'accountLoanHistory'])
+            ->name('reports.account-loan-history');
+        Route::get('/management-groups/{managementGroup}/loan-history', [ReportController::class, 'managementGroupLoanHistory'])
+            ->name('reports.management-group-loan-history');
         Route::get('/unassigned-bookings', [ReportController::class, 'unassignedBookings'])
             ->name('reports.unassigned-bookings');
         Route::get('/unassigned-payments', [ReportController::class, 'unassignedPayments'])

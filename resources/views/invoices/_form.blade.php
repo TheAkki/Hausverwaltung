@@ -159,6 +159,61 @@
     </script>
 @endunless
 
+@php
+    // Darlehenskonto (Konzept.md "### Kontosystem"): nur, wenn die Verwaltungsgruppe der
+    // Zuordnung Kredite hat; beim Anlegen wechseln die Optionen mit der Zuordnung.
+    $loanField = \App\Models\Invoice::FIELD_LOAN_ACCOUNT;
+    $loanCostable = $invoice ? $invoice->costable_type.':'.$invoice->costable_id : $selectedCostable;
+    $loanOptions = $loanAccountsByCostable[$loanCostable] ?? [];
+    $loanSelected = (string) old($loanField, $invoice?->loan_account_id);
+    $anyLoanAccounts = collect($loanAccountsByCostable)->contains(fn ($accounts) => $accounts !== []);
+    // Ein gespeichertes Darlehenskonto bleibt auswählbar, auch wenn die Liste es nicht enthält.
+    if ($invoice?->loanAccount && ! collect($loanOptions)->contains('id', $invoice->loan_account_id)) {
+        $loanOptions[] = ['id' => $invoice->loan_account_id, 'label' => $invoice->loanAccount->name];
+    }
+@endphp
+@if ($loanOptions !== [] || (! $invoice && $anyLoanAccounts))
+    <div id="{{ $loanField }}_row" @if ($loanOptions === []) hidden @endif>
+        <x-input-label for="{{ $loanField }}" :value="__('Darlehenskonto (optional)')" />
+        <select id="{{ $loanField }}" name="{{ $loanField }}" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
+            <option value="">{{ __('Kein Darlehenskonto') }}</option>
+            @foreach ($loanOptions as $option)
+                <option value="{{ $option['id'] }}" @selected($loanSelected === (string) $option['id'])>{{ $option['label'] }}</option>
+            @endforeach
+        </select>
+        <p class="text-xs text-gray-500 mt-1">{{ __('Der Anteil der Tilgungskategorien jeder Zahlung wird diesem Kredit gutgeschrieben und zählt im Jahresabschluss nicht als Ausgabe.') }}</p>
+        <x-input-error :messages="$errors->get($loanField)" class="mt-2" />
+    </div>
+    @unless ($invoice)
+        <script>
+            // Optionen per DOM statt innerHTML: Kontonamen sind Benutzereingaben.
+            document.addEventListener('DOMContentLoaded', function () {
+                const loanAccountsByCostable = @json($loanAccountsByCostable);
+                const costable = document.getElementById('costable');
+                const select = document.getElementById(@json($loanField));
+                const row = document.getElementById(@json($loanField.'_row'));
+                if (! costable || ! select || ! row) {
+                    return;
+                }
+                const selected = @json($loanSelected);
+                function refreshLoanAccounts() {
+                    const options = loanAccountsByCostable[costable.value] ?? [];
+                    select.replaceChildren(new Option(@json(__('Kein Darlehenskonto')), ''));
+                    for (const o of options) {
+                        select.add(new Option(o.label, o.id));
+                    }
+                    if (options.some(o => String(o.id) === selected)) {
+                        select.value = selected;
+                    }
+                    row.hidden = options.length === 0;
+                }
+                costable.addEventListener('change', refreshLoanAccounts);
+                refreshLoanAccounts();
+            });
+        </script>
+    @endunless
+@endif
+
 @if ($invoice && in_array($invoice->periodicity, ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'], true))
     <div class="grid grid-cols-2 gap-4">
         <div>

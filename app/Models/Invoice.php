@@ -25,7 +25,7 @@ use Illuminate\Support\Carbon;
     'invoice_issuer_id', 'invoice_issuer_account_id', 'costable_type', 'costable_id', 'amount', 'effective_amount',
     'invoice_number', 'invoice_date', 'booking_date', 'description', 'periodicity',
     'recurrence_start', 'recurrence_end', 'disable_amount_cap', 'amount_segments', 'settled_via_billing',
-    'invoice_series_id',
+    'invoice_series_id', 'loan_account_id',
 ])]
 #[ObservedBy(InvoiceObserver::class)]
 class Invoice extends Model
@@ -54,6 +54,13 @@ class Invoice extends Model
      */
     public const FIELD_SETTLED_VIA_BILLING = 'settled_via_billing';
 
+    /**
+     * Darlehenskonto (Formular- und API-Feld, Spalte): ein Konto der Art Kredit, dem der
+     * Anteil der Tilgungskategorien jeder Zahlung gutgeschrieben wird (Konzept.md
+     * "### Kontosystem").
+     */
+    public const FIELD_LOAN_ACCOUNT = 'loan_account_id';
+
     /** Zuordnung (Morph-Typ), bei der der Schalter erlaubt und vorbelegt ist. */
     public const SETTLED_VIA_BILLING_COSTABLE = 'lease';
 
@@ -78,6 +85,14 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(InvoicePayment::class)->orderBy('payment_date')->orderBy('id');
+    }
+
+    /**
+     * @return BelongsTo<Account, $this>
+     */
+    public function loanAccount(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, self::FIELD_LOAN_ACCOUNT);
     }
 
     /**

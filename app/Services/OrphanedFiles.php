@@ -33,6 +33,7 @@ final class OrphanedFiles
         'tenant_documents' => ['file_path'],
         'settlement_claims' => ['file_path'],
         'account_transfers' => ['file_path'],
+        'account_external_repayments' => ['file_path'],
         'billing_templates' => ['header_image_path', 'footer_image_path'],
         'billing_template_images' => ['file_path'],
     ];

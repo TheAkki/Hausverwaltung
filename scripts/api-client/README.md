@@ -115,7 +115,7 @@ def importieren(hv):
 | `management_group(gruppe, beschreibung, kontosystem_enabled=False)` | Verwaltungsgruppe; mit `kontosystem_enabled=True` wird das Kontensystem auch in einer vorhandenen Gruppe eingeschaltet (ausgeschaltet wird es nie) | Beschreibung |
 | `management_group_landlord(vg, …)` | abweichender Vermieter der Verwaltungsgruppe | – |
 | `billing_interval(vg, beginn, ende)` | Abrechnungsjahr; schließt an die vorhandenen an | Beginn und Ende |
-| `account(vg, name, startdatum, startsaldo=0.0, …)` | Konto (Kontensystem); Startdatum und Startsaldo bilden die Initialbuchung – davor kann nichts gebucht werden; beide gelten auch für ein vorhandenes Konto | Name |
+| `account(vg, name, startdatum, startsaldo=0.0, …)` | Konto (Kontensystem); Startdatum und Startsaldo bilden die Initialbuchung – davor kann nichts gebucht werden; beide gelten auch für ein vorhandenes Konto. `account_type=` ist `ACCOUNT_BANK`, `ACCOUNT_LOAN` oder `ACCOUNT_CONTRIBUTION` (ohne Angabe beim Anlegen Bankkonto, bei einem vorhandenen unverändert) | Name |
 | `allocation_key(vg, kategorie, schlüssel)` | Abrechnungsschlüssel: `person_count`, `area`, `individual`, `rental_unit` | – |
 | `management_unit(vg, straße, plz, ort)` | Haus | Anschrift |
 | `rental_unit(haus, typ, beschreibung, …)` | Wohnung, Garage, Stellplatz | Typ und Beschreibung |
@@ -127,6 +127,7 @@ def importieren(hv):
 | `document_warnings(gruppe, {"DSGVO": {"active": True, "warning_start": "Beginn Mietvertrag"}, …})` | Dokumenten-Warnung der Gruppe (nur Admins); Zeitpunkte: Erstellen, Mietvertrag hinterlegt, Beginn Mietvertrag, Ende Mietvertrag | – |
 | `missing_documents()` | fehlende Dokumente aller sichtbaren Mietverträge, die ältesten zuerst | – |
 | `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…, tags=[…], account=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg, Tags und Konto (ohne Angabe das Defaultkonto; mit `booking_date` zählt sie im Kontostand, ein anderes Konto bucht eine vorhandene um) | Abrechnungsjahr und Datum |
+| `external_repayment(vg, kredit, datum, betrag, comment=None, file=None)` | Externe Sondertilgung eines Kredits (positiver Betrag, keine Gegenbuchung), optional mit Beleg; Kommentar und Beleg gelten auch für eine vorhandene | Konto, Datum, Betrag |
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
 | `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |
 | `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung |
@@ -177,6 +178,9 @@ def importieren(hv):
   `bookings`; dort kannst du mit `account=` für einzelne Abbuchungen ein anderes Konto
   angeben. Ohne Kontensystem und bei einer Rechnung an einem Mietvertrag lehnt der
   Server ein Konto ab.
+- **Darlehenskonto** (`loan_account`, nur mit Kontensystem): ein Konto der Art
+  `ACCOUNT_LOAN`. Der Tilgungsanteil jeder Zahlung wird ihm gutgeschrieben. Es darf
+  nicht das Zahlkonto sein; eine Angabe gilt auch für eine vorhandene Rechnung.
 - **Wiederholung:**
   - `"once"` (einmalig) oder `"weekly"`, `"biweekly"`, `"monthly"`, `"quarterly"`, `"yearly"`.
   - Die Termine laufen von `recurrence_start` bis `recurrence_end`. Ohne Ende laufen sie

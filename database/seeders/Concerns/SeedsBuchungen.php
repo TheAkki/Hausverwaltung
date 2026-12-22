@@ -6,6 +6,7 @@ use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Models\Account;
 use App\Models\AccountBalanceBooking;
+use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\BillingInterval;
 use App\Models\InvoiceIssuer;
@@ -31,7 +32,8 @@ use Symfony\Component\Yaml\Yaml;
  * "Forderung-*" (Betriebskostennachzahlung/-rückzahlung, siehe SettlementClaim), as
  * well as the Verwaltungsgruppe-level nodes "Umbuchungen" (buchungsneutrale
  * Verschiebung zwischen zwei Konten dieser Verwaltungsgruppe, siehe AccountTransfer)
- * and "Salden" (Saldenbuchungen, siehe AccountBalanceBooking).
+ * "Salden" (Saldenbuchungen, siehe AccountBalanceBooking) and "Sondertilgungen" (externe
+ * Sondertilgungen eines Kredits, siehe AccountExternalRepayment).
  * "Rechnungen" selbst bleibt davon vollständig unberührt.
  */
 trait SeedsBuchungen
@@ -41,6 +43,12 @@ trait SeedsBuchungen
 
     /** Knoten der Saldenbuchungen einer Verwaltungsgruppe unter "Buchungen". */
     private const SALDEN_KEY = 'Salden';
+
+    /** Knoten der externen Sondertilgungen einer Verwaltungsgruppe unter "Buchungen". */
+    private const SONDERTILGUNGEN_KEY = 'Sondertilgungen';
+
+    /** Beleg einer externen Sondertilgung (lokaler Pfad). */
+    private const SONDERTILGUNG_BELEG = 'Beleg';
 
     /** Schlüssel einer Zahlung mit Monat unter "Zahlungen". */
     private const ZAHLUNG_DATUM = 'Datum';
@@ -122,6 +130,7 @@ trait SeedsBuchungen
 
             $this->seedUmbuchungen($vgData, $accountsByKey[$vgKey] ?? []);
             $this->seedSalden($vgData, $accountsByKey[$vgKey] ?? []);
+            $this->seedSondertilgungen($vgData, $accountsByKey[$vgKey] ?? []);
 
             foreach ($this->entriesMatchingWithKeys($vgData, 'Verwaltungseinheit') as $veKey => $veData) {
                 $managementUnit = $managementUnitsByKey[$vgKey][$veKey] ?? null;
@@ -276,6 +285,7 @@ trait SeedsBuchungen
         // Salden vom 1.1.2022 die vom 1.1.2021 und die Umbuchungen 2021 die von 2020.
         [$a, $b, $mergedUmbuchungFamily] = $this->mergeKeyFamily($a, $b, 'Umbuchung');
         [$a, $b, $mergedSaldoFamily] = $this->mergeKeyFamily($a, $b, 'Saldo');
+        [$a, $b, $mergedSondertilgungFamily] = $this->mergeKeyFamily($a, $b, 'Sondertilgung');
         [$a, $b] = $this->separateSelfContainedRechnungCollisions($a, $b);
 
         foreach ($b as $key => $value) {
@@ -315,7 +325,7 @@ trait SeedsBuchungen
             $a[$key] = $value;
         }
 
-        return array_merge($a, $mergedBuchungFamily ?? [], $mergedForderungFamily ?? [], $mergedUmbuchungFamily ?? [], $mergedSaldoFamily ?? []);
+        return array_merge($a, $mergedBuchungFamily ?? [], $mergedForderungFamily ?? [], $mergedUmbuchungFamily ?? [], $mergedSaldoFamily ?? [], $mergedSondertilgungFamily ?? []);
     }
 
     /**
@@ -668,6 +678,14 @@ trait SeedsBuchungen
      */
     private function attachForderungFile(SettlementClaim $claim, mixed $reference, string $context): void
     {
+        $this->attachRecordFile($claim, $reference, $context, 'Forderung');
+    }
+
+    /**
+     * Beleg einer Forderung bzw. externen Sondertilgung (Schlüssel $key) als lokaler Pfad.
+     */
+    private function attachRecordFile(SettlementClaim|AccountExternalRepayment $record, mixed $reference, string $context, string $key): void
+    {
         if ($reference === null) {
             return;
         }
@@ -675,11 +693,11 @@ trait SeedsBuchungen
         $path = is_string($reference) ? trim($reference) : '';
 
         if ($path === '') {
-            throw new \RuntimeException("{$context}: \"Forderung\" muss ein Pfad zu einer Datei sein.");
+            throw new \RuntimeException("{$context}: \"{$key}\" muss ein Pfad zu einer Datei sein.");
         }
 
         try {
-            app(RecordReceipt::class)->attachPath($claim, $this->resolveLocalAssetPath($path));
+            app(RecordReceipt::class)->attachPath($record, $this->resolveLocalAssetPath($path));
         } catch (\RuntimeException|\InvalidArgumentException $exception) {
             throw new \RuntimeException("{$context}: {$exception->getMessage()}", previous: $exception);
         }
@@ -785,6 +803,52 @@ trait SeedsBuchungen
             $this->wrapSeedError($context, fn () => $booking === null
                 ? $account->balanceBookings()->create(['booking_date' => $date, 'position' => $position, ...$values])
                 : $booking->update($values));
+        }
+    }
+
+    /**
+     * Seeds a Verwaltungsgruppe's "Sondertilgungen" (externe Sondertilgungen eines Kredits,
+     * see AccountExternalRepayment): "Konto" referenziert ein Konto-* der Art Kredit dieser
+     * Verwaltungsgruppe, "Datum" und "Betrag" (positiv) sind Pflichtangaben, "Notiz" und
+     * "Beleg" (lokaler Pfad) optional. Wiedererkannt an Konto, Datum und Betrag; die
+     * Notiz gilt auch für eine schon angelegte Sondertilgung.
+     *
+     * @param  array<string, mixed>  $vgData
+     * @param  array<string, Account>  $accountsForThisVg  keyed by "Konto-*" YAML suffix
+     */
+    private function seedSondertilgungen(array $vgData, array $accountsForThisVg): void
+    {
+        foreach ($this->entriesMatchingWithKeys($this->listNode($vgData, self::SONDERTILGUNGEN_KEY), 'Sondertilgung') as $key => $entry) {
+            $context = "Sondertilgung-{$key}";
+            $kontoRef = trim((string) ($entry['Konto'] ?? ''));
+            $date = $this->parseDate($entry['Datum'] ?? null);
+            $amount = $this->parseDecimal($entry['Betrag'] ?? null);
+
+            if ($kontoRef === '' || $date === null || $amount === null) {
+                throw new \RuntimeException("{$context}: 'Konto', 'Datum' und 'Betrag' sind alle Pflichtangaben.");
+            }
+
+            $account = $this->kontoOf($accountsForThisVg, $kontoRef, $context);
+            $values = ['comment' => $entry['Notiz'] ?? null];
+            // Nach Tag vergleichen (wie bei den Umbuchungen).
+            $repayment = AccountExternalRepayment::where('account_id', $account->id)
+                ->whereDate(AccountExternalRepayment::FIELD_REPAYMENT_DATE, $date)
+                ->where(AccountExternalRepayment::FIELD_AMOUNT, $amount)
+                ->first();
+
+            $this->wrapSeedError($context, function () use (&$repayment, $account, $date, $amount, $values): void {
+                if ($repayment === null) {
+                    $repayment = $account->externalRepayments()->create([
+                        AccountExternalRepayment::FIELD_REPAYMENT_DATE => $date,
+                        AccountExternalRepayment::FIELD_AMOUNT => $amount,
+                        ...$values,
+                    ]);
+                } else {
+                    $repayment->update($values);
+                }
+            });
+
+            $this->attachRecordFile($repayment, $entry[self::SONDERTILGUNG_BELEG] ?? null, $context, self::SONDERTILGUNG_BELEG);
         }
     }
 

@@ -1,6 +1,6 @@
 """Verwaltungsstruktur: Verwaltungsgruppen, Abrechnungsintervalle, Konten,
 Abrechnungsschlüssel, Verwaltungs- und Mieteinheiten, Mietverträge, Forderungen,
-Umbuchungen und Saldenbuchungen."""
+Umbuchungen, Saldenbuchungen und externe Sondertilgungen."""
 
 import os
 
@@ -13,6 +13,14 @@ LANDLORD_SCOPE_OVERRIDE = "override"
 KONTOSYSTEM_FIELD = "kontosystem_enabled"
 KONTOSYSTEM_LABEL = "Kontensystem einschalten"
 BALANCE_POSITIONS = ("start", "end")
+# Kontoarten: Bankkonto (Standard), Kredit, Einlage.
+ACCOUNT_BANK = "bank"
+ACCOUNT_LOAN = "loan"
+ACCOUNT_CONTRIBUTION = "contribution"
+ACCOUNT_TYPES = (ACCOUNT_BANK, ACCOUNT_LOAN, ACCOUNT_CONTRIBUTION)
+ACCOUNT_TYPE_FIELD = "type"
+# Pflichtfelder von PUT /accounts/{id}, aus dem vorhandenen Konto übernommen.
+ACCOUNT_UPDATE_FIELDS = ("name", "description", "is_default", "start_date", "initial_balance")
 # Pflichtfelder von PUT /settlement-claims/{id}, aus der vorhandenen Forderung übernommen.
 CLAIM_UPDATE_FIELDS = ("billing_interval_id", "date", "amount", "booking_date", "notes")
 CLAIM_DATE_FIELDS = ("date", "booking_date")
@@ -86,11 +94,18 @@ class Structure(Base):
         )
 
     def account(self, management_group: Record, name: str, start_date: str, initial_balance: float = 0.0,
-                **fields) -> Record:
+                account_type: str | None = None, **fields) -> Record:
         """Konto der Verwaltungsgruppe (Kontensystem), z. B. Girokonto oder Rücklage.
         ``start_date`` und ``initial_balance`` (Startsaldo) bilden die Initialbuchung: Davor
         steht das Konto auf 0,00 €, und früher kann nichts gebucht werden. Beide gelten auch
-        für ein schon vorhandenes Konto (wie beim Seeder)."""
+        für ein schon vorhandenes Konto (wie beim Seeder). ``account_type`` ist die Kontoart
+        (``ACCOUNT_BANK``, ``ACCOUNT_LOAN`` für einen Kredit, ``ACCOUNT_CONTRIBUTION`` für
+        eine Einlage); ohne Angabe ein Bankkonto bzw. unverändert. Eine Angabe gilt auch für
+        ein schon vorhandenes Konto."""
+        if account_type is not None and account_type not in ACCOUNT_TYPES:
+            raise ValueError(f"Kontoart {account_type!r}: erlaubt sind {', '.join(ACCOUNT_TYPES)}.")
+        if account_type is not None:
+            fields = {**fields, ACCOUNT_TYPE_FIELD: account_type}
         initial = {"start_date": start_date, "initial_balance": initial_balance}
         record = self.session.ensure(
             "Konto", f"{management_group.label}: {name}", [management_group],
@@ -102,6 +117,9 @@ class Structure(Base):
         if record.existed and not self._initial_matches(record.data, initial):
             self.session.apply("Initialbuchung", record.label, [record],
                                lambda: self._update_initial(management_group, record, initial))
+        if record.existed and account_type is not None and record.data.get(ACCOUNT_TYPE_FIELD) != account_type:
+            self.session.apply("Kontoart", record.label, [record],
+                               lambda: self._update_account(management_group, record, {ACCOUNT_TYPE_FIELD: account_type}))
         return record
 
     @staticmethod
@@ -113,6 +131,16 @@ class Structure(Base):
         body = {"name": account.data["name"], "description": account.data.get("description"),
                 "is_default": bool(account.data.get("is_default")), **initial}
         account.data.update(self.client.put(f"/accounts/{account.id}", body))
+        self.session.forget(self._details_path(management_group))
+        return UPDATED
+
+    def _update_account(self, management_group: Record, account: Record, changes: dict) -> str:
+        """Einzelne Felder eines vorhandenen Kontos ändern; die Pflichtfelder von PUT kommen
+        aus dem Konto selbst."""
+        body = {field: account.data.get(field) for field in ACCOUNT_UPDATE_FIELDS}
+        body["start_date"] = date_only(body["start_date"])
+        body["is_default"] = bool(body["is_default"])
+        account.data.update(self.client.put(f"/accounts/{account.id}", {**body, **changes}))
         self.session.forget(self._details_path(management_group))
         return UPDATED
 
@@ -290,6 +318,38 @@ class Structure(Base):
         if file is not None:
             self.attach_file(record, file)
         return record
+
+    def external_repayment(self, management_group: Record, account: Record, repayment_date: str, amount: float,
+                           comment: str | None = None, file: str | None = None) -> Record:
+        """Externe Sondertilgung eines Kredits (``account`` mit ``ACCOUNT_LOAN``), z. B. ein
+        Tilgungszuschuss: mindert die Restschuld, ohne dass ein anderes Konto belastet wird.
+        ``amount`` ist positiv, ``file`` ein Beleg relativ zur Datendatei. Wiedererkannt an
+        Konto, Datum und Betrag; die Notiz gilt auch für eine schon vorhandene (wie beim
+        Seeder)."""
+        record = self.session.ensure(
+            "Sondertilgung", f"{account.label} {repayment_date}", [management_group, account],
+            find=lambda: self._find_external_repayment(management_group, account, repayment_date, amount),
+            create=lambda: self._created_in(self._details_path(management_group), f"/accounts/{account.id}/external-repayments", {
+                "repayment_date": repayment_date, "amount": amount, "comment": comment}),
+        )
+        if record.existed and record.data.get("comment") != comment:
+            self.session.apply("Sondertilgung", record.label, [record],
+                               lambda: self._update_external_repayment(management_group, record, repayment_date, amount, comment))
+        if file is not None:
+            self.attach_file(record, file)
+        return record
+
+    def _find_external_repayment(self, management_group: Record, account: Record, repayment_date: str, amount: float):
+        details = next((a for a in self._details(management_group).get("accounts") or [] if a["id"] == account.id), {})
+        return next((r for r in details.get("external_repayments") or []
+                     if date_only(r.get("repayment_date")) == repayment_date and same(r.get("amount"), amount)), None)
+
+    def _update_external_repayment(self, management_group: Record, record: Record, repayment_date: str, amount: float,
+                                   comment: str | None) -> str:
+        body = {"repayment_date": repayment_date, "amount": amount, "comment": comment}
+        record.data.update(self.client.put(f"/external-repayments/{record.id}", body))
+        self.session.forget(self._details_path(management_group))
+        return UPDATED
 
     def _find_transfer(self, management_group: Record, source: Record, target: Record, transfer_date: str, amount: float):
         account = next((a for a in self._details(management_group).get("accounts") or [] if a["id"] == source.id), {})

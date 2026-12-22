@@ -17,6 +17,8 @@
                         <x-input-error :messages="$errors->get('name')" class="mt-2" />
                     </div>
 
+                    @include('accounts._type-select', ['selected' => $account->type])
+
                     <div>
                         <x-input-label for="description" :value="__('Beschreibung')" />
                         <textarea id="description" name="description" rows="3" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">{{ old('description', $account->description) }}</textarea>

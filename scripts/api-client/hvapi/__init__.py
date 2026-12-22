@@ -11,7 +11,7 @@ from .documents import Documents
 from .invoices import Invoices
 from .masterdata import MasterData
 from .series import Series
-from .structure import Structure
+from .structure import ACCOUNT_BANK, ACCOUNT_CONTRIBUTION, ACCOUNT_LOAN, Structure
 from .tags import Tags
 
 
@@ -20,4 +20,4 @@ class Hausverwaltung(MasterData, Structure, Invoices, Series, Tags, Documents):
     Rechnungen, Serien, Buchungen, Tags, Dokumente)."""
 
 
-__all__ = ["Admin", "Hausverwaltung"]
+__all__ = ["ACCOUNT_BANK", "ACCOUNT_CONTRIBUTION", "ACCOUNT_LOAN", "Admin", "Hausverwaltung"]

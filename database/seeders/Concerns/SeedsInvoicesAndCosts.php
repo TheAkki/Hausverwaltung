@@ -44,6 +44,9 @@ trait SeedsInvoicesAndCosts
     /** Schalter "Wird über die Betriebskostenabrechnung verrechnet" einer Rechnung. */
     private const SETTLED_VIA_BILLING_KEY = 'BKA';
 
+    /** Darlehenskonto einer Rechnung ("Darlehenskonto: Konto-n", ein Kredit). */
+    private const LOAN_ACCOUNT_KEY = 'Darlehenskonto';
+
     /**
      * When a Rechnung pins its costs to a specific "Abrechnungsintervall: Intervall-*",
      * this holds the resolved BillingInterval for the duration of that invoice's
@@ -295,6 +298,10 @@ trait SeedsInvoicesAndCosts
         // vorhandene Rechnung.
         $settledViaBilling = $this->settledViaBilling($data, $costable->getMorphClass(), $context);
 
+        // "Darlehenskonto": Der Tilgungsanteil der Zahlungen wird diesem Kredit
+        // gutgeschrieben; eine Angabe gilt auch für eine schon vorhandene Rechnung.
+        $loanAccount = $this->kontoForReference($data[self::LOAN_ACCOUNT_KEY] ?? null, "Rechnung {$context}", self::LOAN_ACCOUNT_KEY);
+
         // Beschreibung ist Teil des "schon vorhanden"-Abgleichs: zwei rechnerisch
         // identische, aber inhaltlich verschiedene Rechnungen (gleicher Rechnungssteller/
         // gleiche Zuordnung/gleiches Datum/gleicher Betrag, z. B. "EC-Kartengebühr
@@ -332,9 +339,16 @@ trait SeedsInvoicesAndCosts
                 'periodicity' => $this->mapPeriodicity($data['Wiederholung'] ?? null),
                 'disable_amount_cap' => $disableAmountCap,
                 ...($settledViaBilling === null ? [] : [Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]),
+                ...($loanAccount === null ? [] : [Invoice::FIELD_LOAN_ACCOUNT => $loanAccount->id]),
             ]));
-        } elseif ($settledViaBilling !== null && $invoice->settled_via_billing !== $settledViaBilling) {
-            $invoice->update([Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]);
+        } else {
+            if ($settledViaBilling !== null && $invoice->settled_via_billing !== $settledViaBilling) {
+                $invoice->update([Invoice::FIELD_SETTLED_VIA_BILLING => $settledViaBilling]);
+            }
+
+            if ($loanAccount !== null && $invoice->loan_account_id !== $loanAccount->id) {
+                $this->withSeriesErrors($context, fn () => $invoice->update([Invoice::FIELD_LOAN_ACCOUNT => $loanAccount->id]));
+            }
         }
 
         if ($series !== null && $invoice->invoice_series_id !== $series->id) {
@@ -486,7 +500,7 @@ trait SeedsInvoicesAndCosts
     /**
      * Das Konto-* der Verwaltungsgruppe, auf das "Konto" verweist; null ohne Angabe.
      */
-    private function kontoForReference(mixed $reference, string $context): ?Account
+    private function kontoForReference(mixed $reference, string $context, string $field = 'Konto'): ?Account
     {
         if ($reference === null) {
             return null;
@@ -495,7 +509,7 @@ trait SeedsInvoicesAndCosts
         $key = is_string($reference) ? $this->normalizeReferenceKey(trim($reference), 'Konto-') : '';
 
         return $this->kontenForCurrentManagementGroup[$key] ?? throw new \RuntimeException(
-            "{$context}: \"Konto\" muss ein bestehendes Konto-* dieser Verwaltungsgruppe referenzieren."
+            "{$context}: \"{$field}\" muss ein bestehendes Konto-* dieser Verwaltungsgruppe referenzieren."
         );
     }
 
@@ -618,8 +632,9 @@ trait SeedsInvoicesAndCosts
     }
 
     /**
-     * Eine Rechnung, die nicht zu ihrer Serie passt (SeriesMembership), bricht das Seeden
-     * mit einer Meldung ab, die die Rechnung nennt.
+     * Eine Rechnung, die nicht zu ihrer Serie passt (SeriesMembership) oder deren
+     * Darlehenskonto nicht passt (LoanAccounts), bricht das Seeden mit einer Meldung ab,
+     * die die Rechnung nennt.
      *
      * @template T
      *
@@ -632,6 +647,8 @@ trait SeedsInvoicesAndCosts
             return $write();
         } catch (ValidationException $exception) {
             throw new \RuntimeException("Rechnung {$context}: ".implode(' ', $exception->validator->errors()->all()), previous: $exception);
+        } catch (AccountBookingException|GroupMismatchException $exception) {
+            throw new \RuntimeException("Rechnung {$context}: {$exception->getMessage()}", previous: $exception);
         }
     }
 
