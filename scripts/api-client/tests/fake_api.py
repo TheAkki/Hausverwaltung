@@ -115,6 +115,7 @@ class FakeApi:
                 (r"/special-advance-payments/(\d+)/file", self.file_attacher("special-advance-payments")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
                 (r"/tenants/(\d+)/documents", self.add_tenant_document),
+                (r"/tenants/(\d+)/copy", self.copy_tenant), (r"/tenants/(\d+)/move", self.move_tenant),
                 (r"/account-transfers/(\d+)/file", self.file_attacher("transfers")),
                 (r"/invoices/(\d+)/bookings", self.book), (r"/leases/(\d+)/rent-payments/book", self.book_rent),
             ],
@@ -379,6 +380,34 @@ class FakeApi:
         name = files["file"][0]
         return self._add("tenant-documents", {"tenant_id": int(tenant_id), "file_path": f"tenant-documents/{name}",
                                               "original_name": name})
+
+    def _tenant_documents(self, tenant_id):
+        return [d for d in self.data["tenant-documents"] if d["tenant_id"] == int(tenant_id)]
+
+    def copy_tenant(self, tenant_id, body, query, files):
+        """Wie die API: ein gleicher Mieter (Name und Anschrift) in der Gruppe wird
+        verwendet, fehlende Dokumente nur mit "with_documents" ergänzt."""
+        tenant = self._get("tenants", tenant_id)
+        key = ("first_name", "last_name", "street", "postal_code", "city")
+        target = next((t for t in self.data["tenants"] if t.get("user_group_id") == body["user_group_id"]
+                       and all(t.get(f) == tenant.get(f) for f in key)), None)
+        if target is None:
+            target = self._add("tenants", {**{f: v for f, v in tenant.items() if f != "id"},
+                                           "user_group_id": body["user_group_id"]})
+        if body.get("with_documents"):
+            names = {d["original_name"] for d in self._tenant_documents(target["id"])}
+            for document in self._tenant_documents(tenant_id):
+                if document["original_name"] not in names:
+                    self._add("tenant-documents", {**document, "tenant_id": target["id"]})
+        return {**target, "documents": self._tenant_documents(target["id"])}
+
+    def move_tenant(self, tenant_id, body, query, files):
+        tenant = self._get("tenants", tenant_id)
+        if any(int(tenant_id) in lease.get("tenant_ids", []) for lease in self.data["leases"]):
+            raise ApiError("POST", f"/tenants/{tenant_id}/move", 422,
+                           {"message": "Mietvertrag", "errors": {"user_group_id": ["Mietvertrag zugeordnet"]}})
+        tenant["user_group_id"] = body["user_group_id"]
+        return {**tenant, "documents": self._tenant_documents(tenant_id)}
 
     def update_interval(self, interval_id, body, query, files):
         self._get("lease-intervals", interval_id).update(body)

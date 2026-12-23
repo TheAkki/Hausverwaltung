@@ -106,6 +106,46 @@ class MasterData(Base):
         return self.session.apply("Mieterdokument", f"{tenant.label}: {os.path.basename(path)}", [tenant],
                                   lambda: self._upload_document(f"/tenants/{tenant.id}", path))
 
+    def copy_tenant(self, tenant: Record, group: Record, documents: bool = False) -> Record:
+        """Mieter in eine andere Gruppe kopieren (das Original bleibt). Gibt es dort schon
+        einen gleichen Mieter (Name und Anschrift), wird er verwendet. Mit
+        ``documents=True`` kommen seine Dokumente mit, die dort noch fehlen."""
+        key = {field: tenant.data.get(field) for field in TENANT_KEY_FIELDS}
+        copy = self.session.ensure(
+            "Mieter", f"{tenant.label} → {group.label}", [tenant, group],
+            find=lambda: self.first_match(self.session.cached("/tenants"), {"user_group_id": group.id, **key}),
+            create=lambda: self._copied_tenant(tenant, group, documents),
+        )
+        if documents and copy.existed:
+            self.session.apply("Mieterdokumente", f"{tenant.label} → {group.label}", [copy],
+                               lambda: self._copy_missing_documents(tenant, copy, group))
+        return copy
+
+    def _copied_tenant(self, tenant: Record, group: Record, documents: bool) -> dict:
+        copied = self.client.post(f"/tenants/{tenant.id}/copy", {"user_group_id": group.id, "with_documents": documents})
+        self.session.forget("/tenants")
+        return copied
+
+    def _copy_missing_documents(self, tenant: Record, copy: Record, group: Record) -> str:
+        before = len((self.session.get(f"/tenants/{copy.id}") or {}).get("documents") or [])
+        after = len(self._copied_tenant(tenant, group, True).get("documents") or [])
+        return UPDATED if after > before else EXISTING
+
+    def move_tenant(self, tenant: Record, group: Record) -> bool:
+        """Mieter samt Dokumenten in eine andere Gruppe verschieben. Das geht nur, solange
+        er keinem Mietvertrag zugeordnet ist; sonst meldet die API ein Problem – dann
+        ``copy_tenant`` verwenden."""
+        return self.session.apply("Mieter verschieben", f"{tenant.label} → {group.label}", [tenant, group],
+                                  lambda: self._moved_tenant(tenant, group))
+
+    def _moved_tenant(self, tenant: Record, group: Record) -> str:
+        if tenant.data.get("user_group_id") == group.id:
+            return EXISTING
+        moved = self.client.post(f"/tenants/{tenant.id}/move", {"user_group_id": group.id})
+        tenant.data.update({"user_group_id": moved.get("user_group_id", group.id)})
+        self.session.forget("/tenants")
+        return UPDATED
+
     def invoice_issuer(self, group: Record, **fields) -> Record:
         """Rechnungssteller (Firma oder Person); wiedererkannt an Name, PLZ und Ort."""
         key = {field: fields.get(field) for field in ISSUER_KEY_FIELDS}

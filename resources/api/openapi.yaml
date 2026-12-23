@@ -35,7 +35,9 @@ info:
     Benutzergruppe, ziehen ihre Stammdaten mit um; was auch eine andere
     Verwaltungsgruppe verwendet, wird kopiert (Antwortfeld `transfer`).
     `POST /invoice-issuers/{id}/copy` kopiert einen Rechnungssteller samt
-    Kundenaccounts in eine andere eigene Gruppe.
+    Kundenaccounts in eine andere eigene Gruppe. `POST /tenants/{id}/copy` kopiert
+    einen Mieter (optional mit Dokumenten), `POST /tenants/{id}/move` verschiebt einen
+    Mieter ohne Mietvertrag.
 
     **Anmeldung:** Am einfachsten mit einem persönlichen Token aus dem Profil
     (API-Zugang) als `Authorization: Bearer <Token>`; alternativ `POST /api/login`.
@@ -2178,6 +2180,55 @@ paths:
                 file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
       responses:
         '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /tenants/{tenant}/copy:
+    parameters:
+      - { name: tenant, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Mieter]
+      summary: Mieter in eine andere eigene Gruppe kopieren
+      description: |
+        Legt den Mieter in der Gruppe an; das Original bleibt unverändert, auch seine
+        Mietverträge. Gibt es dort schon einen gleichen (Vorname, Name, Straße, PLZ, Ort),
+        wird dieser zurückgegeben. Mit `with_documents` kommen die Dokumente mit, die dort
+        noch fehlen (gleicher Dateiname zählt als vorhanden), jedes mit eigener Datei.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_group_id]
+              properties:
+                user_group_id: { type: integer, description: "Eine andere Gruppe, in der du schreiben darfst" }
+                with_documents: { type: boolean, default: false }
+      responses:
+        '201': { $ref: '#/components/responses/Object' }
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /tenants/{tenant}/move:
+    parameters:
+      - { name: tenant, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Mieter]
+      summary: Mieter in eine andere eigene Gruppe verschieben
+      description: |
+        Der Mieter wechselt samt Dokumenten die Gruppe. Das geht nur, solange er keinem
+        Mietvertrag zugeordnet ist (sonst 422 am Feld `user_group_id`); dann stattdessen
+        kopieren. Dieselbe Regel gilt für `PUT /tenants/{id}` mit geänderter `user_group_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_group_id]
+              properties:
+                user_group_id: { type: integer, description: "Eine andere Gruppe, in der du schreiben darfst" }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /tenant-documents/{tenantDocument}:

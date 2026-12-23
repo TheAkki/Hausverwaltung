@@ -2,19 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CopyTenantRequest;
+use App\Http\Requests\MoveTenantRequest;
 use App\Models\Group;
 use App\Models\Tenant;
+use App\Rules\TenantGroupChangeAllowed;
 use App\Rules\ValidIban;
+use App\Services\GroupOwnership\TenantGroupTransfer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Manages CRUD operations for tenants, including their leases.
+ * Manages CRUD operations for tenants, including their leases, and copying or moving a
+ * tenant into another Benutzergruppe.
  */
 class TenantController extends Controller
 {
     private const PER_PAGE = 20;
+
+    /** Session-Schlüssel der Erfolgsmeldung nach Kopieren oder Verschieben. */
+    public const TRANSFER_STATUS = 'tenant-transfer-status';
 
     public function __construct()
     {
@@ -96,7 +104,46 @@ class TenantController extends Controller
             'documents',
         ]);
 
-        return view('tenants.show', compact('tenant'));
+        $targetGroups = $request->user()->writableGroups()->where('id', '!=', $tenant->user_group_id)->values();
+        $canMove = $request->user()->can('update', $tenant) && ! TenantGroupChangeAllowed::hasLeases($tenant);
+
+        return view('tenants.show', compact('tenant', 'targetGroups', 'canMove'));
+    }
+
+    /**
+     * „In andere Gruppe kopieren“: legt den Mieter (auf Wunsch mit Dokumenten) in der
+     * gewählten Gruppe an – oder nimmt einen gleichen, der dort schon existiert.
+     */
+    public function copy(CopyTenantRequest $request, Tenant $tenant, TenantGroupTransfer $transfer): RedirectResponse
+    {
+        $result = $transfer->copy($tenant, $request->targetGroupId(), $request->withDocuments());
+
+        return redirect()->route('tenants.show', $result['tenant'])
+            ->with(self::TRANSFER_STATUS, $this->copyStatus($result['created'], $request->withDocuments()));
+    }
+
+    /**
+     * „In andere Gruppe verschieben“: nur, solange der Mieter keinem Mietvertrag
+     * zugeordnet ist (MoveTenantRequest).
+     */
+    public function move(MoveTenantRequest $request, Tenant $tenant, TenantGroupTransfer $transfer): RedirectResponse
+    {
+        $transfer->move($tenant, $request->targetGroupId());
+
+        return redirect()->route('tenants.show', $tenant)->with(self::TRANSFER_STATUS, __(
+            'Der Mieter wurde in die Gruppe „:group“ verschoben.',
+            ['group' => (string) Group::whereKey($tenant->user_group_id)->value('name')]
+        ));
+    }
+
+    private function copyStatus(bool $created, bool $withDocuments): string
+    {
+        return match (true) {
+            $created && $withDocuments => __('Der Mieter wurde mit seinen Dokumenten in diese Gruppe kopiert.'),
+            $created => __('Der Mieter wurde in diese Gruppe kopiert.'),
+            $withDocuments => __('Den Mieter gab es in dieser Gruppe schon; fehlende Dokumente wurden ergänzt.'),
+            default => __('Den Mieter gab es in dieser Gruppe schon.'),
+        };
     }
 
     /**
@@ -105,8 +152,9 @@ class TenantController extends Controller
     public function edit(Request $request, Tenant $tenant): View
     {
         $userGroups = $request->user()->writableGroups();
+        $groupLocked = TenantGroupChangeAllowed::hasLeases($tenant);
 
-        return view('tenants.edit', compact('tenant', 'userGroups'));
+        return view('tenants.edit', compact('tenant', 'userGroups', 'groupLocked'));
     }
 
     /**
@@ -115,7 +163,7 @@ class TenantController extends Controller
     public function update(Request $request, Tenant $tenant): RedirectResponse
     {
         $validated = $request->validate([
-            'user_group_id' => ['required', 'exists:groups,id'],
+            'user_group_id' => ['required', 'exists:groups,id', new TenantGroupChangeAllowed($tenant)],
             'salutation' => ['nullable', 'in:Herr,Frau'],
             'last_name' => ['required', 'string', 'max:255'],
             'first_name' => ['nullable', 'string', 'max:255'],

@@ -15,6 +15,7 @@ use App\Rules\ValidLeaseCoupling;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\LeaseDocuments\MissingDocuments;
 use App\Services\RentPaymentGenerator;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -83,6 +84,7 @@ class LeaseController extends Controller
                 'rentalUnits' => $managementUnit->rentalUnits,
                 'tenants' => $this->selectableTenants($request, $managementUnit->managementGroup),
                 'referenceableLeasesByRentalUnit' => $this->referenceableLeasesByRentalUnitFor($managementUnit->rentalUnits),
+                'tenantGroupByRentalUnit' => $this->tenantGroupByRentalUnit($managementUnit->rentalUnits),
             ]);
         }
 
@@ -96,7 +98,26 @@ class LeaseController extends Controller
             'rentalUnits' => $rentalUnits,
             'tenants' => $this->selectableTenants($request),
             'referenceableLeasesByRentalUnit' => $this->referenceableLeasesByRentalUnitFor($rentalUnits),
+            'tenantGroupByRentalUnit' => $this->tenantGroupByRentalUnit($rentalUnits),
         ]);
+    }
+
+    /**
+     * Die Benutzergruppe, deren Mieter eine Mieteinheit bekommen darf (die ihrer
+     * Verwaltungsgruppe, siehe GroupOwnership::tenantFits()) – für die Scopes, in denen
+     * die Mieteinheit erst im Formular gewählt wird: JavaScript blendet damit die
+     * Mieter aus, die nicht zugewiesen werden können.
+     *
+     * @param  EloquentCollection<int, RentalUnit>  $rentalUnits
+     * @return array<int, int|null> keyed by rental_unit_id
+     */
+    private function tenantGroupByRentalUnit(EloquentCollection $rentalUnits): array
+    {
+        $rentalUnits->loadMissing('managementUnit.managementGroup');
+
+        return $rentalUnits->mapWithKeys(fn (RentalUnit $rentalUnit) => [
+            $rentalUnit->id => $rentalUnit->managementUnit->managementGroup->user_group_id,
+        ])->all();
     }
 
     /**
@@ -124,7 +145,9 @@ class LeaseController extends Controller
      * Mietvertrag to an existing Mietvertrag of an abrechnungsrelevanten Mieteinheit of
      * the same Verwaltungseinheit instead of assigning its own Mieter – see
      * ValidLeaseCoupling. Empty (and unused by the view) for an abrechnungsrelevante
-     * Mieteinheit, which may only ever be assigned its own Mieter.
+     * Mieteinheit, which may only ever be assigned its own Mieter. Abgelaufene
+     * Mietverträge (Lease::isExpired()) werden nicht angeboten; die Validierung lässt sie
+     * weiter zu, damit API und Seeder Altdaten anlegen können.
      *
      * @return Collection<int, Lease>
      */
@@ -137,7 +160,7 @@ class LeaseController extends Controller
         return Lease::whereHas(
             'rentalUnit',
             fn ($q) => $q->where('management_unit_id', $rentalUnit->management_unit_id)->where('is_relevant_for_billing', true)
-        )->with('tenants', 'rentalUnit')->get();
+        )->with('tenants', 'rentalUnit')->get()->reject->isExpired()->values();
     }
 
     /**
@@ -164,7 +187,8 @@ class LeaseController extends Controller
         $leasesByManagementUnit = Lease::whereHas(
             'rentalUnit',
             fn ($q) => $q->whereIn('management_unit_id', $managementUnitIds)->where('is_relevant_for_billing', true)
-        )->with('tenants', 'rentalUnit')->get()->groupBy(fn (Lease $lease) => $lease->rentalUnit->management_unit_id);
+        )->with('tenants', 'rentalUnit')->get()->reject->isExpired()
+            ->groupBy(fn (Lease $lease) => $lease->rentalUnit->management_unit_id);
 
         return $nonBillingRelevant->mapWithKeys(function (RentalUnit $rentalUnit) use ($leasesByManagementUnit) {
             $leases = $leasesByManagementUnit->get($rentalUnit->management_unit_id, collect());

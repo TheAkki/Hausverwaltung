@@ -6,6 +6,7 @@ import { enableMoneyInputs } from './money-input';
 import { enableLazySelects } from './lazy-select';
 import { enableLazyDetails } from './lazy-details';
 import { enableOpenDetailsForHash } from './open-details-for-hash';
+import { enableTenantGroupFilters } from './tenant-group-filter';
 
 window.Alpine = Alpine;
 
@@ -16,3 +17,4 @@ enableMoneyInputs();
 enableLazySelects();
 enableLazyDetails();
 enableOpenDetailsForHash();
+enableTenantGroupFilters();

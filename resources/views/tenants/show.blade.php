@@ -18,6 +18,12 @@
 
     <div class="py-12">
         <div class="max-w-[691px] mx-auto sm:px-6 lg:px-8 space-y-6">
+            @if (session(\App\Http\Controllers\TenantController::TRANSFER_STATUS))
+                <div class="bg-green-50 border border-green-200 text-green-900 rounded-lg p-4 text-sm" data-transfer-status>
+                    {{ session(\App\Http\Controllers\TenantController::TRANSFER_STATUS) }}
+                </div>
+            @endif
+
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 @if ($tenant->salutation)
                     <p class="text-sm text-gray-500">{{ $tenant->salutation }}</p>
@@ -92,6 +98,64 @@
                 </form>
                 @endif
             </div>
+
+            @if ($targetGroups->isNotEmpty())
+                @php
+                    $moveErrors = $errors->getBag(\App\Http\Requests\MoveTenantRequest::ERROR_BAG);
+                    $copyErrors = $errors->getBag(\App\Http\Requests\CopyTenantRequest::ERROR_BAG);
+                @endphp
+
+                @if ($canEdit)
+                    <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" data-move-form>
+                        <h3 class="font-semibold mb-1">{{ __('In andere Gruppe verschieben') }}</h3>
+                        @if ($canMove)
+                            <p class="text-sm text-gray-500 mb-3">{{ __('Der Mieter wechselt mit seinen Dokumenten in die gewählte Gruppe und ist in dieser Gruppe nicht mehr vorhanden.') }}</p>
+                            <form method="POST" action="{{ route('tenants.move', $tenant) }}" class="flex items-end gap-3" onsubmit="return confirm('{{ __('Mieter wirklich in die gewählte Gruppe verschieben?') }}')">
+                                @csrf
+                                <div class="flex-1">
+                                    <x-input-label for="move_user_group_id" :value="__('Gruppe')" />
+                                    <select id="move_user_group_id" name="{{ \App\Http\Requests\MoveTenantRequest::FIELD_GROUP }}" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" required>
+                                        @foreach ($targetGroups as $group)
+                                            <option value="{{ $group->id }}">{{ $group->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <x-primary-button>{{ __('Verschieben') }}</x-primary-button>
+                            </form>
+                        @else
+                            <p class="text-sm text-gray-500" data-move-blocked>{{ __('Verschieben geht nur, solange der Mieter keinem Mietvertrag zugeordnet ist. Kopiere ihn stattdessen.') }}</p>
+                        @endif
+                        <x-input-error :messages="$moveErrors->get(\App\Http\Requests\MoveTenantRequest::FIELD_GROUP)" class="mt-2" />
+                    </div>
+                @endif
+
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" data-copy-form>
+                    <h3 class="font-semibold mb-1">{{ __('In andere Gruppe kopieren') }}</h3>
+                    <p class="text-sm text-gray-500 mb-3">{{ __('Legt eine Kopie des Mieters in der gewählten Gruppe an; das Original bleibt unverändert. Gibt es dort schon einen Mieter mit gleichem Namen und gleicher Anschrift, wird dieser verwendet.') }}</p>
+                    <form method="POST" action="{{ route('tenants.copy', $tenant) }}" class="space-y-3">
+                        @csrf
+                        <div class="flex items-end gap-3">
+                            <div class="flex-1">
+                                <x-input-label for="copy_user_group_id" :value="__('Gruppe')" />
+                                <select id="copy_user_group_id" name="{{ \App\Http\Requests\CopyTenantRequest::FIELD_GROUP }}" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" required>
+                                    @foreach ($targetGroups as $group)
+                                        <option value="{{ $group->id }}">{{ $group->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <x-primary-button>{{ __('Kopieren') }}</x-primary-button>
+                        </div>
+                        @if ($tenant->documents->isNotEmpty())
+                            <label for="copy_with_documents" class="inline-flex items-center">
+                                <input type="hidden" name="{{ \App\Http\Requests\CopyTenantRequest::FIELD_DOCUMENTS }}" value="0">
+                                <input type="checkbox" id="copy_with_documents" name="{{ \App\Http\Requests\CopyTenantRequest::FIELD_DOCUMENTS }}" value="1" class="rounded border-gray-300 text-indigo-600 shadow-sm">
+                                <span class="ms-2 text-sm text-gray-700">{{ __('Dokumente mitkopieren') }}</span>
+                            </label>
+                        @endif
+                    </form>
+                    <x-input-error :messages="$copyErrors->get(\App\Http\Requests\CopyTenantRequest::FIELD_GROUP)" class="mt-2" />
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

@@ -62,6 +62,7 @@ Ein Mieter hat einen Namen, Vornamen und eine Anschrift bestehend aus Straße, P
 Außerdem kann zu jedem Mieter eine Handynummer und eine Email-Adresse angegeben werden. Optional kann auch ein Firmenname gespeichert werden.
 Zu jeden Mieter können mehrzeilige Notizen schrieben werden.
 Zu einen Mieter können mehrere Dateien hinzugefügt werden.
+Ein Mieter lässt sich über die Oberfläche (Detailseite) und die REST-API in eine andere Gruppe kopieren, auf Wunsch mit seinen Dokumenten; ein gleicher Mieter (Name und Anschrift) in der Zielgruppe wird dabei wiederverwendet. Verschieben (Detailseite bzw. `POST /api/tenants/{id}/move`) geht nur, solange er keinem Mietvertrag zugeordnet ist; mit Mietvertrag ist auch die Gruppe im Bearbeiten-Formular und bei `PUT /api/tenants/{id}` gesperrt.
 
 ### Mietvertrag
 Ein Mietvertrag ist einem Mieter und einer Mieteinheit zugeordnet. Er hat zwingend ein Startdatum; bei Kündigung ein Enddatum.
@@ -381,6 +382,8 @@ Wenn eine Mieteinheit belegt ist soll ein Tool-Tip möglich sein, die den Mieter
 Im Detailbild Mieteinheit müssen Mietverträge angelegt werden können. Dazu sind entweder Mieter auswählbar oder ein zu referenzierender Mietvertrag. Ein referenzierter Mietvertrag muss abrechnungsrelevant sein, ein referenzierender Mietvertrag darf es nicht.
 Der Dialog muss dazu fähig sein.
 Der Referenzierende Mietvertrag endet spätestens mit dem referenzierten Mietvertrag.
+Abgelaufene Mietverträge werden im Dialog nicht mehr zur Referenz angeboten (Seeder und API dürfen sie für Altdaten weiter referenzieren).
+Ist eine Mieteinheit gewählt, zeigt der Dialog nur Mieter, die ihr zugewiesen werden können (Gruppe ihrer Verwaltungsgruppe); vor der Auswahl alle sichtbaren.
 
 
 ### Erstellung einer Rechnung

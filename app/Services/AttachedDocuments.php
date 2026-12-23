@@ -75,6 +75,41 @@ final class AttachedDocuments
     }
 
     /**
+     * Kopiert die Dokumente von $from zu $to, jedes mit einer eigenen Datei – das Löschen
+     * des einen Eintrags darf die Dateien des anderen nicht entfernen. Ein Dokument mit
+     * einem Dateinamen, den $to schon hat, bleibt aus (wie bei attachPath()); ebenso
+     * eines, dessen Datei fehlt.
+     *
+     * @return int Anzahl der kopierten Dokumente
+     */
+    public function copyAll(Tenant $from, Tenant $to): int
+    {
+        if ($from->is($to)) {
+            return 0;
+        }
+
+        $existingNames = $to->documents()->pluck('original_name')->all();
+        $copied = 0;
+
+        foreach ($from->documents()->orderBy('id')->get() as $document) {
+            if (in_array($document->original_name, $existingNames, true)) {
+                continue;
+            }
+
+            $path = FileStorage::duplicate($document->file_path);
+            if ($path === null) {
+                continue;
+            }
+
+            $to->documents()->create(['file_path' => $path, 'original_name' => $document->original_name]);
+            $existingNames[] = $document->original_name;
+            $copied++;
+        }
+
+        return $copied;
+    }
+
+    /**
      * Löscht Datei und Datensatz eines Dokuments.
      */
     public function remove(LeaseDocument|TenantDocument $document): void

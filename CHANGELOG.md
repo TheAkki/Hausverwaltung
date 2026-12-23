@@ -10,6 +10,15 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Mieter kopieren und verschieben:** Die Detailseite eines Mieters bietet „In andere
+  Gruppe kopieren“ (optional mit Dokumenten) und „In andere Gruppe verschieben“ – das
+  Verschieben nur, solange der Mieter keinem Mietvertrag zugeordnet ist. Ebenso über die
+  REST-API (`POST /api/tenants/{id}/copy`, `…/move`) und den Python-Client
+  (`copy_tenant`, `move_tenant`). Mit Mietvertrag ist die Gruppe auch beim Bearbeiten
+  gesperrt.
+- **Neuer Mietvertrag:** Abgelaufene Mietverträge werden nicht mehr zur Referenz
+  angeboten, und nach der Wahl der Mieteinheit stehen nur noch Mieter zur Wahl, die ihr
+  zugewiesen werden können.
 - **Sortierbare Tabellen:** Die Übersicht aller Rechnungen und die Übersicht der
   Saldenbuchungen lassen sich per Klick auf einen Spaltenkopf auf- und absteigend
   sortieren. Bei den Rechnungen gilt die Sortierung über alle Seiten und bleibt bei Suche

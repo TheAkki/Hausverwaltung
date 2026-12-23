@@ -88,9 +88,11 @@
 
                     <div data-assignment-panel="tenants" class="{{ old('assignment_mode', 'tenants') === 'reference' ? 'hidden' : '' }}">
                         <x-input-label for="tenant_ids" :value="__('Mieter')" />
-                        <select id="tenant_ids" name="tenant_ids[]" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" multiple>
+                        {{-- Nur passende Mieter zeigen, sobald eine Mieteinheit gewählt ist (resources/js/tenant-group-filter.js). --}}
+                        <select id="tenant_ids" name="tenant_ids[]" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" multiple
+                            @isset($tenantGroupByRentalUnit) data-tenant-filter-for="rental_unit_id" data-tenant-group-map="{{ json_encode((object) $tenantGroupByRentalUnit) }}" @endisset>
                             @foreach ($tenants as $tenant)
-                                <option value="{{ $tenant->id }}" @selected(in_array($tenant->id, old('tenant_ids', [])))>{{ $tenant->fullName() }}</option>
+                                <option value="{{ $tenant->id }}" data-user-group-id="{{ $tenant->user_group_id }}" @selected(in_array($tenant->id, old('tenant_ids', [])))>{{ $tenant->fullName() }}</option>
                             @endforeach
                         </select>
                         <p class="text-xs text-gray-500 mt-1">{{ __('Strg/Cmd gedrückt halten, um mehrere Mieter auszuwählen.') }}</p>

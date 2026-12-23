@@ -1,10 +1,21 @@
+@php
+    // Mit Mietvertrag bleibt die Gruppe fest (TenantGroupChangeAllowed); ein gesperrtes
+    // <select> wird nicht gesendet, daher geht der Wert über das versteckte Feld mit.
+    $groupLocked = $groupLocked ?? false;
+@endphp
 <div>
     <x-input-label for="user_group_id" :value="__('Benutzergruppe')" />
-    <select id="user_group_id" name="user_group_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" required>
+    @if ($groupLocked)
+        <input type="hidden" name="user_group_id" value="{{ $tenant->user_group_id }}">
+    @endif
+    <select id="user_group_id" @unless ($groupLocked) name="user_group_id" @endunless class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" required @disabled($groupLocked) data-group-locked="{{ $groupLocked ? 'true' : 'false' }}">
         @foreach ($userGroups as $userGroup)
             <option value="{{ $userGroup->id }}" @selected(old('user_group_id', $tenant->user_group_id ?? '') == $userGroup->id)>{{ $userGroup->name }}</option>
         @endforeach
     </select>
+    @if ($groupLocked)
+        <p class="text-xs text-gray-500 mt-1">{{ __('Der Mieter ist einem Mietvertrag zugeordnet; seine Gruppe lässt sich nicht mehr ändern. Auf der Detailseite kannst du ihn in eine andere Gruppe kopieren.') }}</p>
+    @endif
     <x-input-error :messages="$errors->get('user_group_id')" class="mt-2" />
 </div>
 

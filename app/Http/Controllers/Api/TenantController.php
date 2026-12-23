@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CopyTenantRequest;
+use App\Http\Requests\MoveTenantRequest;
 use App\Models\Tenant;
+use App\Rules\TenantGroupChangeAllowed;
 use App\Rules\ValidIban;
+use App\Services\GroupOwnership\TenantGroupTransfer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,9 +53,30 @@ class TenantController extends Controller
         return response()->json($tenant);
     }
 
+    /**
+     * Mieter in eine andere eigene Gruppe kopieren, optional mit Dokumenten
+     * („with_documents“): 201 mit der Kopie, 200 mit dem schon vorhandenen gleichen
+     * Mieter (fehlende Dokumente ergänzt).
+     */
+    public function copy(CopyTenantRequest $request, Tenant $tenant, TenantGroupTransfer $transfer): JsonResponse
+    {
+        $result = $transfer->copy($tenant, $request->targetGroupId(), $request->withDocuments());
+
+        return response()->json($result['tenant']->load('documents'), $result['created'] ? 201 : 200);
+    }
+
+    /**
+     * Mieter samt Dokumenten in eine andere eigene Gruppe verschieben; 422, solange er
+     * einem Mietvertrag zugeordnet ist.
+     */
+    public function move(MoveTenantRequest $request, Tenant $tenant, TenantGroupTransfer $transfer): JsonResponse
+    {
+        return response()->json($transfer->move($tenant, $request->targetGroupId())->load('documents'));
+    }
+
     public function update(Request $request, Tenant $tenant): JsonResponse
     {
-        $validated = $this->validated($request);
+        $validated = $this->validated($request, $tenant);
 
         abort_unless($request->user()->canWriteGroup($validated['user_group_id']), 403);
 
@@ -68,12 +93,14 @@ class TenantController extends Controller
     }
 
     /**
+     * Ohne $tenant (Anlegen) entfällt die Prüfung des Gruppenwechsels.
+     *
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Tenant $tenant = null): array
     {
         return $request->validate([
-            'user_group_id' => ['required', 'exists:groups,id'],
+            'user_group_id' => ['required', 'exists:groups,id', ...($tenant !== null ? [new TenantGroupChangeAllowed($tenant)] : [])],
             'salutation' => ['nullable', 'in:Herr,Frau'],
             'last_name' => ['required', 'string', 'max:255'],
             'first_name' => ['nullable', 'string', 'max:255'],

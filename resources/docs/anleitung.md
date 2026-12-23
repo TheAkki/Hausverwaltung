@@ -45,6 +45,7 @@ Vermietest du ein Haus gemeinsam mit anderen, legst du dafür eine eigene Gruppe
 
 - **Mieter, Rechnungssteller und eigene Kategorien gehören zur Gruppe ihrer Verwaltungsgruppe.** Lege sie gleich in der gemeinsamen Gruppe an. Mieter oder Rechnungssteller aus deiner persönlichen Gruppe lassen sich dort nicht verwenden – die Anwendung meldet das am betroffenen Feld.
 - **Rechnungssteller kopieren:** Brauchst du denselben Rechnungssteller in zwei Gruppen, kopiere ihn auf seiner Detailseite mit „In andere Gruppe kopieren“ – samt Kundenaccounts.
+- **Mieter kopieren oder verschieben:** Auf der Detailseite eines Mieters legst du mit „In andere Gruppe kopieren“ eine Kopie in einer anderen Gruppe an; mit „Dokumente mitkopieren“ bekommt sie eigene Kopien seiner Dokumente. Gibt es dort schon einen Mieter mit gleichem Namen und gleicher Anschrift, wird dieser verwendet (fehlende Dokumente werden ergänzt). „In andere Gruppe verschieben“ nimmt den Mieter samt Dokumenten ganz in die andere Gruppe mit – aber nur, solange er keinem Mietvertrag zugeordnet ist. Danach ist auch im Bearbeiten-Formular die Gruppe gesperrt.
 - **Gruppe wechseln:** Ordnest du eine Verwaltungsgruppe einer anderen Gruppe zu, ziehen ihre Mieter, Rechnungssteller und Kategorien mit um. Was auch eine andere Verwaltungsgruppe verwendet, wird kopiert. Die Standardvorlage der Abrechnung wird in die neue Gruppe kopiert. Nach dem Speichern zeigt die Seite, was verschoben und was kopiert wurde.
 - **Kategorienamen** sind je Gruppe eindeutig; „Lohnkosten“ darf es also in deiner persönlichen und in der gemeinsamen Gruppe geben.
 
@@ -69,6 +70,7 @@ Die **Mieteinnahmen**-Tabelle lässt sich zwischen drei Gruppierungen umschalten
 ## Mieter und Mietverträge
 
 - Unter **Mieter** verwaltest du Namen, Anschrift sowie optional Firma, E-Mail, Handynummer und IBAN/BIC der Mietparteien. Die Liste ist nach der Gruppe gegliedert, in der die Mieter angelegt sind; jede Gruppe zeigt ihre Anzahl.
+- Beim **Neuen Mietvertrag** stehen nur Mieter zur Wahl, die der gewählten Mieteinheit zugewiesen werden können (die Gruppe ihrer Verwaltungsgruppe). Wählst du die Mieteinheit erst im Dialog, passt sich die Liste an, sobald sie gewählt ist; ein unpassender, schon markierter Mieter wird dabei abgewählt. Zum Referenzieren werden abgelaufene Mietverträge nicht mehr angeboten.
 - Auf der Detailseite eines Mieters hinterlegst du unter **Dokumente** beliebig viele Dateien (z. B. Selbstauskunft oder Ausweiskopie; PDF, Word oder Bild bis 32 MB). Nur Mitglieder der Gruppe des Mieters können sie öffnen; wird der Mieter gelöscht, verschwinden auch seine Dokumente.
 - Ein **Mietvertrag** verbindet eine Mieteinheit mit einem oder mehreren Mietern. Er hat ein Startdatum, optional ein Enddatum, sowie eine Mietanpassungsart (Fix, Staffel oder Index). Zusätzlich können Kaution, Mindestlaufzeit, Kündigungsfrist und freie Notizen hinterlegt werden.
 - Beim Anlegen eines Mietvertrags über den Dialog **Mietvertrag erstellen** sind die Felder umso stärker vorbelegt und schreibgeschützt, je konkreter der Ausgangspunkt ist (z. B. direkt aus einer Mieteinheit heraus).

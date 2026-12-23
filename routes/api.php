@@ -179,6 +179,8 @@ Route::name('api.')->group(function () {
         Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
 
         Route::post('/tenants/{tenant}/documents', [TenantDocumentController::class, 'store'])->name('tenants.documents.store');
+        Route::post('/tenants/{tenant}/copy', [TenantController::class, 'copy'])->name('tenants.copy');
+        Route::post('/tenants/{tenant}/move', [TenantController::class, 'move'])->name('tenants.move');
         Route::get('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'show'])->name('tenant-documents.show');
         Route::delete('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'destroy'])->name('tenant-documents.destroy');
 

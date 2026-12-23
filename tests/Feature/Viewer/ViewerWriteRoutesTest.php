@@ -34,9 +34,10 @@ class ViewerWriteRoutesTest extends TestCase
         'email/verification-notification', 'password', 'profile', 'profile/theme', 'profile/api-tokens',
         'profile/api-tokens/{tokenId}', 'themes', 'themes/{theme}', 'users', 'users/{user}', 'groups',
         'backup/import', 'backup/export', 'backup/export-full', 'billing-templates/{billingTemplate}/duplicate', 'invoice-issuers/{invoiceIssuer}/copy',
+        'tenants/{tenant}/copy',
         'api/login', 'api/logout', 'api/tokens', 'api/tokens/{tokenId}', 'api/users', 'api/users/{user}',
         'api/users/{user}/tokens', 'api/users/{user}/tokens/{tokenId}', 'api/groups', 'api/backup',
-        'api/invoice-issuers/{invoiceIssuer}/copy',
+        'api/invoice-issuers/{invoiceIssuer}/copy', 'api/tenants/{tenant}/copy',
     ];
 
     /**

@@ -5,10 +5,13 @@
 namespace Tests\Feature\Viewer;
 
 use App\Enums\GroupRole;
+use App\Http\Requests\CopyTenantRequest;
+use App\Http\Requests\MoveTenantRequest;
 use App\Models\BillingTemplate;
 use App\Models\InvoiceIssuer;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
+use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ViewerFixtures;
@@ -107,6 +110,29 @@ class ViewerTargetGroupTest extends TestCase
         $this->actingAs($this->viewer)->post(route('invoice-issuers.copy', $this->records['invoiceIssuer']), ['user_group_id' => $this->viewer->personalGroup()->id])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, InvoiceIssuer::where('user_group_id', $this->viewer->personalGroup()->id)->where('name', 'Stadtwerke')->count());
+    }
+
+    // KI-generiert
+    public function test_a_tenant_cannot_be_copied_or_moved_into_the_viewer_group_but_copied_out_of_it(): void
+    {
+        $ownTenant = Tenant::create([
+            'user_group_id' => $this->viewer->personalGroup()->id, 'last_name' => 'Eigen', 'street' => 'A', 'postal_code' => '1', 'city' => 'B',
+        ]);
+
+        $this->actingAs($this->viewer)->post(route('tenants.copy', $ownTenant), ['user_group_id' => $this->sharedGroup->id])
+            ->assertSessionHasErrorsIn(CopyTenantRequest::ERROR_BAG, 'user_group_id');
+        $this->actingAs($this->viewer)->post(route('tenants.move', $ownTenant), ['user_group_id' => $this->sharedGroup->id])
+            ->assertSessionHasErrorsIn(MoveTenantRequest::ERROR_BAG, 'user_group_id');
+        $this->actingAs($this->viewer)->post(route('tenants.move', $this->records['tenant']), ['user_group_id' => $this->viewer->personalGroup()->id])
+            ->assertForbidden();
+        $this->assertSame(0, Tenant::where('user_group_id', $this->sharedGroup->id)->where('last_name', 'Eigen')->count());
+
+        $this->actingAs($this->viewer)->post(route('tenants.copy', $this->records['tenant']), ['user_group_id' => $this->viewer->personalGroup()->id])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, Tenant::where('user_group_id', $this->viewer->personalGroup()->id)->where('last_name', $this->records['tenant']->last_name)->count());
+
+        $this->actingAs($this->viewer)->get(route('tenants.show', $this->records['tenant']))->assertOk()
+            ->assertDontSee('data-move-form', false)->assertSee('data-copy-form', false);
     }
 
     public function test_the_issuer_page_offers_only_writable_copy_targets(): void

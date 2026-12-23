@@ -1060,5 +1060,19 @@
     "oder AfA-Satz in Prozent": "or depreciation rate in percent",
     "Der Abgang darf nicht vor dem Anschaffungsdatum liegen.": "The disposal must not be before the acquisition date.",
     "Rechnung löschen": "Delete invoice",
-    "Rechnung samt Zahlungen und Belegen wirklich löschen?": "Really delete this invoice including its payments and receipts?"
+    "Rechnung samt Zahlungen und Belegen wirklich löschen?": "Really delete this invoice including its payments and receipts?",
+    "Der Mieter ist einem Mietvertrag zugeordnet und kann deshalb nicht in eine andere Gruppe verschoben werden. Kopiere ihn stattdessen.": "The tenant is assigned to a lease and therefore cannot be moved to another group. Copy them instead.",
+    "Der Mieter gehört bereits zu dieser Gruppe.": "The tenant already belongs to this group.",
+    "Der Mieter wurde in die Gruppe „:group“ verschoben.": "The tenant was moved to the group “:group”.",
+    "Der Mieter wurde mit seinen Dokumenten in diese Gruppe kopiert.": "The tenant was copied into this group together with their documents.",
+    "Der Mieter wurde in diese Gruppe kopiert.": "The tenant was copied into this group.",
+    "Den Mieter gab es in dieser Gruppe schon; fehlende Dokumente wurden ergänzt.": "The tenant already existed in this group; missing documents were added.",
+    "Den Mieter gab es in dieser Gruppe schon.": "The tenant already existed in this group.",
+    "Der Mieter ist einem Mietvertrag zugeordnet; seine Gruppe lässt sich nicht mehr ändern. Auf der Detailseite kannst du ihn in eine andere Gruppe kopieren.": "The tenant is assigned to a lease; their group can no longer be changed. On the detail page you can copy them into another group.",
+    "In andere Gruppe verschieben": "Move to another group",
+    "Der Mieter wechselt mit seinen Dokumenten in die gewählte Gruppe und ist in dieser Gruppe nicht mehr vorhanden.": "The tenant moves to the selected group together with their documents and is no longer part of this group.",
+    "Mieter wirklich in die gewählte Gruppe verschieben?": "Really move the tenant to the selected group?",
+    "Verschieben geht nur, solange der Mieter keinem Mietvertrag zugeordnet ist. Kopiere ihn stattdessen.": "Moving is only possible while the tenant is not assigned to any lease. Copy them instead.",
+    "Legt eine Kopie des Mieters in der gewählten Gruppe an; das Original bleibt unverändert. Gibt es dort schon einen Mieter mit gleichem Namen und gleicher Anschrift, wird dieser verwendet.": "Creates a copy of the tenant in the selected group; the original stays unchanged. If a tenant with the same name and address already exists there, that one is used.",
+    "Dokumente mitkopieren": "Copy documents as well"
 }

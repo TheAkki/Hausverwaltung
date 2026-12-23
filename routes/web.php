@@ -124,6 +124,8 @@ Route::middleware('auth')->group(function () {
     Route::put('/leases/{lease}/document-checks', [LeaseDocumentController::class, 'updateChecks'])->name('leases.document-checks.update');
     Route::delete('/lease-documents/{leaseDocument}', [LeaseDocumentController::class, 'destroy'])->name('lease-documents.destroy');
     Route::post('/tenants/{tenant}/documents', [TenantDocumentController::class, 'store'])->name('tenants.documents.store');
+    Route::post('/tenants/{tenant}/copy', [TenantController::class, 'copy'])->name('tenants.copy');
+    Route::post('/tenants/{tenant}/move', [TenantController::class, 'move'])->name('tenants.move');
     Route::delete('/tenant-documents/{tenantDocument}', [TenantDocumentController::class, 'destroy'])->name('tenant-documents.destroy');
 
     // Hochgeladene Dateien nur mit Berechtigungsprüfung (nicht öffentliche Disk).
