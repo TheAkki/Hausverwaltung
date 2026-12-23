@@ -190,6 +190,8 @@ class ViewerWriteRoutesTest extends TestCase
             'billing_interval_id' => $r['billingInterval']->id, 'cost_category_id' => $r['costCategory']->id, 'amount' => 1,
         ];
         $claim = ['lease_id' => $r['lease']->id, 'billing_interval_id' => $r['billingInterval']->id, 'date' => $start, 'amount' => 5];
+        // KI-generiert
+        $specialAdvance = ['lease_id' => $r['lease']->id, 'billing_interval_id' => $r['billingInterval']->id, 'date' => $start, 'amount' => 5];
         $lease = [
             'rental_unit_id' => $r['vacantUnit']->id, 'start_date' => $start, 'rent_adjustment_type' => 'fixed', 'cold_rent' => 300,
             'tenant_ids' => [$r['tenant']->id], 'assignment_mode' => 'tenants',
@@ -226,6 +228,7 @@ class ViewerWriteRoutesTest extends TestCase
             'lease-intervals' => $leaseInterval, 'api/lease-intervals' => $leaseInterval,
             'billing-intervals' => $billingInterval, 'api/billing-intervals' => $billingInterval,
             'settlement-claims' => $claim, 'api/settlement-claims' => $claim,
+            'special-advance-payments' => $specialAdvance, 'api/special-advance-payments' => $specialAdvance,
             'invoice-issuers' => $issuer, 'api/invoice-issuers' => $issuer,
             'invoice-issuer-accounts' => $issuerAccount, 'api/invoice-issuer-accounts' => $issuerAccount,
             'invoices' => $invoice, 'api/invoices' => $invoice,

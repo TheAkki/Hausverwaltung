@@ -39,6 +39,9 @@ final class AccountLedger
     /** Gebuchte Forderung (Konzept.md "### Buchungen", "Forderung-*"). */
     public const TYPE_SETTLEMENT_CLAIM = 'settlement_claim';
 
+    /** Gebuchte Sondervorauszahlung (SpecialAdvancePayment). */
+    public const TYPE_SPECIAL_ADVANCE = 'special_advance';
+
     public const TYPE_TRANSFER_IN = 'transfer_in';
 
     public const TYPE_TRANSFER_OUT = 'transfer_out';
@@ -64,12 +67,13 @@ final class AccountLedger
     /** Reihenfolge der regulären Buchungen eines Tages untereinander. */
     private const TYPE_RANK = [
         self::TYPE_RENT => 0,
-        self::TYPE_SETTLEMENT_CLAIM => 1,
-        self::TYPE_TRANSFER_IN => 2,
-        self::TYPE_EXTERNAL_REPAYMENT => 3,
-        self::TYPE_LOAN_REPAYMENT => 4,
-        self::TYPE_INVOICE_PAYMENT => 5,
-        self::TYPE_TRANSFER_OUT => 6,
+        self::TYPE_SPECIAL_ADVANCE => 1,
+        self::TYPE_SETTLEMENT_CLAIM => 2,
+        self::TYPE_TRANSFER_IN => 3,
+        self::TYPE_EXTERNAL_REPAYMENT => 4,
+        self::TYPE_LOAN_REPAYMENT => 5,
+        self::TYPE_INVOICE_PAYMENT => 6,
+        self::TYPE_TRANSFER_OUT => 7,
     ];
 
     private const DATE_LENGTH = 10;
@@ -92,6 +96,7 @@ final class AccountLedger
         $this->collectInvoicePayments($ids, $raw);
         $this->collectRentPayments($ids, $raw);
         $this->collectSettlementClaims($ids, $raw);
+        $this->collectBookedRows('special_advance_payments', self::TYPE_SPECIAL_ADVANCE, $ids, $raw);
         $this->collectTransfers($ids, $raw);
         $this->collectBalanceBookings($ids, $raw);
         $this->collectLoanRepayments($ids, $raw);
@@ -212,13 +217,25 @@ final class AccountLedger
      */
     private function collectSettlementClaims(array $ids, array &$raw): void
     {
-        $rows = DB::table('settlement_claims')
+        $this->collectBookedRows('settlement_claims', self::TYPE_SETTLEMENT_CLAIM, $ids, $raw);
+    }
+
+    /**
+     * Gebuchte Zeilen einer Tabelle mit account_id, booking_date und amount (Forderungen,
+     * Sondervorauszahlungen): zählen am Buchungsdatum mit ihrem Betrag.
+     *
+     * @param  list<int>  $ids
+     * @param  array<int, list<array<string, mixed>>>  $raw
+     */
+    private function collectBookedRows(string $table, string $type, array $ids, array &$raw): void
+    {
+        $rows = DB::table($table)
             ->whereIn('account_id', $ids)
             ->whereNotNull('booking_date')
             ->get(['account_id', 'id', 'booking_date', 'amount']);
 
         foreach ($rows as $row) {
-            $raw[$row->account_id][] = $this->regular($row->booking_date, self::TYPE_SETTLEMENT_CLAIM, $row->id, (float) $row->amount);
+            $raw[$row->account_id][] = $this->regular($row->booking_date, $type, $row->id, (float) $row->amount);
         }
     }
 

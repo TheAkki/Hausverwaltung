@@ -9,6 +9,7 @@ use App\Models\BillingTemplateImage;
 use App\Models\InvoiceReceipt;
 use App\Models\LeaseDocument;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Models\TenantDocument;
 use App\Support\FileStorage;
 use Illuminate\Http\Request;
@@ -71,6 +72,13 @@ class FileDownloadController extends Controller
         $this->authorize('view', $settlementClaim);
 
         return FileStorage::response($settlementClaim->file_path, $settlementClaim->file_original_name, $request->boolean(self::INLINE));
+    }
+
+    public function specialAdvancePayment(Request $request, SpecialAdvancePayment $specialAdvancePayment): StreamedResponse
+    {
+        $this->authorize('view', $specialAdvancePayment);
+
+        return FileStorage::response($specialAdvancePayment->file_path, $specialAdvancePayment->file_original_name, $request->boolean(self::INLINE));
     }
 
     public function accountTransfer(Request $request, AccountTransfer $accountTransfer): StreamedResponse

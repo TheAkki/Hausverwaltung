@@ -12,6 +12,7 @@ use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\RentPayment;
 use App\Models\SettlementClaim;
+use App\Services\BillingBalance;
 use App\Services\BillingCostAllocationService;
 use App\Services\BillingStatementLeaseResolver;
 use App\Services\GroupOwnership\ManagementGroupCostables;
@@ -40,10 +41,12 @@ use InvalidArgumentException;
  *   heute (z. B. die geplanten Termine einer Wiederholung ohne Ende) zählen erst ab
  *   ihrer Fälligkeit.
  * - Einnahmen (gebucht + offen), je abgerechnetem Mietvertrag: gebucht sind die gebuchten
- *   Betriebskostenvorauszahlungen des abgerechneten Zeitraums und die Forderungen
- *   (Nach-/Rückzahlungen) mit Buchungsdatum; offen die Forderungen ohne
- *   Buchungsdatum – ist für einen Mietvertrag noch keine Forderung erfasst, der berechnete
- *   Saldo seiner Abrechnung, sobald der Abrechnungszeitraum zu Ende ist. Für Leerstände zählen nur ihre erfassten Forderungen.
+ *   Betriebskostenvorauszahlungen des abgerechneten Zeitraums samt den gebuchten
+ *   Sondervorauszahlungen des Intervalls und die Forderungen (Nach-/Rückzahlungen) mit
+ *   Buchungsdatum; offen die Forderungen ohne Buchungsdatum – ist für einen Mietvertrag
+ *   noch keine Forderung erfasst, das berechnete Ergebnis seiner Abrechnung
+ *   (BillingBalance), sobald der Abrechnungszeitraum zu Ende ist. Offene
+ *   Sondervorauszahlungen zählen nicht. Für Leerstände zählen nur ihre erfassten Forderungen.
  * - Differenz Ausgaben − Einnahmen: was beim Vermieter bleibt (Leerstand, nicht umgelegte Kosten,
  *   fehlende Vorauszahlungen).
  * - Durchschnittliche Betriebskosten je m² Wohnfläche (abrechnungsrelevante Mieteinheiten)
@@ -257,14 +260,15 @@ final class BillingStatistics
                 $managementGroup, $managementUnit, $entry['rentalUnit'], $entry['lease'], $billingInterval,
                 $entry['periodStart'], $entry['periodEnd'], $precomputed,
             );
-            $openClaims = round($allocated['total'] - $entry['totalUtilityAdvance'], MONEY_DECIMALS);
+            $openClaims = BillingBalance::result($allocated['total'], $entry);
         }
 
         return [
             'label' => "{$entry['tenantNames']} – {$entry['rentalUnit']->label()}",
             'managementUnit' => $unitLabel,
             'vacancy' => false,
-            'advances' => $this->bookedAdvances($entry['absorbedLeases'], $entry['periodStart'], $entry['periodEnd']),
+            // Gebuchte Sondervorauszahlungen des Intervalls sind ebenfalls Vorauszahlungen.
+            'advances' => round($this->bookedAdvances($entry['absorbedLeases'], $entry['periodStart'], $entry['periodEnd']) + $entry['totalSpecialAdvance'], MONEY_DECIMALS),
             'bookedClaims' => $this->sumClaims($claims, open: false),
             'openClaims' => abs($openClaims) < self::ZERO_TOLERANCE ? 0.0 : $openClaims,
             'calculated' => $calculated,

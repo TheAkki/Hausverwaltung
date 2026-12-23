@@ -26,6 +26,7 @@ return [
         'tenant_documents' => 'tenant-documents',
         'billing_template_images' => 'billing-template-images',
         'settlement_claims' => 'settlement-claims',
+        'special_advance_payments' => 'special-advance-payments',
         'account_transfers' => 'account-transfers',
         'account_external_repayments' => 'external-repayments',
     ],

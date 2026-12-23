@@ -556,8 +556,9 @@ class FinancialOverviewService
      * Jahr, gruppiert nach der Etage der jeweiligen Mieteinheit (Erdgeschoss, 1./2./3.
      * OG, >3. OG), zusammen mit der Summe der in diesem Jahr gestellten
      * Betriebskostennachzahlungen/-rückzahlungen (SettlementClaim, positiv =
-     * Nachzahlung, negativ = Rückzahlung) je Mietvertrag. Erwartet
-     * leaseIntervals.rentPayments und settlementClaims bereits geladen.
+     * Nachzahlung, negativ = Rückzahlung) je Mietvertrag. Gebuchte Sondervorauszahlungen
+     * zählen zu den Betriebskostenvorauszahlungen. Erwartet leaseIntervals.rentPayments,
+     * settlementClaims und specialAdvancePayments bereits geladen.
      *
      * @param  Collection<int, Lease>  $leases
      * @return array{
@@ -595,12 +596,16 @@ class FinancialOverviewService
                 : [];
 
             $rent = array_sum(array_column($months, 'rent'));
-            $utility = array_sum(array_column($months, 'utility'));
+            // Gebuchte Sondervorauszahlungen zählen im Jahr ihres Buchungsdatums zu den
+            // Betriebskostenvorauszahlungen.
+            $utility = array_sum(array_column($months, 'utility')) + (float) $lease->specialAdvancePayments
+                ->filter(fn ($payment) => $payment->booking_date !== null && $payment->booking_date->year === $year)
+                ->sum('amount');
             $settlement = (float) $lease->settlementClaims
                 ->filter(fn ($claim) => $claim->booking_date !== null && $claim->booking_date->year === $year)
                 ->sum('amount');
 
-            if ($months === [] && $settlement === 0.0) {
+            if ($months === [] && $settlement === 0.0 && $utility === 0.0) {
                 continue;
             }
 

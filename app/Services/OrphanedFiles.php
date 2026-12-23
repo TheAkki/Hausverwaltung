@@ -32,6 +32,7 @@ final class OrphanedFiles
         'lease_documents' => ['file_path'],
         'tenant_documents' => ['file_path'],
         'settlement_claims' => ['file_path'],
+        'special_advance_payments' => ['file_path'],
         'account_transfers' => ['file_path'],
         'account_external_repayments' => ['file_path'],
         'billing_templates' => ['header_image_path', 'footer_image_path'],

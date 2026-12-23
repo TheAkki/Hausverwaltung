@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\RentPaymentBookingController;
 use App\Http\Controllers\Api\RentPaymentController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SettlementClaimController;
+use App\Http\Controllers\Api\SpecialAdvancePaymentController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\TenantController;
 use App\Http\Controllers\Api\TenantDocumentController;
@@ -182,6 +183,12 @@ Route::name('api.')->group(function () {
         Route::post('/settlement-claims/{settlementClaim}/file', [RecordReceiptController::class, 'storeClaim'])->name('settlement-claims.file.store');
         Route::get('/settlement-claims/{settlementClaim}/file', [RecordReceiptController::class, 'showClaim'])->name('settlement-claims.file.show');
         Route::delete('/settlement-claims/{settlementClaim}/file', [RecordReceiptController::class, 'destroyClaim'])->name('settlement-claims.file.destroy');
+        Route::post('/special-advance-payments', [SpecialAdvancePaymentController::class, 'store'])->name('special-advance-payments.store');
+        Route::put('/special-advance-payments/{specialAdvancePayment}', [SpecialAdvancePaymentController::class, 'update'])->name('special-advance-payments.update');
+        Route::delete('/special-advance-payments/{specialAdvancePayment}', [SpecialAdvancePaymentController::class, 'destroy'])->name('special-advance-payments.destroy');
+        Route::post('/special-advance-payments/{specialAdvancePayment}/file', [RecordReceiptController::class, 'storeSpecialAdvance'])->name('special-advance-payments.file.store');
+        Route::get('/special-advance-payments/{specialAdvancePayment}/file', [RecordReceiptController::class, 'showSpecialAdvance'])->name('special-advance-payments.file.show');
+        Route::delete('/special-advance-payments/{specialAdvancePayment}/file', [RecordReceiptController::class, 'destroySpecialAdvance'])->name('special-advance-payments.file.destroy');
 
         Route::apiResource('billing-templates', BillingTemplateController::class)->parameters(['billing-templates' => 'billingTemplate']);
         Route::post('/billing-templates/{billingTemplate}/header-image', [BillingTemplateController::class, 'storeHeaderImage'])

@@ -157,6 +157,17 @@ class Lease extends Model
     }
 
     /**
+     * Sondervorauszahlungen des Mieters (zusätzliche Betriebskostenvorauszahlungen je
+     * Abrechnungsintervall), siehe SpecialAdvancePayment.
+     *
+     * @return HasMany<SpecialAdvancePayment, $this>
+     */
+    public function specialAdvancePayments(): HasMany
+    {
+        return $this->hasMany(SpecialAdvancePayment::class);
+    }
+
+    /**
      * Mietverträge in Verwaltungsgruppen, in deren Benutzergruppe der Benutzer ist.
      *
      * @param  Builder<Lease>  $query

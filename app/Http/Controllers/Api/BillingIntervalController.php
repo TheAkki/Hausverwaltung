@@ -7,6 +7,7 @@ use App\Models\BillingInterval;
 use App\Models\Cost;
 use App\Models\ManagementGroup;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Rules\DateAfterField;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -116,11 +117,12 @@ class BillingIntervalController extends Controller
         }
 
         $inUse = Cost::where('billing_interval_id', $billingInterval->id)->exists()
-            || SettlementClaim::where('billing_interval_id', $billingInterval->id)->exists();
+            || SettlementClaim::where('billing_interval_id', $billingInterval->id)->exists()
+            || SpecialAdvancePayment::where('billing_interval_id', $billingInterval->id)->exists();
 
         if ($inUse) {
             throw ValidationException::withMessages([
-                'billing_interval' => 'Das Abrechnungsintervall wird noch von Kostenzeilen oder Forderungen verwendet.',
+                'billing_interval' => 'Das Abrechnungsintervall wird noch von Kostenzeilen, Forderungen oder Sondervorauszahlungen verwendet.',
             ]);
         }
     }

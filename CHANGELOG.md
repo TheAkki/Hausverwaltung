@@ -10,6 +10,19 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Sondervorauszahlungen:** Zahlt ein Mieter zusätzlich zu den monatlichen
+  Betriebskostenvorauszahlungen einen Betrag voraus, wird er als Sondervorauszahlung am
+  Mietvertrag erfasst – auf derselben Ebene wie Forderungen, mit Abrechnungsintervall,
+  Konto und Beleg. Gebucht mindert sie das Ergebnis der Betriebskostenabrechnung und zählt
+  in Statistik, Jahresabschluss und Steuerübersicht zu den Vorauszahlungen. In
+  Weboberfläche, API (`/api/special-advance-payments`), Seeder
+  (`Sondervorauszahlung-*` am Mietvertrag unter `Buchungen`), Python-Client
+  (`special_advance_payment()`) und Backup (Version 7).
+- **Korrigierte Betriebskostenabrechnung:** Bereits gebuchte Forderungen desselben
+  Abrechnungsintervalls werden vom Saldo abgezogen. Eine nach einer bezahlten Nachzahlung
+  korrigierte Abrechnung zeigt Ergebnis, bereits Gezahltes und nur die offene Differenz.
+  Neue Template-Variablen: `result`, `specialAdvancePayments`, `totalSpecialAdvance`,
+  `settledClaims`, `totalSettledClaims`; `balance` ist jetzt der noch offene Betrag.
 - **Abrechnungsintervalle ein- und ausblendbar:** Auf der Seite einer Verwaltungsgruppe
   sind die Abrechnungsintervalle zugeklappt; ein Klick auf die Überschrift zeigt sie.
   Nach dem Anlegen eines Intervalls ist der Bereich geöffnet.

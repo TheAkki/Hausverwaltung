@@ -19,6 +19,7 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Models\Tenant;
 use App\Models\Theme;
 use App\Models\User;
@@ -47,6 +48,7 @@ final class BreadcrumbTrail
     private const RESOURCES = [
         'management-groups' => 'managementGroup', 'management-units' => 'managementUnit', 'rental-units' => 'rentalUnit',
         'leases' => 'lease', 'invoices' => 'invoice', 'invoice-series' => 'invoiceSeries', 'settlement-claims' => 'settlementClaim',
+        'special-advance-payments' => 'specialAdvancePayment',
         'lease-intervals' => 'leaseInterval', 'maintenance-contracts' => 'maintenanceContract', 'accounts' => 'account',
         'account-transfers' => 'accountTransfer', 'balance-bookings' => 'balanceBooking', 'external-repayments' => 'externalRepayment',
         'groups' => 'group', 'invoice-issuers' => 'invoiceIssuer', 'invoice-issuer-accounts' => 'invoiceIssuerAccount',
@@ -73,6 +75,7 @@ final class BreadcrumbTrail
         'lease-intervals' => [['lease_id', Lease::class]],
         'invoices' => [['lease_id', Lease::class]],
         'settlement-claims' => [['lease_id', Lease::class], ['rental_unit_id', RentalUnit::class]],
+        'special-advance-payments' => [['lease_id', Lease::class]],
         'invoice-issuer-accounts' => [['invoice_issuer_id', InvoiceIssuer::class]],
     ];
 
@@ -240,6 +243,7 @@ final class BreadcrumbTrail
             $model instanceof Invoice => [...$this->costableChain($model->costable, 'invoices'), new Breadcrumb($this->dated(__('Rechnung'), $model->invoice_date), route('invoices.show', $model))],
             $model instanceof InvoiceSeries => [...$this->costableChain($model->costable, 'invoice-series'), new Breadcrumb($model->label(), route('invoice-series.show', $model))],
             $model instanceof SettlementClaim => [...$this->chainOf($model->lease ?? $model->rentalUnit), new Breadcrumb($this->dated(__('Forderung'), $model->date))],
+            $model instanceof SpecialAdvancePayment => [...$this->chainOf($model->lease), new Breadcrumb($this->dated(__('Sondervorauszahlung'), $model->date))],
             $model instanceof LeaseInterval => [...$this->chainOf($model->lease), new Breadcrumb($this->dated(__('Mietintervall'), $model->start_date))],
             $model instanceof MaintenanceContract => [...$this->chainOf($model->managementGroup), new Breadcrumb($model->name)],
             $model instanceof Account => [...$this->chainOf($model->managementGroup), new Breadcrumb($model->name, route('accounts.show', $model))],

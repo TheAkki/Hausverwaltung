@@ -6,6 +6,8 @@ use App\Models\BillingInterval;
 use App\Models\Lease;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
+use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -18,24 +20,60 @@ use Illuminate\Support\Collection;
  * absorbs the run of pre-contracts that immediately precede it on the same Mieteinheit –
  * its billed period is extended back over them and their Betriebskostenvorauszahlungen are
  * credited to it (Konzept.md "### Mietvertrag"/"### Mieteinheit").
+ *
+ * Je Eintrag kommen die Sondervorauszahlungen und die gebuchten Forderungen dieses
+ * Abrechnungsintervalls dazu (samt denen der aufgenommenen Vorverträge) – Grundlage für
+ * Ergebnis und offenen Saldo (BillingBalance).
  */
 class BillingStatementLeaseResolver
 {
+    /** Relationen der Verwaltungseinheit, die jeder Eintrag braucht. */
+    private const RELATIONS = ['rentalUnits.leases.tenants', 'rentalUnits.leases.leaseIntervals'];
+
     /**
      * @return Collection<int, array{
      *     lease: Lease, tenants: Collection, tenantNames: string, rentalUnit: RentalUnit,
      *     periodStart: Carbon, periodEnd: Carbon, days: int, currentColdRent: float,
      *     currentUtilityAdvance: float, monthlyUtilityAdvances: Collection<string, array{label: string, amount: float}>,
      *     totalUtilityAdvance: float, otherRents: Collection<int, array{rentalUnit: RentalUnit, coldRent: float, utilityAdvance: float}>,
-     *     absorbedLeases: Collection<int, Lease>
+     *     absorbedLeases: Collection<int, Lease>,
+     *     specialAdvancePayments: Collection<int, SpecialAdvancePayment>, totalSpecialAdvance: float,
+     *     settledClaims: Collection<int, SettlementClaim>, totalSettledClaims: float
      * }>
      */
     public function forInterval(ManagementUnit $managementUnit, BillingInterval $billingInterval): Collection
     {
+        $credits = $this->creditsFor($managementUnit, $billingInterval);
+
         return $this->resolve(
             $managementUnit,
-            fn (Lease $lease, Collection $preContracts, RentalUnit $rentalUnit) => $this->buildEntry($lease, $preContracts, $rentalUnit, $billingInterval, $managementUnit)
+            fn (Lease $lease, Collection $preContracts, RentalUnit $rentalUnit) => $this->buildEntry($lease, $preContracts, $rentalUnit, $billingInterval, $managementUnit, $credits)
         );
+    }
+
+    /**
+     * Sondervorauszahlungen (gebucht und offen) und gebuchte Forderungen aller
+     * Mietverträge der Verwaltungseinheit für dieses Abrechnungsintervall, je
+     * Mietvertrag – mit einer Abfrage je Art statt einer je Mietvertrag.
+     *
+     * @return array{special: Collection<int|string, Collection<int, SpecialAdvancePayment>>, claims: Collection<int|string, Collection<int, SettlementClaim>>}
+     */
+    private function creditsFor(ManagementUnit $managementUnit, BillingInterval $billingInterval): array
+    {
+        $managementUnit->loadMissing(self::RELATIONS);
+        $leaseIds = $managementUnit->rentalUnits->flatMap->leases->pluck('id');
+
+        return [
+            'special' => SpecialAdvancePayment::whereIn('lease_id', $leaseIds)
+                ->where('billing_interval_id', $billingInterval->id)
+                ->orderBy('date')->orderBy('id')
+                ->get()->groupBy('lease_id'),
+            'claims' => SettlementClaim::whereIn('lease_id', $leaseIds)
+                ->where('billing_interval_id', $billingInterval->id)
+                ->whereNotNull('booking_date')
+                ->orderBy('booking_date')->orderBy('id')
+                ->get()->groupBy('lease_id'),
+        ];
     }
 
     /**
@@ -64,7 +102,7 @@ class BillingStatementLeaseResolver
      */
     private function resolve(ManagementUnit $managementUnit, callable $entry): Collection
     {
-        $managementUnit->loadMissing('rentalUnits.leases.tenants', 'rentalUnits.leases.leaseIntervals');
+        $managementUnit->loadMissing(self::RELATIONS);
 
         return $managementUnit->rentalUnits
             ->where('is_relevant_for_billing', true)
@@ -99,9 +137,10 @@ class BillingStatementLeaseResolver
      * Betriebskostenvorauszahlungen are counted.
      *
      * @param  Collection<int, Lease>  $preContracts
+     * @param  array{special: Collection, claims: Collection}  $credits  siehe creditsFor()
      * @return array<string, mixed>|null
      */
-    private function buildEntry(Lease $lease, Collection $preContracts, RentalUnit $rentalUnit, BillingInterval $billingInterval, ManagementUnit $managementUnit): ?array
+    private function buildEntry(Lease $lease, Collection $preContracts, RentalUnit $rentalUnit, BillingInterval $billingInterval, ManagementUnit $managementUnit, array $credits): ?array
     {
         $absorbedLeases = $preContracts->concat([$lease]);
         $period = $this->period($lease, $preContracts, $billingInterval);
@@ -113,6 +152,8 @@ class BillingStatementLeaseResolver
         [$start, $end] = $period;
         $current = $lease->currentLeaseInterval();
         $monthlyUtilityAdvances = $this->monthlyUtilityAdvances($absorbedLeases, $start, $end);
+        $specialAdvancePayments = $this->creditsOf($credits['special'], $absorbedLeases)->sortBy(fn (SpecialAdvancePayment $p) => $p->date->timestamp)->values();
+        $settledClaims = $this->creditsOf($credits['claims'], $absorbedLeases)->sortBy(fn (SettlementClaim $c) => $c->booking_date->timestamp)->values();
 
         return [
             'lease' => $lease,
@@ -130,7 +171,25 @@ class BillingStatementLeaseResolver
             // Der Mietvertrag samt aufgenommenen Vorverträgen – deren gebuchte
             // Vorauszahlungen und Forderungen zählen mit (Statistik, BillingStatistics).
             'absorbedLeases' => $absorbedLeases,
+            // Alle Sondervorauszahlungen des Intervalls; ins Ergebnis zählen nur die gebuchten.
+            'specialAdvancePayments' => $specialAdvancePayments,
+            'totalSpecialAdvance' => round((float) $specialAdvancePayments->reject->isOpen()->sum('amount'), MONEY_DECIMALS),
+            // Bereits gebuchte Nach-/Rückzahlungen des Intervalls, vom Ergebnis abgezogen.
+            'settledClaims' => $settledClaims,
+            'totalSettledClaims' => round((float) $settledClaims->sum('amount'), MONEY_DECIMALS),
         ];
+    }
+
+    /**
+     * Die Einträge der aufgenommenen Mietverträge aus einer je Mietvertrag gruppierten Liste.
+     *
+     * @param  Collection<int|string, Collection<int, mixed>>  $byLease
+     * @param  Collection<int, Lease>  $leases
+     * @return Collection<int, mixed>
+     */
+    private function creditsOf(Collection $byLease, Collection $leases): Collection
+    {
+        return $leases->flatMap(fn (Lease $lease) => $byLease->get($lease->id, collect()));
     }
 
     /**

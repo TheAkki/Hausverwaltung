@@ -338,6 +338,96 @@
                 </div>
             </div>
 
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_SPECIAL_ADVANCES }}">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-semibold">{{ __('Sondervorauszahlungen') }}</h3>
+                    @if ($canEdit)
+                        <a href="{{ route('special-advance-payments.create', ['lease_id' => $lease->id]) }}" class="text-sm text-gray-600 hover:underline">
+                            {{ __('Neue Sondervorauszahlung') }}
+                        </a>
+                    @endif
+                </div>
+                @php
+                    $specialAdvancePayments = $lease->specialAdvancePayments->sortByDesc('date')->values();
+                @endphp
+                <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="text-gray-600">
+                        <tr>
+                            <th class="py-2">{{ __('Datum') }}</th>
+                            <th class="py-2">{{ __('Abrechnungsintervall') }}</th>
+                            <th class="py-2">{{ __('Betrag') }}</th>
+                            <th class="py-2">{{ __('Buchungsdatum') }}</th>
+                            <th class="py-2">{{ __('Status') }}</th>
+                            <th class="py-2">{{ __('Notiz') }}</th>
+                            <th class="py-2">{{ __('Beleg') }}</th>
+                            <th class="py-2"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        @forelse ($specialAdvancePayments as $payment)
+                            <tr>
+                                <td class="py-2">
+                                    @if ($canEdit)
+                                        <a href="{{ route('special-advance-payments.edit', $payment) }}" class="hover:underline">{{ $payment->date->format('d.m.Y') }}</a>
+                                    @else
+                                        {{ $payment->date->format('d.m.Y') }}
+                                    @endif
+                                </td>
+                                <td class="py-2">{{ $payment->billingInterval->start_date->format('d.m.Y') }} &ndash; {{ $payment->billingInterval->end_date->format('d.m.Y') }}</td>
+                                <td class="py-2 whitespace-nowrap">{{ euro($payment->amount) }} €</td>
+                                @if (! $canEdit)
+                                <td class="py-2">{{ optional($payment->booking_date)->format('d.m.Y') ?? '–' }}</td>
+                                <td class="py-2">
+                                    @if ($payment->isOpen())
+                                        <span class="text-red-600">{{ __('Offen') }}</span>
+                                    @else
+                                        <span class="text-green-700">{{ __('Gebucht') }}</span>
+                                    @endif
+                                </td>
+                                @else
+                                <td class="py-2">
+                                    <form method="POST" action="{{ route('special-advance-payments.update', $payment) }}" class="flex items-center gap-2">
+                                        @csrf
+                                        <x-return-section :name="\App\Support\PageSection::LEASE_SPECIAL_ADVANCES" />
+                                        @method('PUT')
+                                        <input type="hidden" name="billing_interval_id" value="{{ $payment->billing_interval_id }}">
+                                        <input type="hidden" name="date" value="{{ $payment->date->toDateString() }}">
+                                        <input type="hidden" name="amount" value="{{ $payment->amount }}">
+                                        <input type="date" name="booking_date" value="{{ ($payment->booking_date ?? $payment->date)->toDateString() }}" class="border-gray-300 rounded-md shadow-sm text-sm {{ $payment->isOpen() ? 'text-gray-400' : '' }}" @if (! $payment->isOpen()) onchange="this.form.submit()" @endif>
+                                </td>
+                                <td class="py-2">
+                                    @if ($payment->isOpen())
+                                        <button type="submit" class="text-red-600 hover:underline">{{ __('Offen – Buchen') }}</button>
+                                    @else
+                                        <span class="text-green-700">{{ __('Gebucht') }}</span>
+                                    @endif
+                                    </form>
+                                </td>
+                                @endif
+                                <td class="py-2 text-gray-500">{{ $payment->notes }}</td>
+                                <td class="py-2"><x-receipt-link :record="$payment" route="files.special-advance-payment" /></td>
+                                <td class="py-2">
+                                    @if ($canEdit)
+                                    <form method="POST" action="{{ route('special-advance-payments.destroy', $payment) }}" onsubmit="return confirm('{{ __('Sondervorauszahlung wirklich löschen?') }}')">
+                                        @csrf
+                                        <x-return-section :name="\App\Support\PageSection::LEASE_SPECIAL_ADVANCES" />
+                                        @method('DELETE')
+                                        <button type="submit" class="text-red-600 hover:underline">{{ __('Entfernen') }}</button>
+                                    </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" class="py-2 text-gray-500">{{ __('Keine Sondervorauszahlungen vorhanden.') }}</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+                </div>
+            </div>
+
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6" id="{{ \App\Support\PageSection::LEASE_INVOICES }}">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold">{{ __('Rechnungen') }}</h3>

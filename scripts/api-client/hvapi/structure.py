@@ -1,6 +1,6 @@
 """Verwaltungsstruktur: Verwaltungsgruppen, Abrechnungsintervalle, Konten,
 Abrechnungsschlüssel, Verwaltungs- und Mieteinheiten, Mietverträge, Forderungen,
-Umbuchungen, Saldenbuchungen und externe Sondertilgungen."""
+Sondervorauszahlungen, Umbuchungen, Saldenbuchungen und externe Sondertilgungen."""
 
 import os
 
@@ -24,6 +24,10 @@ ACCOUNT_UPDATE_FIELDS = ("name", "description", "is_default", "start_date", "ini
 # Pflichtfelder von PUT /settlement-claims/{id}, aus der vorhandenen Forderung übernommen.
 CLAIM_UPDATE_FIELDS = ("billing_interval_id", "date", "amount", "booking_date", "notes")
 CLAIM_DATE_FIELDS = ("date", "booking_date")
+SPECIAL_ADVANCE_KIND = "Sondervorauszahlung"
+SPECIAL_ADVANCES = "/special-advance-payments"
+# Felder einer Sondervorauszahlung, die auch eine schon vorhandene übernimmt (wie der Seeder).
+SPECIAL_ADVANCE_FIELDS = ("billing_interval_id", "date", "amount", "booking_date", "notes")
 LEASE_INTERVAL_FIELDS = ("start_date", "end_date", "rent_amount", "occupant_count", "utility_advance_payment", "notes")
 
 
@@ -304,6 +308,48 @@ class Structure(Base):
         return next((claim for claim in claims
                      if claim.get("billing_interval_id") == billing_interval.id and date_only(claim.get("date")) == date), None)
 
+    def special_advance_payment(self, lease: Record, billing_interval: Record, date: str, amount: float,
+                                booking_date: str | None = None, notes: str | None = None,
+                                account: Record | None = None, file: str | None = None) -> Record:
+        """Sondervorauszahlung des Mieters (zusätzliche Betriebskostenvorauszahlung für das
+        Abrechnungsintervall, ``amount`` positiv) – auf derselben Ebene wie eine Forderung.
+        Mit ``booking_date`` zählt sie im Kontostand von ``account`` (ohne Angabe das
+        Defaultkonto) und mindert das Ergebnis der Abrechnung. Wiedererkannt an Mietvertrag,
+        Abrechnungsintervall und Datum; Betrag, Buchungsdatum, Notiz und Konto gelten auch für
+        eine schon vorhandene (wie beim Seeder). ``file`` ist ein Beleg relativ zur Datendatei."""
+        values = {"billing_interval_id": billing_interval.id, "date": date, "amount": amount,
+                  "booking_date": booking_date, "notes": notes}
+        record = self.session.ensure(
+            SPECIAL_ADVANCE_KIND, f"{lease.label}: {date}", [lease, billing_interval] + ([account] if account else []),
+            find=lambda: self._find_special_advance(lease, billing_interval, date),
+            create=lambda: self._created_in(self._lease_path(lease), SPECIAL_ADVANCES, {
+                **values, **({} if account is None else {"account_id": account.id}), "lease_id": lease.id}),
+        )
+        if record.existed and self._special_advance_differs(record, values, account):
+            self.session.apply(SPECIAL_ADVANCE_KIND, record.label, [record],
+                               lambda: self._put_special_advance(record, values, account))
+        if file is not None:
+            self.attach_file(record, file)
+        return record
+
+    def _find_special_advance(self, lease: Record, billing_interval: Record, date: str) -> dict | None:
+        payments = self._lease_details(lease).get("special_advance_payments") or []
+        return next((payment for payment in payments
+                     if payment.get("billing_interval_id") == billing_interval.id
+                     and date_only(payment.get("date")) == date), None)
+
+    @staticmethod
+    def _special_advance_differs(record: Record, values: dict, account: Record | None) -> bool:
+        if account is not None and record.data.get("account_id") != account.id:
+            return True
+        return not all(same(date_only(record.data.get(field)), values.get(field)) for field in SPECIAL_ADVANCE_FIELDS)
+
+    def _put_special_advance(self, record: Record, values: dict, account: Record | None) -> str:
+        body = {**values, **({} if account is None else {"account_id": account.id})}
+        record.data = self.client.put(f"{SPECIAL_ADVANCES}/{record.id}", body)
+        self.session.forget(f"/leases/{record.data.get('lease_id')}")
+        return UPDATED
+
     def transfer(self, management_group: Record, source: Record, target: Record, transfer_date: str, amount: float,
                  comment: str | None = None, file: str | None = None) -> Record:
         """Umbuchung zwischen zwei Konten derselben Verwaltungsgruppe; ``file`` ist ein
@@ -362,7 +408,8 @@ class Structure(Base):
         return f"/leases/{lease.id}"
 
     def _lease_details(self, lease: Record) -> dict:
-        """Mietvertrag mit Intervallen, Forderungen und Dokumenten, einmal geladen bis zur nächsten
+        """Mietvertrag mit Intervallen, Forderungen, Sondervorauszahlungen und Dokumenten, einmal
+        geladen bis zur nächsten
         eigenen Änderung daran."""
         cached = self.session.cached(self._lease_path(lease))
         return cached[0] if cached else {}

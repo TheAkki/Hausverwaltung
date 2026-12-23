@@ -16,10 +16,12 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Services\Accounts\PaymentAccounts;
 use App\Services\InvalidRentMonthException;
 use App\Services\RecordReceipt;
 use App\Services\RentPaymentBooker;
+use App\Services\SpecialAdvancePayments;
 use Carbon\Carbon;
 use Symfony\Component\Yaml\Yaml;
 
@@ -29,7 +31,8 @@ use Symfony\Component\Yaml\Yaml;
  * Mietvertrag/Rechnung-* structure (reusing seedRechnungenForCostable() as-is) and
  * additionally supports two Mietvertrag-level nodes "Rechnungen" doesn't have:
  * "Zahlungen" (bucht bereits vom RentPaymentGenerator erzeugte Mietzahlungen) and
- * "Forderung-*" (Betriebskostennachzahlung/-rückzahlung, siehe SettlementClaim), as
+ * "Forderung-*" (Betriebskostennachzahlung/-rückzahlung, siehe SettlementClaim) and
+ * "Sondervorauszahlung-*" (zusätzliche Vorauszahlung, siehe SpecialAdvancePayment), as
  * well as the Verwaltungsgruppe-level nodes "Umbuchungen" (buchungsneutrale
  * Verschiebung zwischen zwei Konten dieser Verwaltungsgruppe, siehe AccountTransfer)
  * "Salden" (Saldenbuchungen, siehe AccountBalanceBooking) and "Sondertilgungen" (externe
@@ -49,6 +52,15 @@ trait SeedsBuchungen
 
     /** Beleg einer externen Sondertilgung (lokaler Pfad). */
     private const SONDERTILGUNG_BELEG = 'Beleg';
+
+    /** Einträge der Sondervorauszahlungen eines Mietvertrags ("Sondervorauszahlung-*"). */
+    private const SONDERVORAUSZAHLUNG_PREFIX = 'Sondervorauszahlung';
+
+    /** Beleg einer Sondervorauszahlung (lokaler Pfad). */
+    private const SONDERVORAUSZAHLUNG_BELEG = 'Beleg';
+
+    /** Erlaubte Angaben einer Sondervorauszahlung. */
+    private const SONDERVORAUSZAHLUNG_KEYS = ['Abrechnungsintervall', 'Datum', 'Betrag', 'Buchungsdatum', 'Konto', 'Notiz', self::SONDERVORAUSZAHLUNG_BELEG];
 
     /** Schlüssel einer Zahlung mit Monat unter "Zahlungen". */
     private const ZAHLUNG_DATUM = 'Datum';
@@ -177,6 +189,7 @@ trait SeedsBuchungen
                         );
                         $this->seedZahlungen($mietvertragData['Zahlungen'] ?? null, $lease);
                         $this->seedForderungen($mietvertragData, $lease, $intervals);
+                        $this->seedSondervorauszahlungen($mietvertragData, $lease, $intervals);
                     }
                 }
             }
@@ -280,6 +293,9 @@ trait SeedsBuchungen
     {
         [$a, $b, $mergedBuchungFamily] = $this->mergeKeyFamily($a, $b, 'Buchung');
         [$a, $b, $mergedForderungFamily] = $this->mergeKeyFamily($a, $b, 'Forderung');
+        // "Sondervorauszahlung-*" steht wie "Forderung-*" am Mietvertrag und wird in jeder
+        // Jahresdatei wieder ab 0/1 nummeriert.
+        [$a, $b, $mergedSondervorauszahlungFamily] = $this->mergeKeyFamily($a, $b, self::SONDERVORAUSZAHLUNG_PREFIX);
         // Ebenso "Umbuchung-*" und "Saldo-*" (unter "Umbuchungen"/"Salden"): Jede
         // Jahresdatei nummeriert sie wieder ab 0/1 – ohne das überschrieben z. B. die
         // Salden vom 1.1.2022 die vom 1.1.2021 und die Umbuchungen 2021 die von 2020.
@@ -325,7 +341,7 @@ trait SeedsBuchungen
             $a[$key] = $value;
         }
 
-        return array_merge($a, $mergedBuchungFamily ?? [], $mergedForderungFamily ?? [], $mergedUmbuchungFamily ?? [], $mergedSaldoFamily ?? [], $mergedSondertilgungFamily ?? []);
+        return array_merge($a, $mergedBuchungFamily ?? [], $mergedForderungFamily ?? [], $mergedSondervorauszahlungFamily ?? [], $mergedUmbuchungFamily ?? [], $mergedSaldoFamily ?? [], $mergedSondertilgungFamily ?? []);
     }
 
     /**
@@ -654,6 +670,94 @@ trait SeedsBuchungen
     }
 
     /**
+     * Seeds a Mietvertrag's "Sondervorauszahlung-*" entries (zusätzliche
+     * Betriebskostenvorauszahlung des Mieters, SpecialAdvancePayment) – auf derselben
+     * Ebene und mit denselben Regeln wie "Forderung-*": Abrechnungsintervall, Datum und
+     * Betrag sind Pflicht, der Betrag ist positiv; "Konto" wie bei einer Forderung,
+     * "Beleg" ein lokaler Pfad. Wiedererkannt an Mietvertrag, Abrechnungsintervall und
+     * Datum; ein unbekannter Schlüssel bricht den Seed ab.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, BillingInterval>  $billingIntervalsByKey
+     */
+    private function seedSondervorauszahlungen(array $data, Lease $lease, array $billingIntervalsByKey): void
+    {
+        foreach ($this->entriesMatchingWithKeys($data, self::SONDERVORAUSZAHLUNG_PREFIX) as $key => $entry) {
+            $context = self::SONDERVORAUSZAHLUNG_PREFIX."-{$key} des Mietvertrags \"{$lease->rentalUnit->label()}\" (Id {$lease->id})";
+            $values = $this->sondervorauszahlungValues($entry, $lease, $billingIntervalsByKey, $context);
+
+            $payment = SpecialAdvancePayment::where('lease_id', $lease->id)
+                ->where('billing_interval_id', $values['billing_interval_id'])
+                ->whereDate('date', $values['date'])
+                ->first();
+
+            try {
+                if ($payment === null) {
+                    $payment = SpecialAdvancePayment::create(['lease_id' => $lease->id, ...$values]);
+                } else {
+                    $payment->update($values);
+                }
+            } catch (AccountBookingException|GroupMismatchException $exception) {
+                throw new \RuntimeException("{$context}: {$exception->getMessage()}", previous: $exception);
+            }
+
+            $this->attachRecordFile($payment, $entry[self::SONDERVORAUSZAHLUNG_BELEG] ?? null, $context, self::SONDERVORAUSZAHLUNG_BELEG);
+        }
+    }
+
+    /**
+     * Geprüfte Werte einer "Sondervorauszahlung-*" (ohne Beleg).
+     *
+     * @param  array<string, mixed>  $entry
+     * @param  array<string, BillingInterval>  $billingIntervalsByKey
+     * @return array<string, mixed>
+     *
+     * @throws \RuntimeException bei fehlender Pflichtangabe, unbekanntem Schlüssel, nicht
+     *                           positivem Betrag oder unbekanntem Abrechnungsintervall
+     */
+    private function sondervorauszahlungValues(array $entry, Lease $lease, array $billingIntervalsByKey, string $context): array
+    {
+        $unknown = array_diff(array_keys($entry), self::SONDERVORAUSZAHLUNG_KEYS);
+
+        if ($unknown !== []) {
+            throw new \RuntimeException("{$context}: unbekannte Angabe \"".implode('", "', $unknown).'" (erlaubt: '.implode(', ', self::SONDERVORAUSZAHLUNG_KEYS).').');
+        }
+
+        $intervalRef = trim((string) ($entry['Abrechnungsintervall'] ?? ''));
+        $date = $this->parseDate($entry['Datum'] ?? null);
+        $amount = $this->parseDecimal($entry['Betrag'] ?? null);
+
+        if ($intervalRef === '' || $date === null || $amount === null) {
+            throw new \RuntimeException("{$context} hat kein Abrechnungsintervall, kein (gültiges) Datum oder keinen (gültigen) Betrag – alle drei sind Pflichtangaben.");
+        }
+
+        if ($amount < SpecialAdvancePayments::MIN_AMOUNT || $amount > SpecialAdvancePayments::MAX_AMOUNT) {
+            throw new \RuntimeException("{$context}: Der Betrag einer Sondervorauszahlung ist positiv (eine Rückzahlung ist eine Forderung mit negativem Betrag).");
+        }
+
+        $billingInterval = $billingIntervalsByKey[$this->normalizeReferenceKey($intervalRef, 'Intervall-')] ?? null;
+
+        if ($billingInterval === null) {
+            throw new \RuntimeException("{$context}: \"{$intervalRef}\" referenziert kein bestehendes Abrechnungsintervall dieser Verwaltungsgruppe.");
+        }
+
+        $values = [
+            'billing_interval_id' => $billingInterval->id,
+            'date' => $date,
+            'amount' => $amount,
+            'booking_date' => $this->parseDate($entry['Buchungsdatum'] ?? null),
+            'notes' => $entry['Notiz'] ?? null,
+        ];
+        $accountId = $this->forderungAccountId($lease, $entry['Konto'] ?? null, $context);
+
+        if ($accountId !== null) {
+            $values[SpecialAdvancePayment::FIELD_ACCOUNT] = $accountId;
+        }
+
+        return $values;
+    }
+
+    /**
      * "Konto" einer Forderung: ein Konto-* der Verwaltungsgruppe, geprüft wie bei
      * Rechnungen (PaymentAccounts – ohne Kontensystem ein Fehler). Ohne Angabe bekommt
      * die Forderung das Defaultkonto (SettlementClaim) bzw. behält ihr bisheriges.
@@ -684,7 +788,7 @@ trait SeedsBuchungen
     /**
      * Beleg einer Forderung bzw. externen Sondertilgung (Schlüssel $key) als lokaler Pfad.
      */
-    private function attachRecordFile(SettlementClaim|AccountExternalRepayment $record, mixed $reference, string $context, string $key): void
+    private function attachRecordFile(SettlementClaim|SpecialAdvancePayment|AccountExternalRepayment $record, mixed $reference, string $context, string $key): void
     {
         if ($reference === null) {
             return;

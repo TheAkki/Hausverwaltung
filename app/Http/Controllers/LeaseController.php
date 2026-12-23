@@ -254,7 +254,7 @@ class LeaseController extends Controller
     {
         $lease->load(
             'tenants', 'rentalUnit.managementUnit.managementGroup', 'leaseIntervals', 'documents', 'documentChecks',
-            'settlementClaims.billingInterval', 'settlementClaims.tags', 'coupledToLease.rentalUnit', 'coupledToLease.tenants',
+            'settlementClaims.billingInterval', 'settlementClaims.tags', 'specialAdvancePayments.billingInterval', 'coupledToLease.rentalUnit', 'coupledToLease.tenants',
             'rentPaymentContributions.leaseInterval.lease'
         );
 

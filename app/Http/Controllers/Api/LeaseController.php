@@ -106,7 +106,7 @@ class LeaseController extends Controller
 
     public function show(Lease $lease): JsonResponse
     {
-        $lease->load('tenants', 'rentalUnit.managementUnit.managementGroup', 'leaseIntervals', 'documents', 'coupledToLease.rentalUnit', 'coupledToLease.tenants', 'settlementClaims.tags');
+        $lease->load('tenants', 'rentalUnit.managementUnit.managementGroup', 'leaseIntervals', 'documents', 'coupledToLease.rentalUnit', 'coupledToLease.tenants', 'settlementClaims.tags', 'specialAdvancePayments');
 
         return response()->json($lease);
     }

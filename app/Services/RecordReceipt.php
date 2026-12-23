@@ -5,13 +5,14 @@ namespace App\Services;
 use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 
 /**
- * Beleg (Datei) einer Forderung, Umbuchung oder externen Sondertilgung speichern, ersetzen und entfernen – eine
+ * Beleg (Datei) einer Forderung, Sondervorauszahlung, Umbuchung oder externen Sondertilgung speichern, ersetzen und entfernen – eine
  * Logik für Web und API (Rechnungen: InvoiceReceipt). Der Datensatz hat die Spalten
  * file_path und file_original_name.
  */
@@ -29,6 +30,7 @@ final class RecordReceipt
     /** Dateiart (FileStorage) je Modell. */
     private const KINDS = [
         SettlementClaim::class => FileStorage::SETTLEMENT_CLAIMS,
+        SpecialAdvancePayment::class => FileStorage::SPECIAL_ADVANCE_PAYMENTS,
         AccountTransfer::class => FileStorage::ACCOUNT_TRANSFERS,
         AccountExternalRepayment::class => FileStorage::EXTERNAL_REPAYMENTS,
     ];
@@ -49,7 +51,7 @@ final class RecordReceipt
     /**
      * Speichert die Datei als Beleg; ein vorhandener wird ersetzt.
      */
-    public function attach(SettlementClaim|AccountTransfer|AccountExternalRepayment $record, UploadedFile|File $file, string $originalName): void
+    public function attach(SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record, UploadedFile|File $file, string $originalName): void
     {
         $this->remove($record);
 
@@ -66,7 +68,7 @@ final class RecordReceipt
      *
      * @throws \InvalidArgumentException bei unzulässigem Dateityp oder zu großer Datei
      */
-    public function attachPath(SettlementClaim|AccountTransfer|AccountExternalRepayment $record, string $path): void
+    public function attachPath(SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record, string $path): void
     {
         $name = basename($path);
 
@@ -81,7 +83,7 @@ final class RecordReceipt
     /**
      * Entfernt Datei und Angaben am Datensatz.
      */
-    public function remove(SettlementClaim|AccountTransfer|AccountExternalRepayment $record): void
+    public function remove(SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record): void
     {
         if ($record->file_path === null) {
             return;
@@ -94,7 +96,7 @@ final class RecordReceipt
     /**
      * Übernimmt Hochladen bzw. Entfernen aus einer validierten Anfrage.
      */
-    public function applyUpload(SettlementClaim|AccountTransfer|AccountExternalRepayment $record, ?UploadedFile $file, bool $remove): void
+    public function applyUpload(SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record, ?UploadedFile $file, bool $remove): void
     {
         if ($file !== null) {
             $this->attach($record, $file, $file->getClientOriginalName());

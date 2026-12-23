@@ -25,6 +25,8 @@ final class FileStorage
 
     public const SETTLEMENT_CLAIMS = 'settlement_claims';
 
+    public const SPECIAL_ADVANCE_PAYMENTS = 'special_advance_payments';
+
     public const ACCOUNT_TRANSFERS = 'account_transfers';
 
     public const EXTERNAL_REPAYMENTS = 'account_external_repayments';

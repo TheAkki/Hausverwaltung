@@ -21,8 +21,8 @@ INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
 RENT_PAYMENT_PARTS = 2
 
 # Datensätze, die einen Beleg haben können, und ihr API-Pfad (…/{id}/file).
-FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Umbuchung": "/account-transfers",
-                  "Sondertilgung": "/external-repayments"}
+FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Sondervorauszahlung": "/special-advance-payments",
+                  "Umbuchung": "/account-transfers", "Sondertilgung": "/external-repayments"}
 # Rechnungen haben beliebig viele Belege: POST /invoices/{id}/receipts fügt einen hinzu.
 INVOICE_KIND = "Rechnung"
 RECEIPTS = "receipts"
@@ -165,7 +165,7 @@ class Invoices(Base):
                 "recurrence_start": fields.get("recurrence_start"), "recurrence_end": fields.get("recurrence_end")}
 
     def attach_file(self, record: Record, path: str) -> bool:
-        """Beleg an eine Rechnung, Forderung, Umbuchung oder Sondertilgung hängen (wie beim
+        """Beleg an eine Rechnung, Forderung, Sondervorauszahlung, Umbuchung oder Sondertilgung hängen (wie beim
         Seeder). Eine Rechnung kann mehrere Belege haben: ein Beleg mit diesem Dateinamen
         bleibt, eine Datei mit anderem Namen kommt hinzu. Die übrigen haben einen Beleg:
         gleicher Dateiname bleibt, ein anderer ersetzt ihn."""

@@ -9,6 +9,7 @@ use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Models\Tenant;
 use Illuminate\Support\Carbon;
 
@@ -107,9 +108,21 @@ class FakeBillingStatementData
                     ],
                     'total' => 738.0,
                 ],
-                // Nachzahlung (positiv) bzw. Rückerstattung (negativ) gegenüber den
-                // bereits geleisteten Betriebskostenvorauszahlungen dieses Mietvertrags.
-                'balance' => 738.0 - 1440.0,
+                // Eine gebuchte Sondervorauszahlung und eine schon gebuchte Rückerstattung
+                // aus einer ersten (korrigierten) Abrechnung, siehe BillingBalance.
+                'specialAdvancePayments' => collect([
+                    new SpecialAdvancePayment(['date' => '2026-06-15', 'booking_date' => '2026-06-15', 'amount' => 100.0, 'notes' => 'Sondervorauszahlung Heizöl']),
+                ]),
+                'totalSpecialAdvance' => 100.0,
+                'settledClaims' => collect([
+                    new SettlementClaim(['date' => '2027-01-15', 'booking_date' => '2027-01-20', 'amount' => -700.0, 'notes' => 'Erste Abrechnung']),
+                ]),
+                'totalSettledClaims' => -700.0,
+                // Ergebnis: Nachzahlung (positiv) bzw. Rückerstattung (negativ) gegenüber
+                // Vorauszahlungen und gebuchten Sondervorauszahlungen.
+                'result' => 738.0 - 1440.0 - 100.0,
+                // Noch offen: Ergebnis abzüglich der schon gebuchten Forderungen.
+                'balance' => 738.0 - 1440.0 - 100.0 + 700.0,
                 // (738.0 / 12) / 65.5 = 0.9389... €/m² pro Monat, aufgerundet auf 1,00 €/m²,
                 // mal 65.5 m² = 65.5 € – siehe BillingCostAllocationService::suggestedMonthlyUtilityAdvance().
                 'suggestedUtilityAdvance' => 65.5,
@@ -148,6 +161,11 @@ class FakeBillingStatementData
                     ],
                     'total' => 30.0,
                 ],
+                'specialAdvancePayments' => collect(),
+                'totalSpecialAdvance' => 0.0,
+                'settledClaims' => collect(),
+                'totalSettledClaims' => 0.0,
+                'result' => 30.0,
                 'balance' => 30.0,
                 'suggestedUtilityAdvance' => 0.0,
             ],

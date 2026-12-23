@@ -25,6 +25,7 @@ use App\Models\MaintenanceContract;
 use App\Models\ManagementGroup;
 use App\Models\RentPayment;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Models\Tag;
 use App\Models\Tenant;
 use App\Models\TenantDocument;
@@ -143,6 +144,12 @@ trait ViewerFixtures
             'date' => $billingInterval->end_date->toDateString(), 'amount' => 25,
             'file_path' => 'viewer/claim.pdf', 'file_original_name' => 'claim.pdf',
         ]);
+        // KI-generiert: Sondervorauszahlung auf derselben Ebene wie die Forderung.
+        $specialAdvance = SpecialAdvancePayment::create([
+            'lease_id' => $lease->id, 'billing_interval_id' => $billingInterval->id,
+            'date' => $billingInterval->start_date->toDateString(), 'amount' => 40,
+            'file_path' => 'viewer/special-advance.pdf', 'file_original_name' => 'special-advance.pdf',
+        ]);
         $tag = Tag::create(['group_id' => $this->sharedGroup->id, 'name' => 'Heizung', 'name_key' => 'heizung']);
         $invoice->tags()->attach($tag->id);
 
@@ -187,6 +194,7 @@ trait ViewerFixtures
             'invoiceReceipt' => $receipt,
             'invoiceSeries' => $series,
             'settlementClaim' => $claim,
+            'specialAdvancePayment' => $specialAdvance,
             'tag' => $tag,
             'maintenanceContract' => $maintenanceContract,
             'billingTemplate' => $template,

@@ -127,6 +127,7 @@ def importieren(hv):
 | `document_warnings(gruppe, {"DSGVO": {"active": True, "warning_start": "Beginn Mietvertrag"}, …})` | Dokumenten-Warnung der Gruppe (nur Admins); Zeitpunkte: Erstellen, Mietvertrag hinterlegt, Beginn Mietvertrag, Ende Mietvertrag | – |
 | `missing_documents()` | fehlende Dokumente aller sichtbaren Mietverträge, die ältesten zuerst | – |
 | `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…, tags=[…], account=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg, Tags und Konto (ohne Angabe das Defaultkonto; mit `booking_date` zählt sie im Kontostand, ein anderes Konto bucht eine vorhandene um) | Abrechnungsjahr und Datum |
+| `special_advance_payment(vertrag, abrechnungsjahr, datum, betrag, booking_date=…, notes=…, account=…, file=…)` | Sondervorauszahlung des Mieters (Betrag positiv), auf derselben Ebene wie eine Forderung; gebucht mindert sie das Ergebnis der Abrechnung. Betrag, Buchungsdatum, Notiz und Konto gelten auch für eine vorhandene | Abrechnungsjahr und Datum |
 | `external_repayment(vg, kredit, datum, betrag, comment=None, file=None)` | Externe Sondertilgung eines Kredits (positiver Betrag, keine Gegenbuchung), optional mit Beleg; Kommentar und Beleg gelten auch für eine vorhandene | Konto, Datum, Betrag |
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
 | `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |
@@ -198,8 +199,8 @@ def importieren(hv):
   z. B. `file=["belege/rechnung.pdf", "belege/gutschrift.pdf"]`. Das Script lädt die
   Belege direkt nach dem Anlegen hoch. Ein Beleg mit demselben Dateinamen bleibt, eine
   Datei mit anderem Namen kommt als weiterer Beleg hinzu. `attach_file(datensatz, pfad)`
-  hängt einen Beleg auch nachträglich an – an eine Rechnung, Forderung oder Umbuchung.
-  Forderungen und Umbuchungen nehmen ebenfalls `file` an, haben aber genau einen Beleg:
+  hängt einen Beleg auch nachträglich an – an eine Rechnung, Forderung, Sondervorauszahlung oder Umbuchung.
+  Forderungen, Sondervorauszahlungen und Umbuchungen nehmen ebenfalls `file` an, haben aber genau einen Beleg:
   dort ersetzt eine Datei mit anderem Namen den vorhandenen.
 - **Abbuchungen** (`bookings`):
   - Jede Abbuchung ist eine Zahlung (Datum, Betrag, Konto) und gehört zum

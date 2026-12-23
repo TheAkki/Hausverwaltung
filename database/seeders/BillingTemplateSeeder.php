@@ -281,10 +281,26 @@ class BillingTemplateSeeder extends Seeder
                     <td>- Vorauszahlungen</td>
                     <td class="amount">{{ euro($entry['totalUtilityAdvance']) }} &euro;</td>
                 </tr>
+                @if ($entry['totalSpecialAdvance'] != 0)
+                    <tr>
+                        <td>- Sondervorauszahlungen</td>
+                        <td class="amount">{{ euro($entry['totalSpecialAdvance']) }} &euro;</td>
+                    </tr>
+                @endif
                 @if ($vacancyClaimsTotal != 0)
                     <tr>
                         <td>+ Forderungen</td>
                         <td class="amount">{{ euro($vacancyClaimsTotal) }} &euro;</td>
+                    </tr>
+                @endif
+                @if ($entry['totalSettledClaims'] != 0)
+                    <tr class="total">
+                        <td>Ergebnis der Abrechnung ({{ $entry['result'] > 0 ? 'Nachzahlung' : ($entry['result'] < 0 ? 'Rückerstattung' : 'Ausgleich') }})</td>
+                        <td class="amount">{{ euro(abs($entry['result'])) }} &euro;</td>
+                    </tr>
+                    <tr>
+                        <td>{{ $entry['totalSettledClaims'] > 0 ? '- bereits gezahlte Nachzahlung' : '+ bereits erhaltene Rückerstattung' }}</td>
+                        <td class="amount">{{ euro(abs($entry['totalSettledClaims'])) }} &euro;</td>
                     </tr>
                 @endif
                 <tr class="balance">
@@ -292,9 +308,9 @@ class BillingTemplateSeeder extends Seeder
                         @if ($isVacancy)
                             Vom Vermieter zu tragen
                         @elseif ($entry['balance'] > 0)
-                            Nachzahlung
+                            {{ $entry['totalSettledClaims'] != 0 ? 'Noch offene Nachzahlung' : 'Nachzahlung' }}
                         @elseif ($entry['balance'] < 0)
-                            Rückerstattung
+                            {{ $entry['totalSettledClaims'] != 0 ? 'Noch offene Rückerstattung' : 'Rückerstattung' }}
                         @else
                             Ausgleich
                         @endif
@@ -302,6 +318,44 @@ class BillingTemplateSeeder extends Seeder
                     <td class="amount">{{ euro(abs($displayBalance)) }} &euro;</td>
                 </tr>
             </table>
+
+            @if ($entry['specialAdvancePayments']->isNotEmpty())
+                <h3>Sondervorauszahlungen</h3>
+                <table class="bka-table">
+                    <thead>
+                        <tr><th>Datum</th><th class="amount">Betrag</th><th>Status</th><th>Notiz</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($entry['specialAdvancePayments'] as $specialAdvance)
+                            <tr>
+                                <td>{{ $specialAdvance->date->format('d.m.Y') }}</td>
+                                <td class="amount">{{ euro($specialAdvance->amount) }} &euro;</td>
+                                <td>{{ $specialAdvance->isOpen() ? 'Offen (nicht angerechnet)' : 'Gebucht' }}</td>
+                                <td>{{ $specialAdvance->notes }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+
+            @if ($entry['settledClaims']->isNotEmpty())
+                <h3>Bereits verrechnet</h3>
+                <table class="bka-table">
+                    <thead>
+                        <tr><th>Buchungsdatum</th><th class="amount">Betrag</th><th>Art</th><th>Notiz</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($entry['settledClaims'] as $settledClaim)
+                            <tr>
+                                <td>{{ $settledClaim->booking_date->format('d.m.Y') }}</td>
+                                <td class="amount">{{ euro(abs($settledClaim->amount)) }} &euro;</td>
+                                <td>{{ $settledClaim->amount < 0 ? 'Rückerstattung' : 'Nachzahlung' }}</td>
+                                <td>{{ $settledClaim->notes }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
 
             @if ($isVacancy && $entry['claims']->isNotEmpty())
                 <h3>Forderungen</h3>

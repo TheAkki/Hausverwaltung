@@ -331,7 +331,8 @@ class BillingCostAllocationService
      *     rentalUnit: RentalUnit, periodStart: Carbon, periodEnd: Carbon, days: int,
      *     currentColdRent: float, currentUtilityAdvance: float,
      *     monthlyUtilityAdvances: Collection, totalUtilityAdvance: float,
-     *     otherRents: Collection, isVacancy: true, claims: Collection<int, SettlementClaim>}>
+     *     otherRents: Collection, isVacancy: true, claims: Collection<int, SettlementClaim>,
+     *     specialAdvancePayments: Collection, totalSpecialAdvance: float, settledClaims: Collection, totalSettledClaims: float}>
      */
     public function vacancyLeaseEntries(ManagementUnit $managementUnit, BillingInterval $billingInterval): Collection
     {
@@ -368,6 +369,14 @@ class BillingCostAllocationService
                         'otherRents' => collect(),
                         'isVacancy' => true,
                         'claims' => $claims,
+                        // Wie bei einem Mietvertrag (BillingStatementLeaseResolver), damit
+                        // ein Template nicht unterscheiden muss: Ein Leerstand hat weder
+                        // Sondervorauszahlungen noch bereits verrechnete Forderungen – seine
+                        // Forderungen stehen unter 'claims'.
+                        'specialAdvancePayments' => collect(),
+                        'totalSpecialAdvance' => 0.0,
+                        'settledClaims' => collect(),
+                        'totalSettledClaims' => 0.0,
                     ]);
             })->values();
     }

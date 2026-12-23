@@ -46,6 +46,8 @@ final class PageSection
 
     public const LEASE_CLAIMS = 'forderungen';
 
+    public const LEASE_SPECIAL_ADVANCES = 'sondervorauszahlungen';
+
     public const LEASE_INVOICES = 'rechnungen';
 
     public const LEASE_DOCUMENTS = 'documents';

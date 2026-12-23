@@ -15,10 +15,12 @@ Die Oberfläche ist auf Deutsch und Englisch verfügbar.
   - Mietintervalle mit Kaltmiete und Vorauszahlungen, gekoppelte Verträge,
     Vertragsdokumente;
   - Mieteingänge werden dem richtigen Monat zugeordnet.
+  - Forderungen (Nach- und Rückzahlungen) und Sondervorauszahlungen je
+    Abrechnungszeitraum; eine korrigierte Abrechnung verlangt nur die offene Differenz.
 - **Rechnungen und Kosten:**
   - einmalige und wiederkehrende Rechnungen mit Aufteilung auf Kostenkategorien und
     Betragsintervallen, Belege als PDF oder Bild (auch mehrere je Rechnung) – auch für
-    Forderungen und Umbuchungen;
+    Forderungen, Sondervorauszahlungen und Umbuchungen;
   - tatsächliche Abbuchungen werden dem passenden Termin zugeordnet, künftige
     Beträge prognostiziert.
 - **Konten:** optionales Kontensystem mit Umbuchungen, Wartungsverträge.

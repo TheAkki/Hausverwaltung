@@ -9,6 +9,7 @@ use App\Models\AccountTransfer;
 use App\Models\InvoicePayment;
 use App\Models\RentPayment;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 
 /**
  * Beschriftung und Verweis je Buchung der Feinübersicht. Lädt die beteiligten
@@ -37,6 +38,7 @@ final class AccountLedgerLabels
         $transfers = AccountTransfer::with('fromAccount', 'toAccount')
             ->findMany([...($ids[AccountLedger::TYPE_TRANSFER_IN] ?? []), ...($ids[AccountLedger::TYPE_TRANSFER_OUT] ?? [])])->keyBy('id');
         $claims = SettlementClaim::with('lease.tenants', 'rentalUnit')->findMany($ids[AccountLedger::TYPE_SETTLEMENT_CLAIM] ?? [])->keyBy('id');
+        $specialAdvances = SpecialAdvancePayment::with('lease.tenants')->findMany($ids[AccountLedger::TYPE_SPECIAL_ADVANCE] ?? [])->keyBy('id');
         $balances = AccountBalanceBooking::findMany($ids[AccountLedger::TYPE_BALANCE] ?? [])->keyBy('id');
 
         $labels = [];
@@ -47,6 +49,7 @@ final class AccountLedgerLabels
                 AccountLedger::TYPE_EXTERNAL_REPAYMENT => $this->externalRepayment($externalRepayments->get($entry['id'])),
                 AccountLedger::TYPE_RENT => $this->rent($payments->get($entry['id'])),
                 AccountLedger::TYPE_SETTLEMENT_CLAIM => $this->claim($claims->get($entry['id'])),
+                AccountLedger::TYPE_SPECIAL_ADVANCE => $this->specialAdvance($specialAdvances->get($entry['id'])),
                 AccountLedger::TYPE_TRANSFER_IN => $this->transfer($transfers->get($entry['id']), incoming: true),
                 AccountLedger::TYPE_TRANSFER_OUT => $this->transfer($transfers->get($entry['id']), incoming: false),
                 AccountLedger::TYPE_BALANCE => $this->balance($balances->get($entry['id'])),
@@ -140,6 +143,23 @@ final class AccountLedgerLabels
             'label' => $label ? $kind.' '.$label : __('Forderung'),
             'detail' => $claim?->notes ?: null,
             'url' => $claim === null ? null : route('settlement-claims.edit', $claim),
+            'edits' => true,
+        ];
+    }
+
+    /**
+     * Sondervorauszahlung: Mieter und Notiz.
+     *
+     * @return array{label: string, detail: ?string, url: ?string, edits: bool}
+     */
+    private function specialAdvance(?SpecialAdvancePayment $payment): array
+    {
+        $label = $payment?->lease?->tenantNames();
+
+        return [
+            'label' => $label ? __('Sondervorauszahlung').' '.$label : __('Sondervorauszahlung'),
+            'detail' => $payment?->notes ?: null,
+            'url' => $payment === null ? null : route('special-advance-payments.edit', $payment),
             'edits' => true,
         ];
     }

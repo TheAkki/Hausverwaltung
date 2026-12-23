@@ -109,6 +109,8 @@ class FakeApi:
                 (r"/invoice-series", self.create_series),
                 (r"/invoices/(\d+)/receipts", self.add_receipt), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
+                (r"/special-advance-payments", self.creator("special-advance-payments")),
+                (r"/special-advance-payments/(\d+)/file", self.file_attacher("special-advance-payments")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
                 (r"/tenants/(\d+)/documents", self.add_tenant_document),
                 (r"/account-transfers/(\d+)/file", self.file_attacher("transfers")),
@@ -123,6 +125,7 @@ class FakeApi:
                 (r"/invoices/(\d+)/tags", self.tag_setter("invoices")),
                 (r"/settlement-claims/(\d+)/tags", self.tag_setter("settlement-claims")),
                 (r"/settlement-claims/(\d+)", self.updater("settlement-claims")),
+                (r"/special-advance-payments/(\d+)", self.updater("special-advance-payments")),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
                 (r"/external-repayments/(\d+)", self.updater("external-repayments")),
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
@@ -320,6 +323,8 @@ class FakeApi:
         return {**self._get("leases", lease_id),
                 "lease_intervals": [i for i in self.data["lease-intervals"] if i["lease_id"] == int(lease_id)],
                 "settlement_claims": [c for c in self.data["settlement-claims"] if c["lease_id"] == int(lease_id)],
+                "special_advance_payments": [p for p in self.data["special-advance-payments"]
+                                             if p["lease_id"] == int(lease_id)],
                 "documents": [d for d in self.data["lease-documents"] if d["lease_id"] == int(lease_id)]}
 
     # KI-generiert

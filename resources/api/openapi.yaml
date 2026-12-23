@@ -87,6 +87,11 @@ tags:
   - name: Wartungsverträge
   - name: Mietintervalle
   - name: Forderungen
+  - name: Sondervorauszahlungen
+    description: >-
+      Zusätzliche Betriebskostenvorauszahlungen eines Mieters je Abrechnungsintervall, auf derselben
+      Ebene wie Forderungen (am Mietvertrag). Gebucht mindern sie das Ergebnis der Betriebskostenabrechnung
+      wie eine Vorauszahlung; GET /leases/{lease} liefert sie unter special_advance_payments.
   - name: Tags
   - name: Dokumente
     description: >-
@@ -2300,6 +2305,83 @@ paths:
         '200': { $ref: '#/components/responses/Object' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /special-advance-payments:
+    post:
+      tags: [Sondervorauszahlungen]
+      summary: Sondervorauszahlung anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SpecialAdvancePaymentInput'
+                - type: object
+                  required: [lease_id]
+                  properties:
+                    lease_id: { type: integer }
+      responses:
+        '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /special-advance-payments/{specialAdvancePayment}:
+    parameters:
+      - { name: specialAdvancePayment, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Sondervorauszahlungen]
+      summary: Sondervorauszahlung bearbeiten
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SpecialAdvancePaymentInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Sondervorauszahlungen]
+      summary: Sondervorauszahlung löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /special-advance-payments/{specialAdvancePayment}/file:
+    parameters:
+      - { name: specialAdvancePayment, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Sondervorauszahlungen]
+      summary: Beleg (Datei) der Sondervorauszahlung anhängen bzw. ersetzen
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: 'pdf, doc, docx, jpg, jpeg, png; max. 32 MB' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [Sondervorauszahlungen]
+      summary: Beleg der Sondervorauszahlung herunterladen
+      responses:
+        '200':
+          description: Beleg-Datei (Original-Dateiname im Content-Disposition-Header)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Kein Beleg vorhanden }
+    delete:
+      tags: [Sondervorauszahlungen]
+      summary: Beleg der Sondervorauszahlung löschen
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /billing-templates:
     get:
       tags: [Vorlagen]
@@ -2759,7 +2841,7 @@ paths:
                       type: object
                       properties:
                         date: { type: string, format: date }
-                        type: { type: string, enum: [initial, balance, invoice_payment, rent, settlement_claim, transfer_in, transfer_out, loan_repayment, external_repayment] }
+                        type: { type: string, enum: [initial, balance, invoice_payment, rent, settlement_claim, special_advance, transfer_in, transfer_out, loan_repayment, external_repayment] }
                         id: { type: integer }
                         amount: { type: number }
                         balance: { type: number }
@@ -3721,6 +3803,16 @@ components:
         date: { type: string, format: date }
         amount: { type: number, description: 'positiv = Nachzahlung, negativ = Guthaben' }
         booking_date: { type: string, format: date, nullable: true, description: 'Mit Buchungsdatum zählt die Forderung an diesem Tag im Kontostand ihres Kontos' }
+        notes: { type: string, nullable: true }
+        account_id: { type: integer, nullable: true, description: 'Konto der Verwaltungsgruppe (Kontensystem); ohne Angabe das Defaultkonto, bei einer Änderung bleibt das bisherige. Verboten ohne Kontensystem' }
+    SpecialAdvancePaymentInput:
+      type: object
+      required: [billing_interval_id, date, amount]
+      properties:
+        billing_interval_id: { type: integer, description: Intervall derselben Verwaltungsgruppe }
+        date: { type: string, format: date }
+        amount: { type: number, minimum: 0.01, description: 'immer positiv (Eingang)' }
+        booking_date: { type: string, format: date, nullable: true, description: 'Mit Buchungsdatum zählt sie an diesem Tag im Kontostand ihres Kontos und mindert das Ergebnis der Abrechnung' }
         notes: { type: string, nullable: true }
         account_id: { type: integer, nullable: true, description: 'Konto der Verwaltungsgruppe (Kontensystem); ohne Angabe das Defaultkonto, bei einer Änderung bleibt das bisherige. Verboten ohne Kontensystem' }
     BillingTemplateInput:

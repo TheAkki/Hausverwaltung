@@ -44,7 +44,8 @@ class TaxOverview
 
         $managementGroup->loadMissing(
             'managementUnits.rentalUnits.leases.leaseIntervals.rentPayments',
-            'managementUnits.rentalUnits.leases.settlementClaims'
+            'managementUnits.rentalUnits.leases.settlementClaims',
+            'managementUnits.rentalUnits.leases.specialAdvancePayments'
         );
         $leases = $managementGroup->managementUnits->flatMap->rentalUnits->flatMap->leases;
 

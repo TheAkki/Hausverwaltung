@@ -224,6 +224,8 @@ Eine Rechnung kann aus mehreren Konten bezahlt werden, wobei im allgemeinen nur 
 
 Auch eine Forderung (Betriebskostennachzahlung bzw. -rückzahlung) hat ein Konto, ohne Angabe das Defaultkonto. Mit Buchungsdatum zählt sie an diesem Tag im Kontostand: eine Nachzahlung als Eingang, eine Rückzahlung als Ausgang. Ohne Buchungsdatum ist sie noch offen und zählt nicht. Ein angegebenes Konto gehört zur Verwaltungsgruppe, und gebucht wird nicht vor seinem Startdatum. Liegt das Buchungsdatum vor dem Startdatum des Defaultkontos, bleibt eine Forderung ohne angegebenes Konto ohne Konto (z. B. beim Import eines älteren Backups).
 
+Eine Sondervorauszahlung hat wie eine Forderung ein Konto und zählt mit Buchungsdatum als Eingang; es gelten dieselben Regeln.
+
 Alle Konten zwischen denen gebucht wird müssen sich in der selben Verwaltungsgruppe befinden.
 
 #### Buchungen
@@ -469,6 +471,18 @@ Diese 4 Stufen werden Summiert.
 
 Dies wird mit den ensprechenden Betriebskostenvorrauszahlungen verrechnet.
 
+##### Saldo
+Das Ergebnis der Abrechnung ist die Summe der 4 Stufen abzüglich der Betriebskostenvorauszahlungen der Mietintervalle und der gebuchten Sondervorauszahlungen (siehe "##### Sondervorauszahlung") dieses Abrechnungsintervalls. Positiv ist es eine Nachzahlung, negativ eine Rückerstattung.
+
+Bereits gebuchte Forderungen desselben Abrechnungsintervalls werden automatisch abgezogen: Noch offen ist das Ergebnis minus die gebuchten Forderungen. Wird eine Abrechnung nach einer schon bezahlten Forderung korrigiert (z. B. weil sich Ausgaben geändert haben), verlangt die neue Abrechnung nur noch die Differenz; diese wird als weitere Forderung desselben Abrechnungsintervalls erfasst. Offene Forderungen und offene Sondervorauszahlungen werden nicht abgezogen. Forderungen und Sondervorauszahlungen aufgenommener Vorverträge zählen mit.
+
+Im Template stehen Ergebnis, bereits verrechnete Forderungen, Sondervorauszahlungen und der noch offene Betrag zur Verfügung.
+
+##### Sondervorauszahlung
+Ein Mieter kann neben den monatlichen Betriebskostenvorauszahlungen eine Sondervorauszahlung leisten. Sie steht auf derselben Ebene wie eine Forderung (am Mietvertrag) und hat ein Abrechnungsintervall, ein Datum, einen positiven Betrag, optional ein Buchungsdatum, ein Konto, eine Notiz und einen Beleg. Eine Rückzahlung an den Mieter ist keine Sondervorauszahlung, sondern eine Forderung mit negativem Betrag.
+
+Mit Buchungsdatum mindert sie das Ergebnis der Betriebskostenabrechnung wie eine Vorauszahlung und zählt an diesem Tag als Eingang im Kontostand ihres Kontos (ohne Angabe das Defaultkonto, wie bei einer Forderung). In Statistik, Jahresabschluss und Steuerübersicht zählt sie zu den Betriebskostenvorauszahlungen (Steuerübersicht und Jahresabschluss im Jahr des Buchungsdatums). Ohne Buchungsdatum ist sie offen und zählt nirgends.
+
 Die Variablen werden dann dem Template zur Verfügung gestellt.
 
 Für abrechnungsrelevante, leerstehende Vermietungsobjekte müssen Leerstandsintervalle berechnet und angelegt werden, da auch Heizkosten und so weiter bei Leerstand anfallen. Zu diesen Leerstand müssen auch Forderungen, die z.B. von einer Abrechnungsgesellschaft kommen verbucht werden. Für diese Leerstände müssen dann auch PDFs erstellt werden.
@@ -668,7 +682,7 @@ Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorau
 - **Statistik ("### Statistik"):** Gemeinsame Logik für Web und API in `App\Services\Reports\BillingStatistics` und `App\Services\Reports\AnnualStatement`.
   - **Betriebskostenabrechnung:** `forManagementUnit()` und `forManagementGroup()`.
     - Ausgaben: abrechnungsrelevante Kostenzeilen des Abrechnungsintervalls, dieselbe Grundlage wie die Berechnung. Für eine VE zählen ihre eigenen Kosten, die ihrer Mieteinheiten und Mietverträge voll, die Kosten der VG mit dem Anteil der VE nach Abrechnungsschlüssel (Fläche, Personenmonate, relevante Mieteinheiten VE ÷ VG, aus `precomputeForStatement()`). „Individuell“ ist oberhalb des Mietvertrags nicht umlegbar. Für die VG zählen alle Ebenen voll. Kostenzeilen von Rechnungen mit `settled_via_billing` fehlen: Das sind „virtuelle“ Rechnungen an die Mieter, die tatsächlich bezahlte Kosten (z. B. Heizkosten mit Schlüssel „individuell“ an der VE) in die Abrechnung bringen; sie würden sonst doppelt zählen. Was die Mieter schulden, bleibt im berechneten Saldo. Kostenzeilen zählen erst ab ihrem Termin (`period_date` ≤ heute).
-    - Einnahmen je abgerechnetem Mietvertrag (`BillingStatementLeaseResolver`, samt aufgenommener Vorverträge in `absorbedLeases`): gebucht sind die gebuchten Mietzahlungen der Monate des Zeitraums (`utility_amount` abzüglich der Vorauszahlung gekoppelter Mietverträge) und die Forderungen mit Buchungsdatum. Offen sind die Forderungen ohne Buchungsdatum; ohne erfasste Forderung ist es der berechnete Saldo (`allocateForLease()['total']` − Soll-Vorauszahlungen), aber erst ab dem letzten Tag des Abrechnungszeitraums. Leerstände (Forderungen an der Mieteinheit) zählen nur mit erfassten Forderungen.
+    - Einnahmen je abgerechnetem Mietvertrag (`BillingStatementLeaseResolver`, samt aufgenommener Vorverträge in `absorbedLeases`): gebucht sind die gebuchten Mietzahlungen der Monate des Zeitraums (`utility_amount` abzüglich der Vorauszahlung gekoppelter Mietverträge) samt den gebuchten Sondervorauszahlungen des Intervalls und die Forderungen mit Buchungsdatum. Offen sind die Forderungen ohne Buchungsdatum; ohne erfasste Forderung ist es das berechnete Ergebnis (`BillingBalance::result()`: `allocateForLease()['total']` − Soll-Vorauszahlungen − gebuchte Sondervorauszahlungen), aber erst ab dem letzten Tag des Abrechnungszeitraums. Leerstände (Forderungen an der Mieteinheit) zählen nur mit erfassten Forderungen.
     - Daneben die Differenz (Ausgaben − Einnahmen) und €/m²/Monat: Ausgaben ÷ Fläche der abrechnungsrelevanten Mieteinheiten ÷ Monate des Intervalls.
     - Ein Abrechnungsintervall einer anderen VG wird abgelehnt (Service: `InvalidArgumentException`, Web/API: 404).
     - Web: aufklappbarer Block „Statistik“ je Abrechnungsintervall auf den Seiten der VE und der VG. Er wird beim ersten Aufklappen geladen (`resources/js/lazy-details.js`, Routen `billing-statistics.management-unit`/`-group`), damit nicht jedes Intervall vorab gerechnet wird.
@@ -1152,6 +1166,14 @@ Buchungen:
             [Konto]: Konto-*  # nur mit Kontosystem; Standard: Defaultkonto
             [Notiz]: ""
             [Tag]:  # Wie bei Buchungen
+          [Sondervorauszahlung-*]:
+            Abrechnungsintervall: Intervall-* # Pflichtangabe
+            Datum: Datum
+            Betrag: 0,00€ # immer positiv
+            [Buchungsdatum]: null | Datum
+            [Konto]: Konto-*  # nur mit Kontosystem; Standard: Defaultkonto
+            [Notiz]: ""
+            [Beleg]: LOCAL_PATH
 
     [Rechnung-*]:
       # Zuordnung zu einer Rechnung (einer Verwaltungsgruppe) gemäß dem standard Seeder
@@ -1183,6 +1205,8 @@ Buchungen:
 ```
 
 Eine "Forderung" bildet eine Betriebskostennachzahlung bzw. -rückzahlung eines Mietvertrages ab (positiver Betrag = Nachzahlung, negativer Betrag = Rückzahlung) und wird als eigener, buchbarer Vorgang gespeichert – nicht nur als Momentaufnahme des aktuell berechneten Abrechnungssaldos. Das Abrechnungsintervall ist dabei eine Pflichtangabe (Referenz auf ein in der Verwaltungsgruppe definiertes Intervall-*), damit sich die zugrunde liegenden Nebenkosten dieses konkreten Abrechnungszeitraums auch später noch nachvollziehen und überprüfen lassen. Ist kein Buchungsdatum angegeben, gilt die Forderung als noch offen. Mit Buchungsdatum zählt sie im Kontostand ihres "Konto" (ein Konto-* der Verwaltungsgruppe, ohne Angabe das Defaultkonto; ohne Kontosystem oder vor dem Startdatum des Kontos bricht ein "Konto" den Seed ab). "Forderung" ist der Beleg der Forderung (z. B. die Betriebskostenabrechnung als PDF); wie bei einer Rechnung bleibt derselbe Dateiname bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg.
+
+Eine "Sondervorauszahlung" steht auf derselben Ebene wie eine "Forderung" (siehe "##### Sondervorauszahlung"). Abrechnungsintervall, Datum und Betrag sind Pflichtangaben, der Betrag ist positiv. "Konto" gilt wie bei einer Forderung, "Beleg" ist ein lokaler Pfad (derselbe Dateiname bleibt bei einem erneuten Lauf unverändert, ein anderer ersetzt den Beleg). Wiedererkannt wird sie an Mietvertrag, Abrechnungsintervall und Datum; Betrag, Buchungsdatum, Konto und Notiz gelten auch für eine schon angelegte. Ein anderer Schlüssel bricht den Seed ab. Wie "Forderung-*" werden "Sondervorauszahlung-*" mehrerer Jahresdateien nicht über ihre Nummer zusammengeführt, sondern alle übernommen. Dieselbe Logik gilt in der API (`/api/special-advance-payments`) und im Python-Client (`special_advance_payment()`).
 
 Ein Eintrag unter "Zahlungen" ist eine eingegangene Miete. Welche Miete sie bezahlt:
 1. Mit "Monat" die Miete dieses Monats. "Monat" ist ein vollständiges Datum, es zählt sein Monat (1.7.2020, 5.07.2020 und 30.7.2020 meinen alle Juli 2020); eine Kurzform wie "7.2020" ist ein Fehler, weil YAML sie als Zahl liest. Gibt es in diesem Monat keine offene Miete, bricht der Seed ab.

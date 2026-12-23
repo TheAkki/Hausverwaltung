@@ -42,6 +42,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RentalUnitController;
 use App\Http\Controllers\RentPaymentController;
 use App\Http\Controllers\SettlementClaimController;
+use App\Http\Controllers\SpecialAdvancePaymentController;
 use App\Http\Controllers\TaxOverviewController;
 use App\Http\Controllers\TemplateHelpController;
 use App\Http\Controllers\TenantController;
@@ -132,6 +133,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/files/billing-templates/{billingTemplate}/footer-image', [FileDownloadController::class, 'billingTemplateFooterImage'])->name('files.billing-template-footer-image');
     Route::get('/files/billing-template-images/{billingTemplateImage}', [FileDownloadController::class, 'billingTemplateExtraImage'])->name('files.billing-template-extra-image');
     Route::get('/files/settlement-claims/{settlementClaim}', [FileDownloadController::class, 'settlementClaim'])->name('files.settlement-claim');
+    Route::get('/files/special-advance-payments/{specialAdvancePayment}', [FileDownloadController::class, 'specialAdvancePayment'])->name('files.special-advance-payment');
     Route::get('/files/account-transfers/{accountTransfer}', [FileDownloadController::class, 'accountTransfer'])->name('files.account-transfer');
     Route::post('/account-transfers/{accountTransfer}/file', [AccountTransferController::class, 'storeFile'])->name('account-transfers.file.store');
     Route::delete('/account-transfers/{accountTransfer}/file', [AccountTransferController::class, 'destroyFile'])->name('account-transfers.file.destroy');
@@ -152,6 +154,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/settlement-claims/{settlementClaim}/edit', [SettlementClaimController::class, 'edit'])->name('settlement-claims.edit');
     Route::put('/settlement-claims/{settlementClaim}', [SettlementClaimController::class, 'update'])->name('settlement-claims.update');
     Route::delete('/settlement-claims/{settlementClaim}', [SettlementClaimController::class, 'destroy'])->name('settlement-claims.destroy');
+    Route::get('/special-advance-payments/create', [SpecialAdvancePaymentController::class, 'create'])->name('special-advance-payments.create');
+    Route::post('/special-advance-payments', [SpecialAdvancePaymentController::class, 'store'])->name('special-advance-payments.store');
+    Route::get('/special-advance-payments/{specialAdvancePayment}/edit', [SpecialAdvancePaymentController::class, 'edit'])->name('special-advance-payments.edit');
+    Route::put('/special-advance-payments/{specialAdvancePayment}', [SpecialAdvancePaymentController::class, 'update'])->name('special-advance-payments.update');
+    Route::delete('/special-advance-payments/{specialAdvancePayment}', [SpecialAdvancePaymentController::class, 'destroy'])->name('special-advance-payments.destroy');
 
     Route::get('/billing-intervals/create', [BillingIntervalController::class, 'create'])->name('billing-intervals.create');
     Route::post('/billing-intervals', [BillingIntervalController::class, 'store'])->name('billing-intervals.store');

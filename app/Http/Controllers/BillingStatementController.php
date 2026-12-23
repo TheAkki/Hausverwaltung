@@ -9,6 +9,7 @@ use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
+use App\Services\BillingBalance;
 use App\Services\BillingCostAllocationService;
 use App\Services\BillingStatementLeaseResolver;
 use App\Services\BillingTemplateRenderer;
@@ -194,13 +195,18 @@ class BillingStatementController extends Controller
                 $managementGroup, $managementUnit, $entry['rentalUnit'], $entry['lease'], $billingInterval,
                 $entry['periodStart'], $entry['periodEnd'], $precomputed
             );
+            $result = BillingBalance::result($allocatedCosts['total'], $entry);
 
             return [
                 ...$entry,
                 'allocatedCosts' => $allocatedCosts,
-                // Nachzahlung (positiv) bzw. Rückerstattung (negativ) gegenüber den
-                // bereits geleisteten Betriebskostenvorauszahlungen dieses Mietvertrags.
-                'balance' => $allocatedCosts['total'] - $entry['totalUtilityAdvance'],
+                // Ergebnis der Abrechnung: Nachzahlung (positiv) bzw. Rückerstattung
+                // (negativ) gegenüber den Vorauszahlungen und gebuchten
+                // Sondervorauszahlungen dieses Mietvertrags (BillingBalance).
+                'result' => $result,
+                // Noch offen: das Ergebnis abzüglich der schon gebuchten Forderungen
+                // dieses Abrechnungsintervalls – das, was jetzt zu zahlen ist.
+                'balance' => BillingBalance::outstanding($result, $entry),
                 // Vorschlag für eine neue monatliche Betriebskostenvorauszahlung, auf
                 // Basis der tatsächlichen Abrechnung dieses Mietvertrags (siehe
                 // BillingCostAllocationService::suggestedMonthlyUtilityAdvance()).

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Services\RecordReceipt;
 use App\Support\FileStorage;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * REST-API: Beleg einer Forderung, Umbuchung bzw. externen Sondertilgung hochladen (ersetzt einen vorhandenen),
+ * REST-API: Beleg einer Forderung, Sondervorauszahlung, Umbuchung bzw. externen Sondertilgung hochladen (ersetzt einen vorhandenen),
  * herunterladen und entfernen – wie /api/invoices/{invoice}/file.
  */
 class RecordReceiptController extends Controller
@@ -33,6 +34,21 @@ class RecordReceiptController extends Controller
     public function destroyClaim(SettlementClaim $settlementClaim): JsonResponse
     {
         return $this->destroy($settlementClaim);
+    }
+
+    public function storeSpecialAdvance(Request $request, SpecialAdvancePayment $specialAdvancePayment): JsonResponse
+    {
+        return $this->store($request, $specialAdvancePayment);
+    }
+
+    public function showSpecialAdvance(SpecialAdvancePayment $specialAdvancePayment): StreamedResponse
+    {
+        return $this->show($specialAdvancePayment);
+    }
+
+    public function destroySpecialAdvance(SpecialAdvancePayment $specialAdvancePayment): JsonResponse
+    {
+        return $this->destroy($specialAdvancePayment);
     }
 
     public function storeTransfer(Request $request, AccountTransfer $accountTransfer): JsonResponse
@@ -65,7 +81,7 @@ class RecordReceiptController extends Controller
         return $this->destroy($externalRepayment);
     }
 
-    private function store(Request $request, SettlementClaim|AccountTransfer|AccountExternalRepayment $record): JsonResponse
+    private function store(Request $request, SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record): JsonResponse
     {
         $this->authorize('update', $record);
 
@@ -75,14 +91,14 @@ class RecordReceiptController extends Controller
         return response()->json($record);
     }
 
-    private function show(SettlementClaim|AccountTransfer|AccountExternalRepayment $record): StreamedResponse
+    private function show(SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record): StreamedResponse
     {
         $this->authorize('view', $record);
 
         return FileStorage::response($record->file_path, $record->file_original_name);
     }
 
-    private function destroy(SettlementClaim|AccountTransfer|AccountExternalRepayment $record): JsonResponse
+    private function destroy(SettlementClaim|SpecialAdvancePayment|AccountTransfer|AccountExternalRepayment $record): JsonResponse
     {
         $this->authorize('update', $record);
 

@@ -15,6 +15,7 @@ use App\Models\ManagementGroup;
 use App\Models\RentalUnit;
 use App\Models\RentPayment;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Models\User;
 use App\Services\FinancialOverviewService;
 use App\Services\GroupOwnership\ManagementGroupCostables;
@@ -197,9 +198,16 @@ final class AnnualStatement
             ->where('booking_date', '<', $until)
             ->sum('amount');
 
+        // Sondervorauszahlungen sind Betriebskostenvorauszahlungen (Zuflussprinzip: Buchungsdatum).
+        $specialAdvances = SpecialAdvancePayment::whereIn('lease_id', $leaseIds)
+            ->whereNotNull('booking_date')
+            ->where('booking_date', '>=', $from)
+            ->where('booking_date', '<', $until)
+            ->sum('amount');
+
         return [
             self::INCOME_RENT => (float) $rent->rent,
-            self::INCOME_UTILITY_ADVANCES => (float) $rent->utility,
+            self::INCOME_UTILITY_ADVANCES => (float) $rent->utility + (float) $specialAdvances,
             self::INCOME_SETTLEMENTS => (float) $settlements,
         ];
     }

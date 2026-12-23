@@ -33,6 +33,7 @@ use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
 use App\Models\RentPayment;
 use App\Models\SettlementClaim;
+use App\Models\SpecialAdvancePayment;
 use App\Models\Tenant;
 use App\Models\TenantDocument;
 use App\Models\Theme;
@@ -104,9 +105,10 @@ class BackupService
      * Version 6: Konten haben eine Kontoart ("type"), Kategorien das Merkmal Tilgung
      * ("is_loan_repayment"), Rechnungen ein Darlehenskonto ("loan_account_ref"), und es
      * gibt externe Sondertilgungen ("account_external_repayments"); ältere Konten werden
-     * Bankkonten.
+     * Bankkonten. Version 7: Mietverträge haben Sondervorauszahlungen
+     * ("special_advance_payments"); in älteren Backups fehlen sie.
      */
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -528,6 +530,23 @@ class BackupService
     }
 
     /**
+     * @param  Collection<int, SpecialAdvancePayment>  $payments
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportSpecialAdvancePayments(Collection $payments): array
+    {
+        return $payments->map(fn (SpecialAdvancePayment $payment) => [
+            'billing_interval_ref' => $payment->billing_interval_id,
+            'amount' => $payment->amount,
+            'date' => $payment->date?->toDateString(),
+            'booking_date' => $payment->booking_date?->toDateString(),
+            'notes' => $payment->notes,
+            'account_ref' => $payment->account_id,
+            'file' => $this->fileEntry($payment->file_path, $payment->file_original_name),
+        ])->all();
+    }
+
+    /**
      * @return list<string>
      */
     private function tagNames(Invoice|SettlementClaim $record): array
@@ -672,6 +691,7 @@ class BackupService
                     'coupled_to_lease_ref' => $lease->coupled_to_lease_id,
                     'tenant_refs' => $lease->tenants()->pluck('tenants.id')->all(),
                     'settlement_claims' => $this->exportSettlementClaims($lease->settlementClaims()->orderBy('id')->get()),
+                    'special_advance_payments' => $this->exportSpecialAdvancePayments($lease->specialAdvancePayments()->orderBy('id')->get()),
                     'documents' => $this->documentEntries($lease->documents()),
                     'document_checks' => $this->exportDocumentChecks($lease),
                     'intervals' => $lease->leaseIntervals()->orderBy('id')->get()->map(fn (LeaseInterval $interval) => [
@@ -1033,6 +1053,31 @@ class BackupService
     }
 
     /**
+     * Sondervorauszahlungen eines Mietvertrags; eine ohne bekanntes Abrechnungsintervall
+     * wird wie eine Forderung übergangen.
+     *
+     * @param  array<int, array<string, mixed>>  $payments
+     */
+    private function importSpecialAdvancePayments(array $payments, Lease $lease): void
+    {
+        foreach ($payments as $paymentData) {
+            $billingIntervalId = $this->billingIntervalMap[$paymentData['billing_interval_ref'] ?? null] ?? null;
+
+            if ($billingIntervalId === null) {
+                continue;
+            }
+
+            SpecialAdvancePayment::create([
+                'lease_id' => $lease->id,
+                'billing_interval_id' => $billingIntervalId,
+                ...collect($paymentData)->only(['amount', 'date', 'booking_date', 'notes'])->all(),
+                'account_id' => isset($paymentData['account_ref']) ? ($this->accountMap[$paymentData['account_ref']] ?? null) : null,
+                ...$this->restoreReceipt($paymentData, FileStorage::SPECIAL_ADVANCE_PAYMENTS),
+            ]);
+        }
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $claims
      * @param  array{lease_id: ?int, rental_unit_id: ?int}  $owner
      */
@@ -1285,6 +1330,7 @@ class BackupService
         }
 
         $this->importSettlementClaims($data['settlement_claims'] ?? [], ['lease_id' => $lease->id, 'rental_unit_id' => null]);
+        $this->importSpecialAdvancePayments($data['special_advance_payments'] ?? [], $lease);
 
         $tenantIds = collect($data['tenant_refs'] ?? [])
             ->map(fn ($ref) => $this->tenantMap[$ref] ?? null)
