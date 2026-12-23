@@ -72,6 +72,8 @@
 
                 @include('financials._expense-table', ['expenses' => $expenses, 'totalFirst' => true])
             </div>
+
+            @include('tax-overview._depreciation')
         </div>
     </div>
 </x-app-layout>

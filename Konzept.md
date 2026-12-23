@@ -636,6 +636,33 @@ Es soll eine Pivottabelle für die Mieteinnahmen, Betriebskostenvorauszahlung un
 Zu jeder Kategorie kann ein die Information gesetzt werden, ob diese Steuerliche Relevanz hat. Im Standardfall ist dies der Fall. Die Zuweisung kann dann über die HMI geschehen.
 Es gibt eine Tabelle mit allen Werbekosten (nicht Miete oder Betriebskostenvorauszahlungen) und die Summe der Kategorie. 
 
+#### Abschreibungen (AfA)
+Gegenstände, die über mehrere Jahre genutzt werden (z. B. eine Einbauküche) und das Gebäude selbst werden nicht im Jahr der Zahlung, sondern über ihre Nutzungsdauer abgeschrieben. Dafür gibt es je Verwaltungsgruppe ein Anlageverzeichnis mit Anlagegütern (fixed_assets).
+
+Ein Anlagegut hat:
+- eine Art: "beweglich" (Standard) oder "Gebäude",
+- eine Bezeichnung, ein Anschaffungsdatum und die Anschaffungskosten (inkl. Nebenkosten; ohne Vorsteuerabzug brutto). Beim Gebäude nur der Gebäudeanteil, Grund und Boden wird nicht abgeschrieben,
+- entweder eine Nutzungsdauer in ganzen Jahren oder einen jährlichen AfA-Satz in Prozent (z. B. 2 %, 2,5 % oder 3 % beim Gebäude). Genau eines von beiden ist anzugeben,
+- optional eine Verwaltungseinheit der Verwaltungsgruppe, eine Rechnung (Beleg) der Verwaltungsgruppe und eine Notiz,
+- optional einen Abgang mit Datum und Art: "Verkauf" oder "Verschrottung" (auch Zerstörung). Der Abgang liegt nicht vor dem Anschaffungsdatum.
+
+Eine Rechnung kann mehrere Anlagegüter mit unterschiedlicher Nutzungsdauer haben. Wird ein Anlagegut aus einer Rechnung heraus angelegt, sind Anschaffungsdatum (Rechnungsdatum), Bezeichnung (Beschreibung der Rechnung), Verwaltungseinheit (aus der Zuordnung der Rechnung; bei einer Zuordnung zur Verwaltungsgruppe keine) und Anschaffungskosten vorbelegt; als Anschaffungskosten ist der Rechnungsbetrag abzüglich der Anlagegüter vorbelegt, die schon zu dieser Rechnung gehören (leer, wenn nichts übrig ist). Ein Anlagegut ohne Rechnung ist möglich (z. B. ein Gebäude oder eine Anschaffung, die vor der Nutzung der Anwendung liegt).
+
+Berechnung (linear, monatsgenau):
+- Jahresbetrag = Anschaffungskosten / Nutzungsdauer bzw. Anschaffungskosten × AfA-Satz.
+- Im Anschaffungsjahr zählt der Anschaffungsmonat voll mit, für jeden vorangehenden Monat entfällt ein Zwölftel. Dadurch läuft die AfA ggf. in ein weiteres Jahr hinein.
+- Der Jahresbetrag wird auf Cent gerundet; die AfA eines Jahres ergibt sich aus den bis zum Jahresende vergangenen Monaten. Im letzten Jahr wird der Rest abgeschrieben, sodass die Summe aller Jahre genau die Anschaffungskosten ergibt. Der Restbuchwert wird nie negativ.
+- Beim Abgang läuft die AfA bis einschließlich des Abgangsmonats. Bei einer Verschrottung wird der verbleibende Restbuchwert im Abgangsjahr zusätzlich abgesetzt; bei einem Verkauf nicht. Danach ist das Anlagegut nicht mehr im Bestand.
+- Der Abschreibungsplan wird nicht gespeichert, sondern bei jeder Anzeige berechnet.
+
+Hinweise:
+- Bewegliche Anlagegüter bis zur GWG-Grenze (Konfiguration `depreciation.low_value_threshold`, Standard 800 €) sind geringwertige Wirtschaftsgüter und dürfen sofort abgezogen werden. Die Anwendung weist darauf nur hin und schreibt trotzdem nach Plan ab.
+- Die Anschaffung selbst wird als Rechnung mit einer nicht steuerrelevanten Kategorie erfasst, sonst zählt sie im Zahlungsjahr zusätzlich als Werbungskosten. Hat die Rechnung eines Anlageguts steuerrelevante Kostenzeilen, weist die Steuerübersicht darauf hin. Im Jahresabschluss (Cashflow) bleibt die Zahlung eine normale Ausgabe.
+
+In der Steuerübersicht steht unter den Werbungskosten der Abschnitt "Absetzung für Abnutzung": je Anlagegut mit Restbuchwert am Jahresanfang oder AfA im Jahr Bezeichnung, Art, Anschaffung, Anschaffungskosten, Nutzungsdauer bzw. AfA-Satz, AfA des Jahres, abgesetzter Restbuchwert beim Abgang und Restbuchwert zum 31.12., dazu die Summe der AfA und die Werbungskosten einschließlich AfA. Die REST-API liefert dieselben Werte im Block "depreciation".
+
+Nicht enthalten sind degressive AfA, Sonder-AfA, anschaffungsnahe Herstellungskosten und Sammelposten.
+
 
 ## Technische Umsetzung (aktueller Stand)
 
@@ -753,6 +780,17 @@ lang: "de"
       [Default]: false | true
       [Art]: Bankkonto | Kredit | Einlage  # Standard: Bankkonto
       Startdatum: Datum
+
+    [Anlagegut-*]:  # Anlagegut ohne Rechnung (Konzept.md "#### Abschreibungen (AfA)"); auch unter einer Verwaltungseinheit
+      Bezeichnung: ""
+      [Art]: beweglich | Gebäude  # Standard: beweglich
+      Anschaffung: Datum
+      Betrag: 0,00€
+      [Nutzungsdauer]: 0  # Jahre; genau eines von Nutzungsdauer und AfA-Satz
+      [AfA-Satz]: 0,00  # Prozent je Jahr
+      [Abgang]: Datum
+      [Abgangsart]: Verkauf | Verschrottung  # Pflicht mit Abgang
+      [Notiz]: ""
 
     [Verwaltungseinheit-*]:
       Straße: ""
@@ -898,6 +936,7 @@ lang: "de"
               [Tag]:
                 - "Tag-1"
                 - "Tag-n"
+              [Anlagegut-*]:  # Aufbau wie Anlagegut der Verwaltungsgruppe; [Anschaffung] Standard: Rechnungsdatum
               [Buchungen]: # Einfache Buchungen
                 - Datum 1 
                 - Datum 2

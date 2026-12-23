@@ -14,6 +14,7 @@ use App\Models\BillingTemplate;
 use App\Models\BillingTemplateImage;
 use App\Models\Cost;
 use App\Models\CostCategory;
+use App\Models\FixedAsset;
 use App\Models\Group;
 use App\Models\GroupDocumentWarning;
 use App\Models\Invoice;
@@ -40,6 +41,7 @@ use App\Models\Theme;
 use App\Models\User;
 use App\Rules\ValidIban;
 use App\Services\Accounts\AccountBookingRules;
+use App\Services\Depreciation\FixedAssets;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ManagementGroupCostables;
 use App\Services\InvoiceSeries\SeriesForecast;
@@ -54,6 +56,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use ZipArchive;
 
 /**
@@ -106,9 +109,11 @@ class BackupService
      * ("is_loan_repayment"), Rechnungen ein Darlehenskonto ("loan_account_ref"), und es
      * gibt externe Sondertilgungen ("account_external_repayments"); ältere Konten werden
      * Bankkonten. Version 7: Mietverträge haben Sondervorauszahlungen
-     * ("special_advance_payments"); in älteren Backups fehlen sie.
+     * ("special_advance_payments"); in älteren Backups fehlen sie. Version 8:
+     * Verwaltungsgruppen haben Anlagegüter ("fixed_assets", Konzept.md "####
+     * Abschreibungen (AfA)"); in älteren Backups fehlen sie.
      */
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -130,6 +135,11 @@ class BackupService
     private const MAX_LISTED_INVALID_IBANS = 5;
 
     private const RELATION_TAGS = 'tags';
+
+    /** Felder eines Anlageguts, die unverändert gesichert werden (ohne Datumsfelder und Verweise). */
+    private const FIXED_ASSET_FIELDS = [
+        'type', 'description', 'acquisition_cost', FixedAsset::FIELD_USEFUL_LIFE, FixedAsset::FIELD_RATE, 'disposal_type', 'notes',
+    ];
 
     /** Ordner der Dateien im Archiv. */
     private const FILES_FOLDER = 'files/';
@@ -662,10 +672,28 @@ class BackupService
                     'end_date' => $contract->end_date?->toDateString(),
                 ])->all(),
             'management_units' => $units->map(fn (ManagementUnit $unit) => $this->exportManagementUnit($unit))->all(),
+            'fixed_assets' => $this->exportFixedAssets($managementGroup),
             'invoice_series' => $this->exportSeries($managementGroup),
             'invoices' => $this->exportInvoices($managementGroup, $units),
             'costs' => $this->exportCosts($managementGroup, $units),
         ];
+    }
+
+    /**
+     * Anlagegüter mit Verweisen auf Verwaltungseinheit und Rechnung (deren "ref").
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function exportFixedAssets(ManagementGroup $managementGroup): array
+    {
+        return $managementGroup->fixedAssets()->orderBy('id')->get()
+            ->map(fn (FixedAsset $asset) => [
+                'management_unit_ref' => $asset->management_unit_id,
+                'invoice_ref' => $asset->invoice_id,
+                ...$asset->only(self::FIXED_ASSET_FIELDS),
+                'acquisition_date' => $asset->acquisition_date->toDateString(),
+                'disposal_date' => $asset->disposal_date?->toDateString(),
+            ])->all();
     }
 
     /**
@@ -1227,9 +1255,40 @@ class BackupService
         }
 
         $this->refreshImportedSeries();
+        $this->importFixedAssets($managementGroup, $data['fixed_assets'] ?? []);
 
         $this->completeAccountStartDates($managementGroup);
         $this->importBalanceBookings($data['account_balance_bookings'] ?? []);
+    }
+
+    /**
+     * Anlagegüter nach denselben Regeln wie Web und API (FixedAssets) – ein Backup ist
+     * eine Eingabe des Benutzers. Verweise auf Verwaltungseinheiten und Rechnungen, die
+     * nicht im Backup stehen, entfallen.
+     *
+     * @param  list<array<string, mixed>>  $assets
+     */
+    private function importFixedAssets(ManagementGroup $managementGroup, array $assets): void
+    {
+        $service = app(FixedAssets::class);
+
+        foreach ($assets as $assetData) {
+            if (! is_array($assetData)) {
+                continue;
+            }
+
+            $values = [
+                ...collect($assetData)->only([...self::FIXED_ASSET_FIELDS, 'acquisition_date', 'disposal_date'])->all(),
+                'management_unit_id' => $this->managementUnitMap[$assetData['management_unit_ref'] ?? null] ?? null,
+                'invoice_id' => $this->invoiceMap[$assetData['invoice_ref'] ?? null] ?? null,
+            ];
+
+            try {
+                $service->create($managementGroup, $service->validate($managementGroup, $values));
+            } catch (ValidationException $exception) {
+                throw new \RuntimeException(__('Ungültiges Anlagegut im Backup: :message', ['message' => implode(' ', $exception->validator->errors()->all())]), previous: $exception);
+            }
+        }
     }
 
     /**

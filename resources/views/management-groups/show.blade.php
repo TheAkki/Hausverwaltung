@@ -10,6 +10,7 @@
             <div class="space-x-3">
                 <a href="{{ route('management-groups.tax-overview', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Steuerübersicht') }}</a>
                 <a href="{{ route('management-groups.annual-statement', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Jahresabschluss') }}</a>
+                <a href="{{ route('fixed-assets.index', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Anlageverzeichnis') }}</a>
                 @if ($canEdit)
                     <a href="{{ route('management-groups.landlord.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Vermieter') }}</a>
                     <a href="{{ route('management-groups.edit', $managementGroup) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>

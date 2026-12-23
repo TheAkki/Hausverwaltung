@@ -32,7 +32,8 @@ Die Oberfläche ist auf Deutsch und Englisch verfügbar.
     Beträge prognostiziert.
 - **Konten:** optionales Kontensystem mit Umbuchungen, Wartungsverträge.
 - **Übersichten:** offene Zahlungen, nicht vollständig zugeordnete Buchungen, Ausgaben je
-  Abrechnungszeitraum, Kontenübersicht und eine Steuerübersicht (Zuflussprinzip).
+  Abrechnungszeitraum, Kontenübersicht und eine Steuerübersicht (Zuflussprinzip) mit
+  Abschreibungen (AfA) aus dem Anlageverzeichnis.
 - **Statistik:**
   - je Abrechnungszeitraum Ausgaben, gebuchte und offene Forderungen sowie Betriebskosten
     je m² und Monat;

@@ -24,6 +24,7 @@ use Database\Seeders\Concerns\SeedsBuchungen;
 use Database\Seeders\Concerns\SeedsContacts;
 use Database\Seeders\Concerns\SeedsDocuments;
 use Database\Seeders\Concerns\SeedsDocumentSlots;
+use Database\Seeders\Concerns\SeedsFixedAssets;
 use Database\Seeders\Concerns\SeedsInvoicesAndCosts;
 use Database\Seeders\Concerns\SeedsLeases;
 use Database\Seeders\Concerns\SeedsSeries;
@@ -54,6 +55,7 @@ class TestDataSeeder extends Seeder
     use SeedsContacts;
     use SeedsDocuments;
     use SeedsDocumentSlots;
+    use SeedsFixedAssets;
     use SeedsInvoicesAndCosts;
     use SeedsLeases;
     use SeedsSeries;
@@ -862,6 +864,8 @@ class TestDataSeeder extends Seeder
             $leasesByKey[$veKey] = $leasesForThisUnit;
         }
 
+        $this->seedFixedAssetsOf($data, $managementGroup, null, "Verwaltungsgruppe \"{$vgKey}\"");
+
         return $managementGroup;
     }
 
@@ -1009,6 +1013,8 @@ class TestDataSeeder extends Seeder
                 $targetLease->id
             );
         }
+
+        $this->seedFixedAssetsOf($data, $managementGroup, $managementUnit, "Verwaltungseinheit \"{$vgKey}.{$veKey}\"");
 
         return $managementUnit;
     }

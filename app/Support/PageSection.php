@@ -65,6 +65,13 @@ final class PageSection
 
     public const GROUP_DOCUMENT_WARNINGS = 'document-warnings';
 
+    // Steuerübersicht und Anlageverzeichnis
+    public const TAX_DEPRECIATION = 'afa';
+
+    public const FIXED_ASSET_PLAN = 'abschreibungsplan';
+
+    public const FIXED_ASSETS = 'anlagegueter';
+
     // Saldenbuchungen
     public const BALANCE_BOOKINGS = 'saldenbuchungen';
 

@@ -119,6 +119,16 @@ class ManagementGroup extends Model
     }
 
     /**
+     * Anlageverzeichnis (Konzept.md "#### Abschreibungen (AfA)").
+     *
+     * @return HasMany<FixedAsset, $this>
+     */
+    public function fixedAssets(): HasMany
+    {
+        return $this->hasMany(FixedAsset::class);
+    }
+
+    /**
      * @return HasMany<Account, $this>
      */
     public function accounts(): HasMany

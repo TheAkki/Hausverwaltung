@@ -335,7 +335,7 @@ class InvoiceController extends Controller
      */
     public function show(Request $request, Invoice $invoice): View
     {
-        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'payments.account');
+        $invoice->load('invoiceIssuer', 'costable', 'occurrences', 'tags', 'receipts', 'series.invoiceIssuer', 'costs.costCategory', 'costs.costable', 'costs.billingInterval', 'payments.account', 'fixedAssets');
 
         return view('invoices.show', [...$this->invoiceFormData($request, $request->user()->can('update', $invoice)), 'invoice' => $invoice]);
     }

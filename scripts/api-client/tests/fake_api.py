@@ -81,6 +81,7 @@ class FakeApi:
                 (r"/management-groups", self.plain("management-groups")),
                 (r"/management-groups/(\d+)", self.show_management_group),
                 (r"/management-groups/(\d+)/billing-intervals", self.list_intervals),
+                (r"/management-groups/(\d+)/fixed-assets", self.list_fixed_assets),
                 (r"/management-units", self.plain("management-units")), (r"/rental-units", self.plain("rental-units")),
                 (r"/leases", self.plain("leases")), (r"/leases/(\d+)", self.show_lease), (r"/invoices", self.list_invoices),
                 (r"/invoice-series", self.list_series),
@@ -110,6 +111,7 @@ class FakeApi:
                 (r"/invoices/(\d+)/receipts", self.add_receipt), (r"/invoices/(\d+)/series", self.extend_series),
                 (r"/settlement-claims/(\d+)/file", self.file_attacher("settlement-claims")),
                 (r"/special-advance-payments", self.creator("special-advance-payments")),
+                (r"/fixed-assets", self.creator("fixed-assets")),
                 (r"/special-advance-payments/(\d+)/file", self.file_attacher("special-advance-payments")),
                 (r"/leases/(\d+)/documents", self.add_lease_document),
                 (r"/tenants/(\d+)/documents", self.add_tenant_document),
@@ -126,6 +128,7 @@ class FakeApi:
                 (r"/settlement-claims/(\d+)/tags", self.tag_setter("settlement-claims")),
                 (r"/settlement-claims/(\d+)", self.updater("settlement-claims")),
                 (r"/special-advance-payments/(\d+)", self.updater("special-advance-payments")),
+                (r"/fixed-assets/(\d+)", self.updater("fixed-assets")),
                 (r"/accounts/(\d+)", self.updater("accounts")), (r"/balance-bookings/(\d+)", self.updater("balances")),
                 (r"/external-repayments/(\d+)", self.updater("external-repayments")),
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
@@ -308,6 +311,10 @@ class FakeApi:
 
     def update_management_group(self, group_id, body, query, files):
         self._get("management-groups", group_id).update(body)
+
+    # KI-generiert
+    def list_fixed_assets(self, group_id, body, query, files):
+        return [a for a in self.data["fixed-assets"] if a["management_group_id"] == int(group_id)]
 
     def list_intervals(self, group_id, body, query, files):
         return [i for i in self.data["intervals"] if i["management_group_id"] == int(group_id)]

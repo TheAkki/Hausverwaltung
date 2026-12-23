@@ -210,6 +210,11 @@ class ViewerWriteRoutesTest extends TestCase
             'to_account_id' => $r['secondAccount']->id, 'amount' => 1, 'transfer_date' => $start,
         ];
         $maintenance = ['management_group_id' => $r['managementGroup']->id, 'name' => 'Neu', 'type' => 'T', 'provider' => 'P', 'start_date' => $start];
+        // KI-generiert
+        $fixedAsset = [
+            'management_group_id' => $r['managementGroup']->id, 'type' => 'movable', 'description' => 'Neu',
+            'acquisition_date' => $start, 'acquisition_cost' => 100, 'useful_life_years' => 5,
+        ];
         $unit = ['management_group_id' => $r['managementGroup']->id, ...$contact];
         $rentalUnit = ['management_unit_id' => $r['managementUnit']->id, 'type' => 'Garage', 'is_relevant_for_billing' => false];
         $managementGroup = [...$groupTarget, 'description' => 'Neu'];
@@ -237,6 +242,7 @@ class ViewerWriteRoutesTest extends TestCase
             'accounts' => $account, 'api/accounts' => $account,
             'account-transfers' => $transfer, 'api/account-transfers' => $transfer,
             'maintenance-contracts' => $maintenance, 'api/maintenance-contracts' => $maintenance,
+            'fixed-assets' => $fixedAsset, 'api/fixed-assets' => $fixedAsset,
             'cost-categories' => $category, 'api/cost-categories' => $category,
             'billing-templates' => $template, 'api/billing-templates' => $template,
         ];

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\BillingTemplateImageController;
 use App\Http\Controllers\Api\CostCategoryController;
 use App\Http\Controllers\Api\CostController;
 use App\Http\Controllers\Api\CurrentUserController;
+use App\Http\Controllers\Api\FixedAssetController;
 use App\Http\Controllers\Api\GroupAdministrationController;
 use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\GroupMembershipController;
@@ -155,6 +156,11 @@ Route::name('api.')->group(function () {
         Route::get('/external-repayments/{externalRepayment}/file', [RecordReceiptController::class, 'showExternalRepayment'])->name('external-repayments.file.show');
         Route::delete('/external-repayments/{externalRepayment}/file', [RecordReceiptController::class, 'destroyExternalRepayment'])->name('external-repayments.file.destroy');
 
+        Route::get('/management-groups/{managementGroup}/fixed-assets', [FixedAssetController::class, 'index'])->name('fixed-assets.index');
+        Route::post('/fixed-assets', [FixedAssetController::class, 'store'])->name('fixed-assets.store');
+        Route::get('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'show'])->name('fixed-assets.show');
+        Route::put('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'update'])->name('fixed-assets.update');
+        Route::delete('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'destroy'])->name('fixed-assets.destroy');
         Route::post('/maintenance-contracts', [MaintenanceContractController::class, 'store'])->name('maintenance-contracts.store');
         Route::put('/maintenance-contracts/{maintenanceContract}', [MaintenanceContractController::class, 'update'])->name('maintenance-contracts.update');
         Route::delete('/maintenance-contracts/{maintenanceContract}', [MaintenanceContractController::class, 'destroy'])->name('maintenance-contracts.destroy');

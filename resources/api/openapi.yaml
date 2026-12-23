@@ -85,6 +85,7 @@ tags:
   - name: Kategorien
   - name: Konten
   - name: Wartungsverträge
+  - name: Anlagegüter
   - name: Mietintervalle
   - name: Forderungen
   - name: Sondervorauszahlungen
@@ -1873,6 +1874,77 @@ paths:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /management-groups/{managementGroup}/fixed-assets:
+    get:
+      tags: [Anlagegüter]
+      summary: Anlageverzeichnis einer Verwaltungsgruppe
+      description: Alle Anlagegüter, nach Anschaffungsdatum sortiert. Die AfA eines Jahres liefert die Steuerübersicht (Block "depreciation").
+      parameters:
+        - $ref: '#/components/parameters/ManagementGroup'
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /fixed-assets:
+    post:
+      tags: [Anlagegüter]
+      summary: Anlagegut anlegen
+      description: Antwort mit Abschreibungsplan ("plan", siehe FixedAssetPlanYear).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/FixedAssetInput'
+                - type: object
+                  required: [management_group_id]
+                  properties:
+                    management_group_id: { type: integer }
+      responses:
+        '201': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /fixed-assets/{fixedAsset}:
+    parameters:
+      - { name: fixedAsset, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Anlagegüter]
+      summary: Anlagegut mit Abschreibungsplan
+      responses:
+        '200':
+          description: Anlagegut
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/FixedAssetInput'
+                  - type: object
+                    properties:
+                      id: { type: integer }
+                      management_group_id: { type: integer }
+                      plan: { type: array, items: { $ref: '#/components/schemas/FixedAssetPlanYear' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Anlagegüter]
+      summary: Anlagegut bearbeiten
+      description: Alle Felder angeben; ein fehlendes optionales Feld wird geleert.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FixedAssetInput' }
+      responses:
+        '200': { $ref: '#/components/responses/Object' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [Anlagegüter]
+      summary: Anlagegut löschen
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /lease-intervals:
     post:
       tags: [Mietintervalle]
@@ -2550,8 +2622,8 @@ paths:
   /management-groups/{managementGroup}/tax-overview:
     get:
       tags: [Berichte]
-      summary: Steuerübersicht (Mieteinnahmen je Etage, Werbungskosten) eines Jahres
-      description: Nur tatsächlich gebuchte Beträge, Werbungskosten nur aus steuerrelevanten Kategorien – wie die Webseite.
+      summary: Steuerübersicht (Mieteinnahmen je Etage, Werbungskosten, AfA) eines Jahres
+      description: Nur tatsächlich gebuchte Beträge, Werbungskosten nur aus steuerrelevanten Kategorien – wie die Webseite. Die AfA der Anlagegüter richtet sich nach dem Anschaffungsdatum, nicht nach der Zahlung.
       parameters:
         - $ref: '#/components/parameters/ManagementGroup'
         - $ref: '#/components/parameters/Year'
@@ -2566,6 +2638,30 @@ paths:
                   year: { type: integer }
                   income: { type: object, additionalProperties: true, description: 'floors (je Etage mit leases) und totals: rent, utility, settlement' }
                   expenses: { type: object, additionalProperties: true, description: 'categories (mit months, total, invoices), totals, grandTotal' }
+                  depreciation:
+                    type: object
+                    description: Absetzung für Abnutzung der Anlagegüter im Jahr
+                    properties:
+                      assets:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/FixedAssetPlanYear'
+                            - type: object
+                              properties:
+                                id: { type: integer }
+                                description: { type: string }
+                                type: { type: string, enum: [movable, building] }
+                                acquisition_date: { type: string, format: date }
+                                acquisition_cost: { type: number }
+                                useful_life_years: { type: integer, nullable: true }
+                                depreciation_rate: { type: number, nullable: true }
+                                is_low_value: { type: boolean, description: 'Bewegliches Anlagegut bis zur GWG-Grenze – dürfte sofort abgezogen werden (nur Hinweis)' }
+                                invoice_counted_as_expense: { type: boolean, description: 'Die Rechnung hat steuerrelevante Kostenzeilen und zählt zusätzlich als Werbungskosten' }
+                      total_depreciation: { type: number }
+                      total_write_off: { type: number, description: 'abgesetzte Restbuchwerte bei Verschrottung' }
+                      total: { type: number }
+                  total_expenses: { type: number, description: 'Werbungskosten einschließlich AfA (expenses.grandTotal + depreciation.total)' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /management-groups/{managementGroup}/account-overview:
@@ -3805,6 +3901,31 @@ components:
         booking_date: { type: string, format: date, nullable: true, description: 'Mit Buchungsdatum zählt die Forderung an diesem Tag im Kontostand ihres Kontos' }
         notes: { type: string, nullable: true }
         account_id: { type: integer, nullable: true, description: 'Konto der Verwaltungsgruppe (Kontensystem); ohne Angabe das Defaultkonto, bei einer Änderung bleibt das bisherige. Verboten ohne Kontensystem' }
+    FixedAssetInput:
+      type: object
+      required: [type, description, acquisition_date, acquisition_cost]
+      description: Genau eines von useful_life_years und depreciation_rate ist anzugeben.
+      properties:
+        type: { type: string, enum: [movable, building], description: 'beweglich oder Gebäude (nur der Gebäudeanteil, ohne Grund und Boden)' }
+        description: { type: string, maxLength: 255 }
+        acquisition_date: { type: string, format: date, description: 'Beginn der AfA; der Anschaffungsmonat zählt voll' }
+        acquisition_cost: { type: number, minimum: 0.01 }
+        useful_life_years: { type: integer, nullable: true, minimum: 1, description: 'Nutzungsdauer in Jahren (höchstens config depreciation.max_useful_life_years)' }
+        depreciation_rate: { type: number, nullable: true, maximum: 100, description: 'AfA-Satz in Prozent je Jahr, z. B. 2 für ein Wohngebäude' }
+        management_unit_id: { type: integer, nullable: true, description: Verwaltungseinheit derselben Verwaltungsgruppe }
+        invoice_id: { type: integer, nullable: true, description: 'Rechnung (Beleg), deren Zuordnung zu derselben Verwaltungsgruppe gehört' }
+        disposal_date: { type: string, format: date, nullable: true, description: 'Abgang, nicht vor dem Anschaffungsdatum; die AfA läuft bis einschließlich dieses Monats' }
+        disposal_type: { type: string, nullable: true, enum: [sale, scrapping], description: 'Pflicht mit disposal_date; bei scrapping wird der Restbuchwert abgesetzt' }
+        notes: { type: string, nullable: true }
+    FixedAssetPlanYear:
+      type: object
+      properties:
+        year: { type: integer }
+        book_value_start: { type: number }
+        depreciation: { type: number, description: AfA des Jahres }
+        disposal_write_off: { type: number, description: 'abgesetzter Restbuchwert beim Abgang (nur Verschrottung)' }
+        book_value_end: { type: number }
+        disposed: { type: boolean }
     SpecialAdvancePaymentInput:
       type: object
       required: [billing_interval_id, date, amount]

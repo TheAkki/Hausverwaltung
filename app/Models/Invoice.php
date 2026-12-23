@@ -148,6 +148,16 @@ class Invoice extends Model
     }
 
     /**
+     * Anlagegüter, deren Beleg diese Rechnung ist (Konzept.md "#### Abschreibungen (AfA)").
+     *
+     * @return HasMany<FixedAsset, $this>
+     */
+    public function fixedAssets(): HasMany
+    {
+        return $this->hasMany(FixedAsset::class);
+    }
+
+    /**
      * Tags der Rechnung (Konzept.md "#### Tags"), alle aus der Benutzergruppe ihrer
      * Verwaltungsgruppe (RecordTags).
      *

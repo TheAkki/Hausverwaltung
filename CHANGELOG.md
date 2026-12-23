@@ -10,6 +10,18 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Anlageverzeichnis und Abschreibungen (AfA):** Gegenstände und Gebäude einer
+  Verwaltungsgruppe werden als Anlagegüter mit Nutzungsdauer in Jahren oder AfA-Satz in
+  Prozent erfasst, optional mit Verwaltungseinheit, Rechnung als Beleg und Abgang
+  (Verkauf oder Verschrottung). Aus einer Rechnung angelegt, sind Datum, Bezeichnung,
+  Verwaltungseinheit und der noch nicht zugeordnete Betrag vorbelegt. Abgeschrieben wird linear und monatsgenau; die
+  Steuerübersicht zeigt die AfA des Jahres, abgesetzte Restbuchwerte und die
+  Werbungskosten einschließlich AfA, dazu Hinweise auf geringwertige Wirtschaftsgüter
+  und auf Rechnungen, die zusätzlich als Werbungskosten zählen. In Weboberfläche, API
+  (`/api/fixed-assets`, Block `depreciation` der Steuerübersicht), Seeder
+  (`Anlagegut-*`), Python-Client (`fixed_asset()`) und Backup (Version 8).
+- **Steuerübersicht prüft das Jahr:** Ein Jahr außerhalb 1900–2200 wird wie in der API
+  abgelehnt.
 - **Sondervorauszahlungen:** Zahlt ein Mieter zusätzlich zu den monatlichen
   Betriebskostenvorauszahlungen einen Betrag voraus, wird er als Sondervorauszahlung am
   Mietvertrag erfasst – auf derselben Ebene wie Forderungen, mit Abrechnungsintervall,

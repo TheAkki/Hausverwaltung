@@ -1,6 +1,7 @@
 """Verwaltungsstruktur: Verwaltungsgruppen, Abrechnungsintervalle, Konten,
 Abrechnungsschlüssel, Verwaltungs- und Mieteinheiten, Mietverträge, Forderungen,
-Sondervorauszahlungen, Umbuchungen, Saldenbuchungen und externe Sondertilgungen."""
+Sondervorauszahlungen, Umbuchungen, Saldenbuchungen, externe Sondertilgungen und
+Anlagegüter."""
 
 import os
 
@@ -28,6 +29,16 @@ SPECIAL_ADVANCE_KIND = "Sondervorauszahlung"
 SPECIAL_ADVANCES = "/special-advance-payments"
 # Felder einer Sondervorauszahlung, die auch eine schon vorhandene übernimmt (wie der Seeder).
 SPECIAL_ADVANCE_FIELDS = ("billing_interval_id", "date", "amount", "booking_date", "notes")
+FIXED_ASSET_KIND = "Anlagegut"
+FIXED_ASSETS = "/fixed-assets"
+FIXED_ASSET_MOVABLE = "movable"
+FIXED_ASSET_BUILDING = "building"
+FIXED_ASSET_TYPES = (FIXED_ASSET_MOVABLE, FIXED_ASSET_BUILDING)
+FIXED_ASSET_DISPOSAL_TYPES = ("sale", "scrapping")
+# Felder eines Anlageguts; PUT /fixed-assets/{id} braucht alle (ein fehlendes wird geleert).
+FIXED_ASSET_FIELDS = ("type", "description", "acquisition_date", "acquisition_cost", "useful_life_years",
+                      "depreciation_rate", "management_unit_id", "invoice_id", "disposal_date", "disposal_type", "notes")
+FIXED_ASSET_DATE_FIELDS = ("acquisition_date", "disposal_date")
 LEASE_INTERVAL_FIELDS = ("start_date", "end_date", "rent_amount", "occupant_count", "utility_advance_payment", "notes")
 
 
@@ -402,6 +413,63 @@ class Structure(Base):
         return next((t for t in account.get("transfers_out") or []
                      if t.get("to_account_id") == target.id and date_only(t.get("transfer_date")) == transfer_date
                      and same(t.get("amount"), amount)), None)
+
+    def fixed_asset(self, management_group: Record, description: str, acquisition_date: str, acquisition_cost: float,
+                    useful_life_years: int | None = None, depreciation_rate: float | None = None,
+                    type: str = FIXED_ASSET_MOVABLE, management_unit: Record | None = None, invoice: Record | None = None,
+                    disposal_date: str | None = None, disposal_type: str | None = None,
+                    notes: str | None = None) -> Record:
+        """Anlagegut für die Abschreibung (AfA): ein beweglicher Gegenstand (``type``
+        ``FIXED_ASSET_MOVABLE``) mit ``useful_life_years`` oder ein Gebäude
+        (``FIXED_ASSET_BUILDING``, nur der Gebäudeanteil) mit ``depreciation_rate`` in Prozent –
+        genau eines von beiden. Optional mit Verwaltungseinheit, Rechnung (Beleg) und Abgang
+        (``disposal_type`` "sale" oder "scrapping"). Wiedererkannt an Verwaltungsgruppe,
+        Bezeichnung, Anschaffungsdatum und Rechnung; die übrigen Werte gelten auch für ein
+        schon vorhandenes (wie beim Seeder)."""
+        if type not in FIXED_ASSET_TYPES:
+            raise ValueError(f"Art {type!r}: erlaubt sind {' oder '.join(FIXED_ASSET_TYPES)}.")
+        if disposal_type is not None and disposal_type not in FIXED_ASSET_DISPOSAL_TYPES:
+            raise ValueError(f"Abgangsart {disposal_type!r}: erlaubt sind {' oder '.join(FIXED_ASSET_DISPOSAL_TYPES)}.")
+        values = {"type": type, "description": description, "acquisition_date": acquisition_date,
+                  "acquisition_cost": acquisition_cost, "useful_life_years": useful_life_years,
+                  "depreciation_rate": depreciation_rate,
+                  "management_unit_id": management_unit.id if management_unit else None,
+                  "invoice_id": invoice.id if invoice else None,
+                  "disposal_date": disposal_date, "disposal_type": disposal_type, "notes": notes}
+        parents = [management_group] + [parent for parent in (management_unit, invoice) if parent is not None]
+        path = self._fixed_assets_path(management_group)
+        record = self.session.ensure(
+            FIXED_ASSET_KIND, f"{description} {acquisition_date}", parents,
+            find=lambda: self._find_fixed_asset(management_group, values),
+            create=lambda: self._created_in(path, FIXED_ASSETS, {**values, "management_group_id": management_group.id}),
+        )
+        if record.existed and self._fixed_asset_differs(record, values):
+            self.session.apply(FIXED_ASSET_KIND, record.label, [record],
+                               lambda: self._put_fixed_asset(management_group, record, values))
+        return record
+
+    @staticmethod
+    def _fixed_assets_path(management_group: Record) -> str:
+        return f"/management-groups/{management_group.id}/fixed-assets"
+
+    def _find_fixed_asset(self, management_group: Record, values: dict) -> dict | None:
+        assets = self.session.cached(self._fixed_assets_path(management_group))
+        return next((asset for asset in assets
+                     if same(asset.get("description"), values["description"])
+                     and date_only(asset.get("acquisition_date")) == values["acquisition_date"]
+                     and asset.get("invoice_id") == values["invoice_id"]), None)
+
+    @staticmethod
+    def _fixed_asset_differs(record: Record, values: dict) -> bool:
+        def stored(field):
+            value = record.data.get(field)
+            return date_only(value) if field in FIXED_ASSET_DATE_FIELDS else value
+        return not all(same(stored(field), values.get(field)) for field in FIXED_ASSET_FIELDS)
+
+    def _put_fixed_asset(self, management_group: Record, record: Record, values: dict) -> str:
+        record.data = self.client.put(f"{FIXED_ASSETS}/{record.id}", values)
+        self.session.forget(self._fixed_assets_path(management_group))
+        return UPDATED
 
     @staticmethod
     def _lease_path(lease: Record) -> str:

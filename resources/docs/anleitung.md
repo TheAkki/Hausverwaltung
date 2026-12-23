@@ -117,6 +117,20 @@ Das Kontensystem schaltest du je Verwaltungsgruppe ein (**Kontensystem** in den 
 - **Kontoübersicht (Grobübersicht):** Saldo zum Jahresanfang, Veränderung je Monat und Saldo zum Jahresende für jedes Konto und in Summe, umschaltbar nach Jahr.
 - **Feinübersicht:** Ein Klick auf ein Konto zeigt jede Buchung eines frei wählbaren Zeitraums mit dem Kontostand danach, dazu den Stand zu Beginn und am Ende.
 
+## Anlageverzeichnis und Abschreibungen (AfA)
+
+Gegenstände, die über mehrere Jahre genutzt werden (z. B. eine Einbauküche), und das Gebäude selbst schreibst du über ihre Nutzungsdauer ab. Den Link **Anlageverzeichnis** findest du im Detailbild der Verwaltungsgruppe; auf der Seite einer Rechnung legt **Anlagegut anlegen** ein Anlagegut mit dieser Rechnung als Beleg an. Vorbelegt sind dann Anschaffungsdatum (Rechnungsdatum), Bezeichnung (Beschreibung der Rechnung), Verwaltungseinheit (aus der Zuordnung der Rechnung) und Anschaffungskosten: der Rechnungsbetrag abzüglich der Anlagegüter, die du schon zu dieser Rechnung angelegt hast. So teilst du eine Rechnung leicht auf mehrere Anlagegüter mit unterschiedlicher Nutzungsdauer auf.
+
+- Ein Anlagegut hat eine Art (beweglich oder Gebäude), eine Bezeichnung, das Anschaffungsdatum und die Anschaffungskosten. Beim Gebäude erfasst du nur den Gebäudeanteil, Grund und Boden wird nicht abgeschrieben.
+- Gib **entweder** eine Nutzungsdauer in Jahren **oder** einen AfA-Satz in Prozent an (z. B. 2 % für ein Wohngebäude). So kann jede Anschaffung ihre eigene Dauer haben – auch mehrere Anlagegüter derselben Rechnung.
+- Abgeschrieben wird linear und monatsgenau: Im Anschaffungsjahr zählt der Anschaffungsmonat voll mit, der Rest läuft ins Jahr nach dem Ende der Nutzungsdauer. Die Seite eines Anlageguts zeigt den ganzen Abschreibungsplan.
+- Ein **Abgang** (Verkauf oder Verschrottung) beendet die AfA nach dem Abgangsmonat. Bei einer Verschrottung wird der Restbuchwert im Abgangsjahr zusätzlich abgesetzt.
+- Die **Steuerübersicht** zeigt unter „Absetzung für Abnutzung“ die AfA des Jahres je Anlagegut und die Werbungskosten einschließlich AfA. Ein bewegliches Anlagegut bis zur GWG-Grenze (Standard 800 €, einstellbar mit `DEPRECIATION_LOW_VALUE_THRESHOLD`) ist als geringwertiges Wirtschaftsgut markiert – du dürftest es sofort abziehen.
+- Erfasse die Anschaffung selbst als Rechnung mit einer **nicht steuerrelevanten** Kategorie, sonst zählt sie im Zahlungsjahr zusätzlich als Werbungskosten; die Steuerübersicht weist darauf hin. Im Jahresabschluss bleibt die Zahlung eine normale Ausgabe.
+- In der `seeddata.yaml` steht ein Anlagegut als `Anlagegut-*` unter der Verwaltungsgruppe, einer Verwaltungseinheit oder einer Rechnung.
+
+Die Anwendung ersetzt keine Steuerberatung; prüfe Nutzungsdauern und Sonderfälle mit deiner Steuerberatung.
+
 ## Wartungsverträge
 
 Unter **Wartungsverträge** hinterlegst du wiederkehrende Verträge wie Rauchwarnanlagen- oder Lüftungswartung mit Name, Typ, Anbieter und Laufzeit je Verwaltungsgruppe.

@@ -12,6 +12,7 @@ use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
 use App\Models\Cost;
 use App\Models\CostCategory;
+use App\Models\FixedAsset;
 use App\Models\Group;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
@@ -153,6 +154,13 @@ trait ViewerFixtures
         $tag = Tag::create(['group_id' => $this->sharedGroup->id, 'name' => 'Heizung', 'name_key' => 'heizung']);
         $invoice->tags()->attach($tag->id);
 
+        // KI-generiert: Anlagegut mit der Rechnung als Beleg (Anlageverzeichnis).
+        $fixedAsset = FixedAsset::create([
+            'management_group_id' => $managementGroup->id, 'invoice_id' => $invoice->id, 'type' => FixedAsset::TYPE_MOVABLE,
+            'description' => 'Einbauküche', 'acquisition_date' => $billingInterval->start_date->toDateString(),
+            'acquisition_cost' => 5000, 'useful_life_years' => 10,
+        ]);
+
         $maintenanceContract = MaintenanceContract::create([
             'management_group_id' => $managementGroup->id, 'name' => 'RWA', 'type' => 'Wartung', 'provider' => 'Firma',
             'start_date' => $billingInterval->start_date->toDateString(),
@@ -197,6 +205,7 @@ trait ViewerFixtures
             'specialAdvancePayment' => $specialAdvance,
             'tag' => $tag,
             'maintenanceContract' => $maintenanceContract,
+            'fixedAsset' => $fixedAsset,
             'billingTemplate' => $template,
             'image' => $templateImage,
             'tenantDocument' => $tenantDocument,

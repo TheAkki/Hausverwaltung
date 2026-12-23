@@ -64,6 +64,8 @@
 
             @include('invoices._costs')
 
+            @include('invoices._fixed-assets')
+
             @if ($invoice->periodicity === 'manual' && $invoice->occurrences->isNotEmpty())
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                     <h3 class="font-semibold mb-3">{{ __('Termine') }}</h3>

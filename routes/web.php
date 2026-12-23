@@ -18,6 +18,7 @@ use App\Http\Controllers\CostCategoryController;
 use App\Http\Controllers\CostController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FileDownloadController;
+use App\Http\Controllers\FixedAssetController;
 use App\Http\Controllers\GroupAdministrationController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\GroupMembershipController;
@@ -212,6 +213,14 @@ Route::middleware('auth')->group(function () {
         ->name('billing-statistics.management-group');
     Route::get('/management-units/{managementUnit}/billing-intervals/{billingInterval}/statistics', [BillingStatisticsController::class, 'managementUnit'])
         ->name('billing-statistics.management-unit');
+
+    Route::get('/management-groups/{managementGroup}/fixed-assets', [FixedAssetController::class, 'index'])->name('fixed-assets.index');
+    Route::get('/fixed-assets/create', [FixedAssetController::class, 'create'])->name('fixed-assets.create');
+    Route::post('/fixed-assets', [FixedAssetController::class, 'store'])->name('fixed-assets.store');
+    Route::get('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'show'])->name('fixed-assets.show');
+    Route::get('/fixed-assets/{fixedAsset}/edit', [FixedAssetController::class, 'edit'])->name('fixed-assets.edit');
+    Route::put('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'update'])->name('fixed-assets.update');
+    Route::delete('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'destroy'])->name('fixed-assets.destroy');
 
     Route::get('/maintenance-contracts/create', [MaintenanceContractController::class, 'create'])->name('maintenance-contracts.create');
     Route::post('/maintenance-contracts', [MaintenanceContractController::class, 'store'])->name('maintenance-contracts.store');

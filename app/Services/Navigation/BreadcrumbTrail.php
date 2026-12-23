@@ -7,6 +7,7 @@ use App\Models\AccountBalanceBooking;
 use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
 use App\Models\BillingTemplate;
+use App\Models\FixedAsset;
 use App\Models\Group;
 use App\Models\Invoice;
 use App\Models\InvoiceIssuer;
@@ -48,7 +49,7 @@ final class BreadcrumbTrail
     private const RESOURCES = [
         'management-groups' => 'managementGroup', 'management-units' => 'managementUnit', 'rental-units' => 'rentalUnit',
         'leases' => 'lease', 'invoices' => 'invoice', 'invoice-series' => 'invoiceSeries', 'settlement-claims' => 'settlementClaim',
-        'special-advance-payments' => 'specialAdvancePayment',
+        'special-advance-payments' => 'specialAdvancePayment', 'fixed-assets' => 'fixedAsset',
         'lease-intervals' => 'leaseInterval', 'maintenance-contracts' => 'maintenanceContract', 'accounts' => 'account',
         'account-transfers' => 'accountTransfer', 'balance-bookings' => 'balanceBooking', 'external-repayments' => 'externalRepayment',
         'groups' => 'group', 'invoice-issuers' => 'invoiceIssuer', 'invoice-issuer-accounts' => 'invoiceIssuerAccount',
@@ -69,6 +70,7 @@ final class BreadcrumbTrail
         'accounts' => [['management_group_id', ManagementGroup::class]],
         'billing-intervals' => [['management_group_id', ManagementGroup::class]],
         'maintenance-contracts' => [['management_group_id', ManagementGroup::class]],
+        'fixed-assets' => [['management_group_id', ManagementGroup::class]],
         'management-units' => [['management_group_id', ManagementGroup::class]],
         'rental-units' => [['management_unit_id', ManagementUnit::class]],
         'leases' => [['rental_unit_id', RentalUnit::class]],
@@ -85,6 +87,7 @@ final class BreadcrumbTrail
         'management-groups.annual-statement' => 'managementGroup', 'management-groups.tax-overview' => 'managementGroup',
         'account-overview.show' => 'managementGroup', 'balance-bookings.index' => 'managementGroup',
         'management-groups.landlord.edit' => 'managementGroup', 'billing-templates.help' => null,
+        'fixed-assets.index' => 'managementGroup',
     ];
 
     public function __construct(private readonly Gate $gate) {}
@@ -151,6 +154,7 @@ final class BreadcrumbTrail
             'account-overview.show' => __('Kontoübersicht'),
             'balance-bookings.index' => __('Saldenbuchungen'),
             'management-groups.landlord.edit' => __('Vermieter'),
+            'fixed-assets.index' => __('Anlageverzeichnis'),
             default => __('Hilfe: Templates schreiben'),
         };
     }
@@ -246,6 +250,7 @@ final class BreadcrumbTrail
             $model instanceof SpecialAdvancePayment => [...$this->chainOf($model->lease), new Breadcrumb($this->dated(__('Sondervorauszahlung'), $model->date))],
             $model instanceof LeaseInterval => [...$this->chainOf($model->lease), new Breadcrumb($this->dated(__('Mietintervall'), $model->start_date))],
             $model instanceof MaintenanceContract => [...$this->chainOf($model->managementGroup), new Breadcrumb($model->name)],
+            $model instanceof FixedAsset => [...$this->fixedAssets($model->managementGroup), new Breadcrumb($model->description, route('fixed-assets.show', $model))],
             $model instanceof Account => [...$this->chainOf($model->managementGroup), new Breadcrumb($model->name, route('accounts.show', $model))],
             $model instanceof AccountTransfer => [...$this->chainOf($model->fromAccount->managementGroup), new Breadcrumb($this->dated(__('Umbuchung'), $model->transfer_date))],
             $model instanceof AccountBalanceBooking => [...$this->balanceBookings($model->account->managementGroup), new Breadcrumb($this->dated(__('Saldenbuchung'), $model->booking_date))],
@@ -290,6 +295,14 @@ final class BreadcrumbTrail
     private function balanceBookings(ManagementGroup $managementGroup): array
     {
         return [...$this->chainOf($managementGroup), new Breadcrumb(__('Saldenbuchungen'), route('balance-bookings.index', $managementGroup))];
+    }
+
+    /**
+     * @return list<Breadcrumb>
+     */
+    private function fixedAssets(ManagementGroup $managementGroup): array
+    {
+        return [...$this->chainOf($managementGroup), new Breadcrumb(__('Anlageverzeichnis'), route('fixed-assets.index', $managementGroup))];
     }
 
     private function managementGroupLabel(ManagementGroup $managementGroup): string

@@ -63,6 +63,21 @@ trait BelongsToCostable
     }
 
     /**
+     * Die Verwaltungseinheit der Zuordnung: die Verwaltungseinheit selbst bzw. die der
+     * Mieteinheit oder des Mietvertrags; null bei einer Zuordnung zur Verwaltungsgruppe.
+     * Eine Logik für die Vorbelegung eines Anlageguts im Web und für den Seeder.
+     */
+    public function costableManagementUnit(): ?ManagementUnit
+    {
+        return match (true) {
+            $this->costable instanceof ManagementUnit => $this->costable,
+            $this->costable instanceof RentalUnit => $this->costable->managementUnit,
+            $this->costable instanceof Lease => $this->costable->rentalUnit->managementUnit,
+            default => null,
+        };
+    }
+
+    /**
      * Display label for the costable scope (Wirkungsrahmen), e.g.
      * "Verwaltungseinheit: Musterstraße 1".
      */

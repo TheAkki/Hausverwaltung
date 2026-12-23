@@ -6,6 +6,7 @@ use App\Models\Cost;
 use App\Models\ManagementGroup;
 use App\Models\ManagementUnit;
 use App\Models\RentalUnit;
+use App\Services\Depreciation\DepreciationOverview;
 use App\Services\FinancialOverviewService;
 use App\Services\Payments\PaymentShares;
 use App\Services\RentPaymentGenerator;
@@ -13,8 +14,10 @@ use Illuminate\Support\Collection;
 
 /**
  * Steuerübersicht einer Verwaltungsgruppe (Konzept.md "### Steuerübersicht"):
- * Mieteinnahmen je Etage (mit Nach- und Rückzahlungen) und Werbungskosten der
- * steuerrelevanten Kategorien – nur tatsächlich gebuchte Beträge eines Jahres.
+ * Mieteinnahmen je Etage (mit Nach- und Rückzahlungen), Werbungskosten der
+ * steuerrelevanten Kategorien – nur tatsächlich gebuchte Beträge eines Jahres – und die
+ * Absetzung für Abnutzung der Anlagegüter (DepreciationOverview, nach Anschaffungsdatum
+ * statt Zahlung).
  * Gemeinsam für die Webseite und die API.
  */
 class TaxOverview
@@ -29,10 +32,11 @@ class TaxOverview
         private readonly FinancialOverviewService $overview,
         private readonly RentPaymentGenerator $rentPaymentGenerator,
         private readonly PaymentShares $paymentShares,
+        private readonly DepreciationOverview $depreciation,
     ) {}
 
     /**
-     * @return array{income: array<string, mixed>, expenses: array<string, mixed>}
+     * @return array{income: array<string, mixed>, expenses: array<string, mixed>, depreciation: array<string, mixed>, total_expenses: float}
      */
     public function for(ManagementGroup $managementGroup, int $year): array
     {
@@ -49,9 +53,15 @@ class TaxOverview
         );
         $leases = $managementGroup->managementUnits->flatMap->rentalUnits->flatMap->leases;
 
+        $expenses = $this->overview->expensesByCategory($this->taxRelevantCosts($managementGroup, $year), $year, self::EXPENSE_DATE_FIELD);
+        $depreciation = $this->depreciation->for($managementGroup, $year);
+
         return [
             'income' => $this->overview->taxOverviewIncomeByFloor($leases, $year),
-            'expenses' => $this->overview->expensesByCategory($this->taxRelevantCosts($managementGroup, $year), $year, self::EXPENSE_DATE_FIELD),
+            'expenses' => $expenses,
+            'depreciation' => $depreciation,
+            // Werbungskosten einschließlich AfA und abgesetzter Restbuchwerte.
+            'total_expenses' => round($expenses['grandTotal'] + $depreciation['total'], MONEY_DECIMALS),
         ];
     }
 

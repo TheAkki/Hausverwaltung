@@ -10,6 +10,8 @@ return [
     // Routen; die REST-API erwartet weiterhin JSON-Zahlen.
     'input_fields' => [
         'amount',
+        'acquisition_cost',
+        'depreciation_rate',
         'amount_min',
         'amount_max',
         'effective_amount',
