@@ -214,6 +214,11 @@ arm64 und veröffentlicht es als `ghcr.io/theakki/hausverwaltung` mit den Tags `
 `v1.0`, `v1` und `latest`. Jeder Push auf `main` erzeugt zusätzlich das Testimage
 `edge`. Details: [.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml).
 
+Die Version, die die App anzeigt (`/api/version`), setzt der Build selbst: aus dem Tag
+und dem Bauzeitpunkt in UTC, z. B. `1.0.0+20261223T1030Z`, bei `edge` aus der Commit-ID,
+z. B. `0.0.0-ga1b2c3d+20261223T1030Z`. Die Datei `VERSION` im Repository gilt nur für
+selbst gebaute Images und die Entwicklung.
+
 ### Mitwirken
 
 Beiträge sind willkommen. Hinweise zu Code-Konventionen, Tests und Lizenz stehen in

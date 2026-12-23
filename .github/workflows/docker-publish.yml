@@ -4,6 +4,10 @@
 #   git tag v1.2.3 && git push origin v1.2.3   ->  :v1.2.3, :v1.2, :v1, :latest
 #   Push auf main                               ->  :edge (Vorabversion zum Testen)
 #
+# Die Version in der App (Datei VERSION, /api/version) und im Label
+# org.opencontainers.image.version berechnet .github/scripts/image-version.sh:
+# 1.2.3+20261223T1030Z bei einem Tag, sonst 0.0.0-g<commit>+20261223T1030Z.
+#
 # Gebaut wird je Plattform auf einem eigenen, nativen Runner (amd64 und arm64,
 # keine Emulation); ein abschließender Job fasst beide zu einem Image zusammen.
 name: Docker-Image veröffentlichen
@@ -26,15 +30,38 @@ env:
   # Unterordner in runner.temp (upload-artifact erlaubt kein ".." im Pfad)
   DIGEST_SUBDIR: digests
   DIGEST_ARTIFACT_PREFIX: digests-
+  VERSION_SCRIPT: .github/scripts/image-version.sh
 
 jobs:
   tests:
     name: Tests
     uses: ./.github/workflows/tests.yml
 
+  # Einmal für alle Plattformen berechnet, damit beide Images denselben Bauzeitpunkt
+  # tragen.
+  version:
+    name: Version bestimmen
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version berechnen
+        id: version
+        # Tagnamen nur über die Umgebung übergeben, nie direkt ins Skript einsetzen.
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          version="$(sh "$VERSION_SCRIPT" "$REF_TYPE" "$REF_NAME" "$COMMIT_SHA")"
+          echo "Version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.platform }}
-    needs: tests
+    needs: [tests, version]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -61,6 +88,10 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+          annotations: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
 
       - uses: docker/setup-buildx-action@v4
 
@@ -81,6 +112,7 @@ jobs:
           # Keine Images mit bekannten Sicherheitslücken veröffentlichen.
           build-args: |
             FAIL_ON_AUDIT=true
+            APP_VERSION=${{ needs.version.outputs.version }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,scope=${{ env.PLATFORM_PAIR }},mode=max

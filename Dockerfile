@@ -120,6 +120,18 @@ RUN sed -i -E '/^(user|group)[[:space:]]*=/d' /usr/local/etc/php-fpm.d/www.conf 
 ENV PORT=8080
 EXPOSE ${PORT}
 
+# Versionskennung für die Datei VERSION (App\Support\AppVersion, /api/version).
+# GitHub Actions setzt sie mit .github/scripts/image-version.sh; ohne Angabe bleibt
+# die Datei VERSION des Repositorys. Steht so spät, weil sie sich bei jedem Build
+# ändert und der Cache ab hier nicht mehr greift.
+ARG APP_VERSION=
+RUN if [ -n "$APP_VERSION" ]; then \
+        case "$APP_VERSION" in \
+            *[!0-9A-Za-z.+-]*) echo "FEHLER: ungültige APP_VERSION: $APP_VERSION" >&2; exit 1 ;; \
+        esac; \
+        printf '%s\n' "$APP_VERSION" > VERSION; \
+    fi
+
 # Alles Weitere – auch "docker compose exec" – läuft als www-data (UID/GID 33),
 # nie als root. Numerisch, damit z. B. Kubernetes "runAsNonRoot" es prüfen kann.
 USER 33:33

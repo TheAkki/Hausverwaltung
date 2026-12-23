@@ -307,6 +307,7 @@ lassen sich verschlüsselte Daten nicht mehr lesen.
 | `NODE_VERSION` | `22` | Node.js für den Frontend-Build |
 | `DEBIAN_RELEASE` | `trixie` | Debian-Version des PHP-Images |
 | `FAIL_ON_AUDIT` | `false` | Build bei bekannten Sicherheitslücken abbrechen |
+| `APP_VERSION` | leer | Version in der Datei `VERSION` (Semantic Versioning); leer bleibt die Datei des Repositorys |
 
 Upload-Grenzen (40 MB) stehen in [php/hausverwaltung.ini](php/hausverwaltung.ini) und
 [nginx/default.conf](nginx/default.conf) und müssen zueinander passen.

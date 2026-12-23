@@ -345,6 +345,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 - **Oberfläche:** Deutsch und Englisch, Themes.
 - **Docker:** Image mit wählbarer Datenbank (SQLite, MySQL/MariaDB, PostgreSQL),
   veröffentlicht als `ghcr.io/theakki/hausverwaltung` für amd64 und arm64.
+- **Versionskennung im Image:** Der Build auf GitHub setzt die Version der App
+  (`/api/version`) und das Label `org.opencontainers.image.version` selbst – aus Tag und
+  Bauzeitpunkt (`1.2.3+20261223T1030Z`), ohne Tag aus der Commit-ID
+  (`0.0.0-ga1b2c3d+20261223T1030Z`).
 - **Docker ohne root und gehärtet:** nginx, PHP-FPM und alle Befehle im Container laufen
   als `www-data`. nginx lauscht auf `0.0.0.0:8080` (einstellbar mit `PORT`, ab 1024),
   PHP-FPM nur auf `127.0.0.1`. `docker-compose.yml` setzt `no-new-privileges`,
