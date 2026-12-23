@@ -20,7 +20,7 @@ return [
 
     'logo_light' => 'hausverwaltung-logo-hell.svg',
 
-    'logo_dark' => 'hausverwaltung-logo-dunkel.svg',
+    'logo_dark' => 'Hausverwaltung-Logo-dunkel-blau.svg',
 
     // Werkzeuge für php artisan branding:icons.
     'inkscape' => env('BRANDING_INKSCAPE', 'inkscape'),

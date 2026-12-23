@@ -1,6 +1,6 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/images/logo/hausverwaltung-logo-dunkel.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="public/images/logo/Hausverwaltung-Logo-dunkel-blau.svg">
     <img src="public/images/logo/hausverwaltung-logo-hell.svg" alt="Hausverwaltung" height="80">
   </picture>
 </p>
