@@ -26,7 +26,7 @@
 - Wenn aus Testdateien oder Seeddateien persönliche Daten enthalten sind dürfen diese nur anonymisiert in Tests oder Kommentare verwendet werden.
 - Checke nicht selbstständig in Git ein
 - Der Code soll veröffentlich werden. Verwende in der Dokumentation, in Kommentaren, in Tests oder im Code nie reale Beispiele, die du während der Benutzung erfährst. Abstrahiere und anonymisiere.
-- Mache keine Änderungen im Arbeitsordner "private-assets" oder "scripts/api-client/meine_daten"
+- Mache keine Änderungen im Arbeitsordner "private-assets"
 
 ## Lizensierung
 - Bereite die Dateien darauf vor das Projekt unter einer neuen GPL auf GitHub zur Verfügung zu stellen. Das beinhaltet auch eine Readme.md mit einer Anleitung.
