@@ -728,6 +728,7 @@
     "Saldenbuchung löschen": "Delete balance booking",
     "Saldenbuchung wirklich löschen?": "Really delete this balance booking?",
     "Saldenbuchungen": "Balance bookings",
+    "Sortieren nach :column": "Sort by :column",
     "Saldo (Enddatum)": "Balance (end date)",
     "Saldo (Startdatum)": "Balance (start date)",
     "Stand des Kontos zu Beginn des Startdatums. Davor steht das Konto auf 0,00 €, und es kann nichts früher gebucht werden.": "Account balance at the beginning of the start date. Before that the account is at €0.00, and nothing can be booked earlier.",

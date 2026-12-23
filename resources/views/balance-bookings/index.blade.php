@@ -19,12 +19,12 @@
                 <table id="{{ \App\Support\PageSection::BALANCE_BOOKINGS }}" class="w-full text-sm text-left" data-balance-bookings>
                     <thead class="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
                         <tr>
-                            <th class="px-4 py-3">{{ __('Datum') }}</th>
-                            <th class="px-4 py-3">{{ __('Zeitpunkt') }}</th>
-                            <th class="px-4 py-3">{{ __('Konto') }}</th>
-                            <th class="px-4 py-3 text-right">{{ __('Kontostand') }}</th>
-                            <th class="px-4 py-3 text-right">{{ __('Buchungshöhe') }}</th>
-                            <th class="px-4 py-3">{{ __('Notiz') }}</th>
+                            <x-sortable-th :sort="$sort" :column="\App\Http\Controllers\AccountBalanceBookingController::SORT_DATE" :label="__('Datum')" class="px-4 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Http\Controllers\AccountBalanceBookingController::SORT_POSITION" :label="__('Zeitpunkt')" class="px-4 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Http\Controllers\AccountBalanceBookingController::SORT_ACCOUNT" :label="__('Konto')" class="px-4 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Http\Controllers\AccountBalanceBookingController::SORT_TARGET" :label="__('Kontostand')" class="px-4 py-3 text-right" />
+                            <x-sortable-th :sort="$sort" :column="\App\Http\Controllers\AccountBalanceBookingController::SORT_AMOUNT" :label="__('Buchungshöhe')" class="px-4 py-3 text-right" />
+                            <x-sortable-th :sort="$sort" :column="\App\Http\Controllers\AccountBalanceBookingController::SORT_COMMENT" :label="__('Notiz')" class="px-4 py-3" />
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200">

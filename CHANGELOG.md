@@ -10,6 +10,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Sortierbare Tabellen:** Die Übersicht aller Rechnungen und die Übersicht der
+  Saldenbuchungen lassen sich per Klick auf einen Spaltenkopf auf- und absteigend
+  sortieren. Bei den Rechnungen gilt die Sortierung über alle Seiten und bleibt bei Suche
+  und Filtern erhalten.
 - **Rechnung löschen:** Die Rechnungsseite hat den Knopf „Rechnung löschen“ (mit
   Rückfrage, nur mit Schreibrecht). Er löscht die Rechnung samt Kostenzeilen, Zahlungen
   und Belegen; bisher ging das in der Weboberfläche nur bei Rechnungen eines Mietvertrags.

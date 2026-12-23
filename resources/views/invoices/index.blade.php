@@ -16,6 +16,11 @@
                     @if ($showCompleted)
                         <input type="hidden" name="show_completed" value="1">
                     @endif
+                    {{-- Die gewählte Sortierung bleibt beim Suchen erhalten. --}}
+                    @if (request()->has(\App\Support\TableSort::SORT_PARAM))
+                        <input type="hidden" name="{{ \App\Support\TableSort::SORT_PARAM }}" value="{{ $sort->column }}">
+                        <input type="hidden" name="{{ \App\Support\TableSort::DIRECTION_PARAM }}" value="{{ $sort->direction }}">
+                    @endif
                     <div>
                         <x-input-label for="issuer_id" :value="__('Rechnungssteller')" />
                         <select id="issuer_id" name="issuer_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm">
@@ -153,14 +158,14 @@
                 <table class="w-full text-sm text-left">
                     <thead class="bg-gray-50 text-gray-600">
                         <tr>
-                            <th class="px-6 py-3">{{ __('Rechnungsdatum') }}</th>
-                            <th class="px-6 py-3">{{ __('Buchungsdatum oder Buchungsbeginn') }}</th>
-                            <th class="px-6 py-3">{{ __('Buchungsende') }}</th>
-                            <th class="px-6 py-3">{{ __('Rechnungssteller') }}</th>
-                            <th class="px-6 py-3">{{ __('Beschreibung') }}</th>
-                            <th class="px-6 py-3">{{ __('Betrag') }}</th>
-                            <th class="px-6 py-3">{{ __('Periodizität') }}</th>
-                            <th class="px-6 py-3">{{ __('Zugeordnet zu') }}</th>
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_INVOICE_DATE" :label="__('Rechnungsdatum')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_BOOKING_START" :label="__('Buchungsdatum oder Buchungsbeginn')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_BOOKING_END" :label="__('Buchungsende')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_ISSUER" :label="__('Rechnungssteller')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_DESCRIPTION" :label="__('Beschreibung')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_AMOUNT" :label="__('Betrag')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_PERIODICITY" :label="__('Periodizität')" class="px-6 py-3" />
+                            <x-sortable-th :sort="$sort" :column="\App\Services\InvoiceListSort::COLUMN_COSTABLE" :label="__('Zugeordnet zu')" class="px-6 py-3" />
                         </tr>
                     </thead>
                     <tbody class="divide-y">

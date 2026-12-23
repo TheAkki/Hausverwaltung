@@ -17,6 +17,7 @@ use App\Models\Tag;
 use App\Rules\DateAfterField;
 use App\Rules\SameSignAs;
 use App\Services\GroupOwnership\GroupOwnership;
+use App\Services\InvoiceListSort;
 use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\InvalidSeriesException;
@@ -60,14 +61,14 @@ class InvoiceController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request): View
+    public function index(Request $request, InvoiceListSort $listSort): View
     {
         $showCompleted = $request->boolean('show_completed');
         $searching = $this->isSearching($request);
+        $sort = InvoiceListSort::fromRequest($request);
 
         $query = Invoice::visibleTo($request->user())
-            ->with('invoiceIssuer', 'costable', 'costs', 'payments', 'tags')
-            ->latest('invoice_date');
+            ->with('invoiceIssuer', 'costable', 'costs', 'payments', 'tags');
 
         // "Erledigt" (Invoice::isSettled(): komplett bezahlt oder über die
         // Betriebskostenabrechnung verrechnet) ausgeblendet, sofern nicht "show_completed"
@@ -79,6 +80,7 @@ class InvoiceController extends Controller
         }
 
         $this->applySearch($query, $request);
+        $listSort->apply($query, $sort);
 
         $invoices = $query->paginate(20)->withQueryString();
 
@@ -86,6 +88,7 @@ class InvoiceController extends Controller
 
         return view('invoices.index', [
             'invoices' => $invoices,
+            'sort' => $sort,
             'showCompleted' => $showCompleted,
             'searching' => $searching,
             'invoiceIssuers' => InvoiceIssuer::visibleTo($user)->orderBy('name')->get(),

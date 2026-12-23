@@ -161,7 +161,8 @@ class ViewerReadAccessTest extends TestCase
 
         $this->actingAs($this->viewer)->get(route('balance-bookings.index', $managementGroup))
             ->assertOk()
-            ->assertDontSee('="'.route('balance-bookings.store', $managementGroup), false)
+            // KI-generiert: nur das Formular prüfen – die Sortierlinks der Spaltenköpfe zeigen auf dieselbe Adresse wie "store".
+            ->assertDontSee('action="'.route('balance-bookings.store', $managementGroup).'"', false)
             ->assertDontSee('="'.route('balance-bookings.edit', $this->records['balanceBooking']), false);
 
         $this->actingAs($this->owner)->get(route('balance-bookings.index', $managementGroup))

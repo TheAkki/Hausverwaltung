@@ -242,7 +242,7 @@ Eine Initialbuchung ist eine Sonderform der Saldenbuchung.
 Eine Saldenbuchung ist eine dynamische Buchung. Es wird ein Datum angegeben und zu welchen Zeitpunkt der Betrag gültig sein soll.
 Der Zeitpunkt gibt an, ob es die erste oder letzte Buchung des Tages ist. Der Betrag gibt an, welchen Betrag das Konto zu diesen Zeitpunkt haben soll. Die Buchungshöhe ist damit dynamisch. 
 Pro Konto kann es mehrere Saldenbuchungen geben. Eine Saldenbuchung kann gearbeitet werden.
-Es gibt eine Übersicht über die Saldenbuchungen.
+Es gibt eine Übersicht über die Saldenbuchungen. Sie ist über die Spaltenköpfe sortierbar (Datum, Zeitpunkt, Konto, Kontostand, Buchungshöhe, Notiz); Standard ist das Datum aufsteigend.
 
 ##### Umbuchung
 Mit einer Umbuchung kann von einem Konto auf ein anderes Konto gebucht werden. Dazu muss des Quell- und Zielkonto angegeben werden. Außerdem auch der Umbuchungsbetrag.
@@ -400,6 +400,8 @@ Folgende Spalten sollen enthalten sein:
 - Betrag
 - Periodizität
 - Zugeordnet zu (Abrechnungsziel)
+
+Die Tabelle ist über die Spaltenköpfe sortierbar, auf- und absteigend und über alle Seiten hinweg. Standard ist das Rechnungsdatum, neueste zuerst. Leere Buchungsdaten und Beschreibungen stehen hinten. Die Periodizität sortiert von einmalig bis händisch, „Zugeordnet zu“ nach der Zuordnungsebene (Verwaltungsgruppe, Verwaltungseinheit, Mieteinheit, Mietvertrag). Suche, Filter und das Einblenden erledigter Rechnungen behalten die Sortierung.
 
 
 ### Detailbild offene Zahlungen
