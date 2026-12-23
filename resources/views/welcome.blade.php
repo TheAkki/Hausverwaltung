@@ -34,6 +34,8 @@
                 </div>
 
                 <div class="flex items-center justify-center gap-3 text-sm text-gray-500">
+                    <a href="{{ route('help') }}" class="hover:underline" target="_blank" data-help-link>{{ __('Hilfe') }}</a>
+                    <span>&middot;</span>
                     <a href="{{ route('locale.switch', 'de') }}" class="hover:underline {{ app()->getLocale() === 'de' ? 'font-semibold text-gray-900' : '' }}">Deutsch</a>
                     <span>&middot;</span>
                     <a href="{{ route('locale.switch', 'en') }}" class="hover:underline {{ app()->getLocale() === 'en' ? 'font-semibold text-gray-900' : '' }}">English</a>

@@ -68,6 +68,11 @@ Route::get('/locale/{locale}', function (string $locale) {
     return back();
 })->name('locale.switch');
 
+// Bedienungsanleitung samt Screenshots: öffentlich, auch ohne Anmeldung. Inhalt aus dem
+// Repository (resources/docs), Screenshots nur mit erfundenen Beispieldaten.
+Route::get('/help', [HelpController::class, 'show'])->name('help');
+Route::get('/help/screenshots/{file}', [HelpController::class, 'screenshot'])->name('help.screenshot');
+
 Route::get('/api-docs', [ApiDocumentationController::class, 'show'])->name('api-docs');
 Route::get('/api-docs/openapi.yaml', [ApiDocumentationController::class, 'spec'])->name('api-docs.spec');
 
@@ -82,8 +87,6 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('tokenId')->name('profile.api-tokens.update');
     Route::delete('/profile/api-tokens/{tokenId}', [ApiTokenController::class, 'destroy'])
         ->whereNumber('tokenId')->name('profile.api-tokens.destroy');
-    Route::get('/help', [HelpController::class, 'show'])->name('help');
-    Route::get('/help/screenshots/{file}', [HelpController::class, 'screenshot'])->name('help.screenshot');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/backup/export', [BackupController::class, 'export'])->name('backup.export');

@@ -26,6 +26,8 @@
             <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
                 {{ $slot }}
             </div>
+
+            <a href="{{ route('help') }}" class="mt-4 text-sm text-gray-600 hover:underline" target="_blank" data-help-link>{{ __('Hilfe') }}</a>
         </div>
     </body>
 </html>
