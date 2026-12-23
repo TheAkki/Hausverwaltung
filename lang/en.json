@@ -1057,5 +1057,7 @@
     "beweglich": "movable",
     "keine": "none",
     "oder AfA-Satz in Prozent": "or depreciation rate in percent",
-    "Der Abgang darf nicht vor dem Anschaffungsdatum liegen.": "The disposal must not be before the acquisition date."
+    "Der Abgang darf nicht vor dem Anschaffungsdatum liegen.": "The disposal must not be before the acquisition date.",
+    "Rechnung löschen": "Delete invoice",
+    "Rechnung samt Zahlungen und Belegen wirklich löschen?": "Really delete this invoice including its payments and receipts?"
 }

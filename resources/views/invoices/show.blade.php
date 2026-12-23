@@ -1,5 +1,6 @@
 @php
     $canEdit = auth()->user()->can('update', $invoice);
+    $canDelete = auth()->user()->can('delete', $invoice);
 @endphp
 <x-app-layout>
     <x-slot name="header">
@@ -7,9 +8,19 @@
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                 {{ __('Rechnung') }}: {{ $invoice->invoiceIssuer->fullName() }}
             </h2>
-            @if ($canEdit)
-                <a href="{{ route('invoices.edit', $invoice) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
-            @endif
+            <div class="flex items-center space-x-3">
+                @if ($canEdit)
+                    <a href="{{ route('invoices.edit', $invoice) }}" class="text-sm text-gray-600 hover:underline">{{ __('Bearbeiten') }}</a>
+                @endif
+                @if ($canDelete)
+                    {{-- Löscht die Rechnung samt Kostenzeilen, Zahlungen und Belegen; Anlagegüter bleiben ohne Beleg erhalten. --}}
+                    <form method="POST" action="{{ route('invoices.destroy', $invoice) }}" data-invoice-delete onsubmit="return confirm('{{ __('Rechnung samt Zahlungen und Belegen wirklich löschen?') }}')">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="text-sm text-red-600 hover:underline">{{ __('Rechnung löschen') }}</button>
+                    </form>
+                @endif
+            </div>
         </div>
     </x-slot>
 

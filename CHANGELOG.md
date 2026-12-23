@@ -10,6 +10,9 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Rechnung löschen:** Die Rechnungsseite hat den Knopf „Rechnung löschen“ (mit
+  Rückfrage, nur mit Schreibrecht). Er löscht die Rechnung samt Kostenzeilen, Zahlungen
+  und Belegen; bisher ging das in der Weboberfläche nur bei Rechnungen eines Mietvertrags.
 - **Anlageverzeichnis und Abschreibungen (AfA):** Gegenstände und Gebäude einer
   Verwaltungsgruppe werden als Anlagegüter mit Nutzungsdauer in Jahren oder AfA-Satz in
   Prozent erfasst, optional mit Verwaltungseinheit, Rechnung als Beleg und Abgang

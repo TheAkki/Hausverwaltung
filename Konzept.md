@@ -137,6 +137,8 @@ Bei einer wiederkehrenden Rechnung kann eine Abbuchung zusätzlich die Aufteilun
 Auswertungen, die beides brauchen (Steuerübersicht, gebuchte Ausgaben je Kategorie und Monat, Buchungsübersicht der Betriebskostenabrechnung), legen jede Zahlung rechnerisch im Verhältnis der Kostenzeilen ihres Termins auf die Kategorien um; gespeichert wird diese Umlage nicht.
 Wird die letzte Kostenzeile eines Termins gelöscht (oder ergeben seine Kostenzeilen zusammen 0), bleiben seine Zahlungen erhalten und warten auf eine neue Zuordnung: Sie sind "Zahlungen ohne Kategorie". Sie stehen weiter im Kontenbuch, fehlen aber in den Auswertungen nach Kategorie, bis der Termin wieder Kostenzeilen hat oder die Zahlung einem anderen Termin zugeordnet wird. Die Rechnungsseite weist darauf hin, und "Nicht zugeordnete Buchungen" listet alle solchen Zahlungen. Eine Zahlung ohne Kategorie lässt sich weiter ändern (ohne Angabe eines Termins bleibt sie bei ihrem) und blockiert keine Zahlungen an anderen Terminen.
 
+Eine Rechnung lässt sich mit Schreibrecht löschen (Rechnungsseite "Rechnung löschen" mit Rückfrage, REST-API `DELETE /api/invoices/{id}`). Mit ihr verschwinden ihre Kostenzeilen, Zahlungen und Belege; ein Anlagegut mit der Rechnung als Beleg bleibt erhalten und verliert nur den Verweis.
+
 #### Rechnungen finden
 Es gibt einen Suchdialog in dem man nach Rechnungen suchen kann. Suchkritieren sind dabei:
 a) Rechnungssteller (und deren Accounts)
@@ -969,6 +971,8 @@ lang: "de"
       Abrechnungsrelevant: true | false
       [Abrechnungsschlüssel]: null | "Personen" | "Fläche" | "Individuell" | "Mieteinheit"
       [Steuer]: true | false
+      # Eine Unterkategorie ("Haupt::Unter") übernimmt Abrechnungsrelevant und Steuer immer
+      # von ihrer Hauptkategorie; eine widersprechende Angabe an ihr bricht den Seed ab.
 
 
   [Group-*]:

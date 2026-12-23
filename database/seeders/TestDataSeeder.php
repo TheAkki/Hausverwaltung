@@ -74,6 +74,12 @@ class TestDataSeeder extends Seeder
     private const MASTER_DATA_ACCOUNT_LEVEL = 'Account';
 
     /** Schlüssel, die unter Group-* genau so stehen dürfen. */
+    /**
+     * Merkmale einer Kategorie, die eine Unterkategorie immer von ihrer Hauptkategorie
+     * übernimmt (CostCategoryObserver): YAML-Schlüssel => Spalte.
+     */
+    private const CATEGORY_INHERITED_KEYS = ['Abrechnungsrelevant' => 'is_relevant_for_billing', 'Steuer' => 'is_tax_relevant'];
+
     /** Einträge unter "Kategorien". */
     private const CATEGORY_PREFIX = 'Kategorie';
 
@@ -457,6 +463,8 @@ class TestDataSeeder extends Seeder
      */
     private function seedCategories(array $data, array $managementGroupsByKey, int $userGroupId): void
     {
+        $subcategoryFlags = [];
+
         foreach ($this->entriesMatchingWithKeys($data, self::CATEGORY_PREFIX) as $categoryData) {
             $name = trim((string) ($categoryData['Name'] ?? ''));
 
@@ -484,6 +492,10 @@ class TestDataSeeder extends Seeder
                 $category->update(['is_tax_relevant' => (bool) $categoryData['Steuer']]);
             }
 
+            if ($category->isSubcategory()) {
+                $subcategoryFlags[] = [$category, $categoryData];
+            }
+
             $allocationKey = $this->mapAllocationKey($categoryData['Abrechnungsschlüssel'] ?? null);
 
             if ($allocationKey === null) {
@@ -498,6 +510,34 @@ class TestDataSeeder extends Seeder
                 $managementGroup->costCategories()->syncWithoutDetaching([
                     $category->id => ['allocation_key' => $allocationKey],
                 ]);
+            }
+        }
+
+        $this->assertSubcategoryFlagsKept($subcategoryFlags);
+    }
+
+    /**
+     * Eine Unterkategorie übernimmt "Abrechnungsrelevant" und "Steuer" immer von ihrer
+     * Hauptkategorie (Konzept.md "### Kosten"). Widerspricht eine Angabe an der
+     * Unterkategorie dem übernommenen Wert, bricht der Seed ab, statt sie still zu
+     * überschreiben. Geprüft wird nach allen Kategorien des Blocks, weil eine später
+     * angelegte Hauptkategorie ihre Werte noch weitergibt.
+     *
+     * @param  list<array{0: CostCategory, 1: array<string, mixed>}>  $subcategoryFlags
+     */
+    private function assertSubcategoryFlagsKept(array $subcategoryFlags): void
+    {
+        foreach ($subcategoryFlags as [$category, $categoryData]) {
+            $category->refresh();
+
+            foreach (self::CATEGORY_INHERITED_KEYS as $key => $column) {
+                if (array_key_exists($key, $categoryData) && (bool) $categoryData[$key] !== (bool) $category->getAttribute($column)) {
+                    throw new \RuntimeException(sprintf(
+                        'Kategorie "%s": "%s: %s" widerspricht der Hauptkategorie "%s" (%s). Eine Unterkategorie übernimmt "%s" immer von ihrer Hauptkategorie – die Angabe hier entfernen oder eine eigene Hauptkategorie verwenden.',
+                        $category->name, $key, var_export((bool) $categoryData[$key], true),
+                        $category->mainCategoryName(), var_export((bool) $category->getAttribute($column), true), $key,
+                    ));
+                }
             }
         }
     }
