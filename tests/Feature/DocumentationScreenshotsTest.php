@@ -50,6 +50,10 @@ class DocumentationScreenshotsTest extends TestCase
         $dashboard = File::get($this->work.'/dashboard.html');
         $this->assertStringNotContainsString('"/build/', $dashboard);
         $this->assertStringContainsString('"file://'.public_path('build').'/assets/', $dashboard);
+        // KI-generiert: auch Logo und Flaggen der Navigation kommen von der Platte.
+        $this->assertStringContainsString('"file://'.public_path('images/logo').'/', $dashboard);
+        $this->assertStringContainsString('"file://'.public_path('images/flags').'/', $dashboard);
+        $this->assertStringNotContainsString('"'.asset('images').'/', $dashboard);
 
         $this->assertSame($connection, DB::getDefaultConnection());
         $this->assertSame($filesDisk, config('files.disk'));

@@ -5,12 +5,14 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title>{{ config('app.name') }}</title>
+        <x-favicon />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-gray-100 text-gray-900 antialiased">
         <div class="min-h-screen flex flex-col items-center justify-center px-6">
             <div class="w-full max-w-md text-center">
+                <x-application-logo class="mx-auto h-20 w-auto mb-6" />
                 <h1 class="text-3xl font-semibold mb-2">{{ config('app.name') }}</h1>
                 <p class="text-gray-600 mb-8">{{ __('Verwaltung von Immobilien, Mietverträgen und Betriebskostenabrechnungen.') }}</p>
 

@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Bedienungsanleitung – Hausverwaltung</title>
+    {{-- Relativ, damit es in der statischen Datei public/docs/anleitung.html und unter /help gilt. --}}
+    <link rel="icon" type="image/svg+xml" href="../{{ \App\Support\Branding::path(\App\Support\Branding::APP_ICON) }}">
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;

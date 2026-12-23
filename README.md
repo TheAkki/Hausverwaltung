@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/images/logo/hausverwaltung-logo-dunkel.svg">
+    <img src="public/images/logo/hausverwaltung-logo-hell.svg" alt="Hausverwaltung" height="80">
+  </picture>
+</p>
+
 # Hausverwaltung
 
 Webanwendung zur Verwaltung von Mietimmobilien für private Vermieter und kleine

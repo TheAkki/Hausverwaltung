@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title>{{ __('API-Dokumentation') }} – {{ config('app.name', 'Laravel') }}</title>
+        <x-favicon />
 
         @vite(['resources/js/swagger.js'])
     </head>

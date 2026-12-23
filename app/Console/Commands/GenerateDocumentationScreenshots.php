@@ -6,6 +6,7 @@ use App\Models\BillingInterval;
 use App\Models\Lease;
 use App\Models\ManagementGroup;
 use App\Models\User;
+use App\Support\Branding;
 use Database\Seeders\DocumentationDemoSeeder;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -37,6 +38,9 @@ class GenerateDocumentationScreenshots extends Command
 
     /** Vite-Ausgabe unter public/; im HTML als "/build/…" verlinkt. */
     private const BUILD_DIRECTORY = 'build';
+
+    /** Bilder unter public/ (Flaggen der Sprachauswahl, Logos). */
+    private const IMAGES_DIRECTORY = 'images';
 
     /** Seite => Route und Parameter (aus den Beispieldaten). */
     private const PAGES = [
@@ -150,11 +154,15 @@ class GenerateDocumentationScreenshots extends Command
     }
 
     /**
-     * Stylesheets und Skripte aus public/build direkt von der Platte laden – die
+     * Stylesheets, Skripte (public/build), Bilder und Logos direkt von der Platte laden – die
      * Seite liegt als Datei vor, nicht hinter einem Webserver.
      */
     private function localAssets(string $html): string
     {
-        return str_replace('"'.asset(self::BUILD_DIRECTORY).'/', '"file://'.public_path(self::BUILD_DIRECTORY).'/', $html);
+        foreach ([self::BUILD_DIRECTORY, self::IMAGES_DIRECTORY, Branding::directory()] as $directory) {
+            $html = str_replace('"'.asset($directory).'/', '"file://'.public_path($directory).'/', $html);
+        }
+
+        return $html;
     }
 }
