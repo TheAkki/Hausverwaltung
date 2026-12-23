@@ -31,6 +31,7 @@
 #   0.0.0.0              – auch für andere Geräte im Heimnetz (ohne HTTPS)
 services:
   app:
+    container_name: hausverwaltung
     image: ${HV_IMAGE:-ghcr.io/theakki/hausverwaltung}:${HV_VERSION:-latest}
     ports:
       # Host-Adresse:Host-Port:Container-Port. Docker-Ports umgehen die Firewall des
