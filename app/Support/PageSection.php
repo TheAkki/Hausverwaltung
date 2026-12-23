@@ -39,6 +39,9 @@ final class PageSection
 
     public const INVOICE_PAYMENTS = 'zahlungen';
 
+    // Verwaltungseinheit: Betriebskostenabrechnung samt Leerstand
+    public const UNIT_BILLING_STATEMENT = 'leerstand';
+
     // Mietvertrag
     public const LEASE_INTERVALS = 'mietintervalle';
 
@@ -102,6 +105,24 @@ final class PageSection
     public static function costCategory(int $id): string
     {
         return self::COST_CATEGORY_PREFIX.$id;
+    }
+
+    /** Präfix eines Abrechnungsintervalls in der Betriebskostenabrechnung der Verwaltungseinheit. */
+    private const UNIT_BILLING_INTERVAL_PREFIX = 'abrechnung-';
+
+    /** Trenner zwischen Abrechnungsintervall und Mietvertrag in der Mieterliste darunter. */
+    private const UNIT_BILLING_LEASE_SEPARATOR = '-mietvertrag-';
+
+    /** Ein Abrechnungsintervall (zugeklappter Block) in der Betriebskostenabrechnung der Verwaltungseinheit. */
+    public static function unitBillingInterval(int $billingIntervalId): string
+    {
+        return self::UNIT_BILLING_INTERVAL_PREFIX.$billingIntervalId;
+    }
+
+    /** Die Zeile eines Mieters in der Mieterliste eines Abrechnungsintervalls der Verwaltungseinheit. */
+    public static function unitBillingLease(int $billingIntervalId, int $leaseId): string
+    {
+        return self::unitBillingInterval($billingIntervalId).self::UNIT_BILLING_LEASE_SEPARATOR.$leaseId;
     }
 
     /** Ob der Name als Abschnitt taugt (verhindert, dass beliebiger Text in die URL gelangt). */

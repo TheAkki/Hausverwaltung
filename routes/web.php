@@ -10,6 +10,7 @@ use App\Http\Controllers\ApiDocumentationController;
 use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BillingIntervalController;
+use App\Http\Controllers\BillingStatementClaimController;
 use App\Http\Controllers\BillingStatementController;
 use App\Http\Controllers\BillingStatisticsController;
 use App\Http\Controllers\BillingTemplateController;
@@ -293,6 +294,32 @@ Route::middleware('auth')->group(function () {
         '/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement/lease/{lease}/pdf',
         [BillingStatementController::class, 'pdfLease']
     )->name('billing-statements.pdf-lease');
+
+    // Forderungen aus der Betriebskostenabrechnung: erst Vorschau (GET), dann anlegen (POST).
+    Route::get(
+        '/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement/claims',
+        [BillingStatementClaimController::class, 'previewUnit']
+    )->name('billing-statement-claims.unit.preview');
+    Route::post(
+        '/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement/claims',
+        [BillingStatementClaimController::class, 'storeUnit']
+    )->name('billing-statement-claims.unit.store');
+    Route::get(
+        '/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement/lease/{lease}/claims',
+        [BillingStatementClaimController::class, 'previewLease']
+    )->name('billing-statement-claims.lease.preview');
+    Route::post(
+        '/management-units/{managementUnit}/billing-intervals/{billingInterval}/statement/lease/{lease}/claims',
+        [BillingStatementClaimController::class, 'storeLease']
+    )->name('billing-statement-claims.lease.store');
+    Route::get(
+        '/management-groups/{managementGroup}/billing-intervals/{billingInterval}/statement/claims',
+        [BillingStatementClaimController::class, 'previewGroup']
+    )->name('billing-statement-claims.group.preview');
+    Route::post(
+        '/management-groups/{managementGroup}/billing-intervals/{billingInterval}/statement/claims',
+        [BillingStatementClaimController::class, 'storeGroup']
+    )->name('billing-statement-claims.group.store');
 
     Route::resource('themes', ThemeController::class)->except(['show']);
 });

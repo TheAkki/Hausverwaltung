@@ -10,6 +10,7 @@ use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Beleg (Datei) einer Forderung, Sondervorauszahlung, Umbuchung oder externen Sondertilgung speichern, ersetzen und entfernen – eine
@@ -59,6 +60,41 @@ final class RecordReceipt
             'file_path' => FileStorage::store($file, self::KINDS[$record::class]),
             'file_original_name' => $originalName,
         ]);
+    }
+
+    /**
+     * Hängt erzeugten Inhalt (z. B. die PDF einer Betriebskostenabrechnung) als Beleg an
+     * und ersetzt einen vorhandenen. Sicher innerhalb einer Transaktion: Der alte Beleg
+     * wird erst nach dem Festschreiben gelöscht, der neue bei einem Zurücknehmen – es
+     * bleibt also nie ein Datensatz mit fehlender Datei zurück.
+     */
+    public function attachContents(SettlementClaim $record, string $contents, string $originalName): void
+    {
+        $previous = $record->file_path;
+        $path = FileStorage::storeContents($contents, self::KINDS[$record::class], pathinfo($originalName, PATHINFO_EXTENSION));
+
+        if (DB::transactionLevel() > 0) {
+            DB::afterRollBack(fn () => FileStorage::delete($path));
+        }
+
+        $record->update(['file_path' => $path, 'file_original_name' => $originalName]);
+
+        if ($previous !== null && $previous !== $path) {
+            DB::afterCommit(fn () => FileStorage::delete($previous));
+        }
+    }
+
+    /**
+     * Wie forget(), aber erst nach dem Festschreiben – wird das Löschen des Datensatzes
+     * zurückgenommen, bleibt seine Datei.
+     */
+    public function forgetAfterCommit(Model $record): void
+    {
+        $path = $record->getAttribute('file_path');
+
+        if ($path !== null) {
+            DB::afterCommit(fn () => FileStorage::delete($path));
+        }
     }
 
     /**

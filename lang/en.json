@@ -1074,5 +1074,16 @@
     "Mieter wirklich in die gewählte Gruppe verschieben?": "Really move the tenant to the selected group?",
     "Verschieben geht nur, solange der Mieter keinem Mietvertrag zugeordnet ist. Kopiere ihn stattdessen.": "Moving is only possible while the tenant is not assigned to any lease. Copy them instead.",
     "Legt eine Kopie des Mieters in der gewählten Gruppe an; das Original bleibt unverändert. Gibt es dort schon einen Mieter mit gleichem Namen und gleicher Anschrift, wird dieser verwendet.": "Creates a copy of the tenant in the selected group; the original stays unchanged. If a tenant with the same name and address already exists there, that one is used.",
-    "Dokumente mitkopieren": "Copy documents as well"
+    "Dokumente mitkopieren": "Copy documents as well",
+    "Forderungen aus der Betriebskostenabrechnung": "Claims from the operating cost statement",
+    "Je Mieter wird eine offene Forderung über den noch offenen Betrag der Abrechnung angelegt, mit dem heutigen Datum und der Abrechnung als PDF-Beleg. Bezahlte Forderungen bleiben unverändert, Leerstände werden nicht berücksichtigt.": "For each tenant an open claim for the amount still outstanding in the statement is created, dated today and with the statement attached as PDF receipt. Paid claims stay unchanged, vacancies are not included.",
+    "Kein Betriebskostenabrechnung-Template hinterlegt.": "No operating cost statement template available.",
+    "Noch offen": "Outstanding",
+    "Aktion": "Action",
+    "Forderungen erstellen": "Create claims",
+    "Forderung erstellen": "Create claim",
+    "Offene Forderung ersetzen": "Replace open claim",
+    "Offene Forderung löschen": "Delete open claim",
+    "Nichts zu tun": "Nothing to do",
+    "Keine Änderungen – alle Forderungen sind aktuell.": "No changes – all claims are up to date."
 }

@@ -184,7 +184,7 @@ class FakeBillingStatementData
 
         // Konzept.md "#### Template": "alle relevanten Buchungen ... gruppiert nach
         // Zuordnungsebene und danach nach Kategorie" – dieselbe Form wie
-        // BillingStatementController::bookingsByAssignmentLevel(): Ebene -> Kategorie ->
+        // BillingStatementPdf::bookingsByAssignmentLevel(): Ebene -> Kategorie ->
         // Liste von Buchungen mit Datum, Empfänger, Beschreibung, Betrag.
         $bookingsByLevel = collect([
             'Verwaltungseinheit' => collect([

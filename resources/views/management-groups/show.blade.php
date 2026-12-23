@@ -24,6 +24,7 @@
             @unless ($canEdit)
                 <x-read-only-notice />
             @endunless
+            @include('billing-statement-claims._status')
             @if ($transferLines = session(\App\Http\Controllers\ManagementGroupController::TRANSFER_REPORT))
                 <div class="bg-green-50 border border-green-200 text-green-900 rounded-lg p-4 text-sm" data-transfer-report>
                     <p class="font-semibold">{{ __('Die Verwaltungsgruppe ist mit ihren Stammdaten in die neue Gruppe umgezogen.') }}</p>
@@ -69,7 +70,12 @@
                         <li class="py-2">
                             <div class="flex justify-between">
                                 <span>{{ $billingInterval->start_date->format('d.m.Y') }} &ndash; {{ $billingInterval->end_date->format('d.m.Y') }}</span>
-                                <span class="text-gray-500">{{ $billingInterval->description }}</span>
+                                <span class="space-x-3">
+                                    <span class="text-gray-500">{{ $billingInterval->description }}</span>
+                                    @if ($canEdit)
+                                        <a href="{{ route('billing-statement-claims.group.preview', [$managementGroup, $billingInterval]) }}" class="text-gray-600 hover:underline" data-billing-statement-claims-link>{{ __('Forderungen erstellen') }}</a>
+                                    @endif
+                                </span>
                             </div>
 
                             <details class="mt-2">

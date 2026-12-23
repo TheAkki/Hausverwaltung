@@ -69,6 +69,25 @@ final class FileStorage
         return $path;
     }
 
+    /**
+     * Speichert erzeugten Inhalt (z. B. eine gerenderte PDF) unter einem neuen, zufälligen
+     * Namen mit der Endung $extension im Verzeichnis seiner Art; liefert den Pfad.
+     */
+    public static function storeContents(string $contents, string $kind, string $extension): string
+    {
+        if (! in_array(strtolower($extension), self::ALLOWED_EXTENSIONS, true)) {
+            throw new \InvalidArgumentException("Unzulässige Dateiendung \"{$extension}\".");
+        }
+
+        $path = self::directory($kind).'/'.Str::uuid().'.'.strtolower($extension);
+
+        if (! self::disk()->put($path, $contents)) {
+            throw new \RuntimeException('Die Datei konnte nicht gespeichert werden.');
+        }
+
+        return $path;
+    }
+
     public static function diskName(): string
     {
         return (string) config('files.disk');

@@ -18,6 +18,7 @@
             @unless ($canEdit)
                 <x-read-only-notice />
             @endunless
+            @include('billing-statement-claims._status')
             @if ($managementUnit->description)
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                     <p class="text-sm text-gray-700">{{ $managementUnit->description }}</p>
@@ -120,17 +121,20 @@
                 @include('financials._expense-table', ['expenses' => $bookedExpenses])
             </div>
 
-            <div id="leerstand" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <div id="{{ \App\Support\PageSection::UNIT_BILLING_STATEMENT }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <h3 class="font-semibold mb-4">{{ __('Betriebskostenabrechnung') }}</h3>
                 <div class="divide-y text-sm">
                     @forelse ($billingIntervals as $billingInterval)
-                        <details class="py-2">
+                        <details class="py-2" id="{{ \App\Support\PageSection::unitBillingInterval($billingInterval->id) }}">
                             <summary class="cursor-pointer flex justify-between items-center">
                                 <span>{{ $billingInterval->start_date->format('d.m.Y') }} &ndash; {{ $billingInterval->end_date->format('d.m.Y') }}</span>
                                 <span class="space-x-3 text-gray-600">
                                     <a href="{{ route('billing-statements.show', [$managementUnit, $billingInterval]) }}" class="hover:underline" target="_blank">{{ __('Vorschau aller anzeigen') }}</a>
                                     <a href="{{ route('billing-statements.pdf', [$managementUnit, $billingInterval]) }}" class="hover:underline">{{ __('PDF (alle)') }}</a>
                                     <a href="{{ route('billing-statements.zip', [$managementUnit, $billingInterval]) }}" class="hover:underline">{{ __('ZIP (je Mieter)') }}</a>
+                                    @if ($canEdit)
+                                        <a href="{{ route('billing-statement-claims.unit.preview', [$managementUnit, $billingInterval]) }}" class="hover:underline" data-billing-statement-claims-link>{{ __('Forderungen erstellen') }}</a>
+                                    @endif
                                 </span>
                             </summary>
 
@@ -148,11 +152,14 @@
 
                             <ul class="mt-3 pl-4 divide-y">
                                 @forelse ($billingStatementLeases[$billingInterval->id] as $entry)
-                                    <li class="py-2 flex justify-between items-center">
+                                    <li class="py-2 flex justify-between items-center" id="{{ \App\Support\PageSection::unitBillingLease($billingInterval->id, $entry['lease']->id) }}">
                                         <span>{{ $entry['tenantNames'] }} &ndash; {{ $entry['rentalUnit']->description ?: $entry['rentalUnit']->type }}</span>
                                         <span class="space-x-3 text-gray-600">
                                             <a href="{{ route('billing-statements.show-lease', [$managementUnit, $billingInterval, $entry['lease']]) }}" class="hover:underline" target="_blank">{{ __('Vorschau') }}</a>
                                             <a href="{{ route('billing-statements.pdf-lease', [$managementUnit, $billingInterval, $entry['lease']]) }}" class="hover:underline">{{ __('PDF') }}</a>
+                                            @if ($canEdit)
+                                                <a href="{{ route('billing-statement-claims.lease.preview', [$managementUnit, $billingInterval, $entry['lease']]) }}" class="hover:underline" data-billing-statement-claims-link>{{ __('Forderung erstellen') }}</a>
+                                            @endif
                                         </span>
                                     </li>
                                 @empty

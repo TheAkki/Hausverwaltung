@@ -10,6 +10,7 @@ use App\Models\SettlementClaim;
 use App\Services\Accounts\PaymentAccounts;
 use App\Services\RecordReceipt;
 use App\Services\Tags\RecordTags;
+use App\Support\PageSection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -188,7 +189,7 @@ class SettlementClaimController extends Controller
     private function redirectTo(SettlementClaim $settlementClaim): RedirectResponse
     {
         return $settlementClaim->isForVacancy()
-            ? redirect()->route('management-units.show', $settlementClaim->rentalUnit->managementUnit)->withFragment('leerstand')
+            ? redirect()->route('management-units.show', $settlementClaim->rentalUnit->managementUnit)->withFragment(PageSection::UNIT_BILLING_STATEMENT)
             : redirect()->route('leases.show', $settlementClaim->lease)->withFragment('forderungen');
     }
 }
