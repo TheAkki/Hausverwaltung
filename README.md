@@ -148,6 +148,27 @@ php artisan db:seed --class=ThemeSeeder
 > es schon, bricht `db:seed` ab) und liest Testdaten aus `private-assets/seeddata.yaml`.
 > Auf einem erreichbaren Server nicht verwenden.
 
+Daten zurücksetzen, ohne die Benutzer anzufassen: `php artisan hv:reset-data` löscht nach
+einer Rückfrage alle Fachdaten (Verwaltungsgruppen, Mieter, Rechnungen, Konten,
+Kategorien, Vorlagen …), alle gemeinsamen Gruppen und fremde Mitglieder persönlicher
+Gruppen. Benutzer samt Passwort, Anmeldungen, API-Tokens, Themes und die persönliche
+Gruppe jedes Benutzers bleiben. Danach ist die Datenbank leer wie nach
+`migrate:fresh`; geseedet wird nichts, auch keine Referenzdaten (die Befehle oben legen
+sie wieder an). Zum Schluss löscht der Befehl die nun unbenutzten Dateien
+(`files:prune`, ohne Mindestalter).
+
+```bash
+php artisan hv:reset-data --pretend   # nur anzeigen, was gelöscht würde
+php artisan hv:reset-data             # mit Rückfrage; --force ohne Rückfrage
+php artisan hv:reset-data --seed      # danach Referenzdaten und Seed-Datei wie db:seed,
+                                      # aber ohne Administrator; vorhandene Benutzer
+                                      # (gleicher Name) behalten ihr Passwort
+```
+
+Das Löschen läuft in einer Transaktion: Schlägt es fehl, bleibt alles, wie es war.
+Schlägt erst `--seed` fehl, sind die Daten trotzdem gelöscht. Vorher am besten die
+Anwendung anhalten oder `php artisan down` ausführen und die Datenbank sichern.
+
 ### Starten
 
 Für die Entwicklung (Webserver, Vite und Log-Anzeige zusammen):

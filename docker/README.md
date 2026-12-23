@@ -107,6 +107,7 @@ eingetragenen Adressen:
 | `hv:admin` | legt das Konto an, falls es fehlt; sonst ändert sich nichts |
 | `hv:admin --reset-password` | neues Startpasswort für das vorhandene Konto; API-Tokens und Anmeldungen des Kontos werden beendet |
 | `hv:password <E-Mail>` | dasselbe für ein beliebiges Konto, z. B. eines, das ein Gesamt-Backup gesperrt wiederhergestellt hat |
+| `hv:reset-data` | löscht nach Rückfrage alle Fachdaten und gemeinsamen Gruppen; Benutzer, Passwörter, API-Tokens und persönliche Gruppen bleiben, geseedet wird nichts (`--pretend` zeigt nur an, `--force` ohne Rückfrage) |
 
 Immer mit `docker compose exec -u www-data app php artisan …` aufrufen.
 
