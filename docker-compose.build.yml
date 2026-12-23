@@ -4,11 +4,21 @@
 #
 #   cp .env.docker.example .env.docker      # bearbeiten
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml --env-file .env.docker up -d --build
+#
+# Version des Builds (Fußzeile, Profil, Backup, PDF, /api/version): APP_VERSION aus der
+# Umgebung oder .env.docker, z. B. aus Git berechnet wie bei GitHub Actions:
+#
+#   APP_VERSION="$(sh .github/scripts/image-version.sh branch "" "$(git rev-parse HEAD)")" \
+#     docker compose -f docker-compose.yml -f docker-compose.build.yml --env-file .env.docker up -d --build
+#
+# Ohne APP_VERSION gilt die Datei VERSION des Repositorys.
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
     image: hausverwaltung:lokal
     pull_policy: build
     env_file: !override

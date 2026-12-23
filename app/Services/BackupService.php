@@ -49,6 +49,7 @@ use App\Services\LeaseDocuments\DocumentWarningSettings;
 use App\Services\LeaseDocuments\LeaseDocumentSlots;
 use App\Services\Payments\InvoiceTerms;
 use App\Services\Tags\RecordTags;
+use App\Support\AppVersion;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -94,6 +95,13 @@ class BackupService
 
     /** Eintrag mit den strukturierten Daten im ZIP. */
     public const DATA_ENTRY = 'backup.json';
+
+    /**
+     * Softwareversion, mit der das Backup erstellt wurde (AppVersion, im Docker-Image
+     * die Version des Builds); null bei unbekannter Version. Nur zur Information und
+     * für die Warnung beim Import – das Datenformat beschreibt VERSION.
+     */
+    public const APP_VERSION_KEY = 'app_version';
 
     /**
      * Version 2 ergänzt Vermieter, Forderungen, Mietvertrags-Kopplung/Vorvertrag,
@@ -220,6 +228,7 @@ class BackupService
         $data = [
             'format' => self::FORMAT,
             'version' => self::VERSION,
+            self::APP_VERSION_KEY => AppVersion::current(),
             'type' => 'user',
             'exported_at' => now()->toIso8601String(),
             'exported_by' => $user->email,
@@ -244,6 +253,7 @@ class BackupService
         $data = [
             'format' => self::FORMAT,
             'version' => self::VERSION,
+            self::APP_VERSION_KEY => AppVersion::current(),
             'type' => 'full',
             'exported_at' => now()->toIso8601String(),
             'exported_by' => $administrator->email,
@@ -407,12 +417,16 @@ class BackupService
             $groupCount++;
         }
 
-        return $this->summary($groupCount);
+        return $this->summary($groupCount, AppVersion::normalize($data[self::APP_VERSION_KEY] ?? null));
     }
 
-    private function summary(int $groupCount): string
+    /**
+     * @param  ?string  $backupVersion  geprüfte Softwareversion aus dem Backup, null wenn
+     *                                  unbekannt (ältere Backups haben keine)
+     */
+    private function summary(int $groupCount, ?string $backupVersion): string
     {
-        $summary = __(':groups Gruppe(n) importiert.', ['groups' => $groupCount]);
+        $summary = __(':groups Gruppe(n) importiert.', ['groups' => $groupCount]).$this->versionNote($backupVersion);
 
         if ($this->skippedMembers > 0) {
             $summary .= ' '.__(':members Mitglied(er) ohne Konto auf diesem System übersprungen.', ['members' => $this->skippedMembers]);
@@ -427,6 +441,28 @@ class BackupService
         }
 
         return $summary;
+    }
+
+    /**
+     * Mit welcher Softwareversion das Backup erstellt wurde – samt Warnung, wenn sie
+     * neuer ist als die laufende: deren unbekannte Angaben übernimmt der Import nicht.
+     */
+    private function versionNote(?string $backupVersion): string
+    {
+        if ($backupVersion === null) {
+            return '';
+        }
+
+        $note = ' '.__('Erstellt mit Version :version.', ['version' => $backupVersion]);
+        $current = AppVersion::current();
+
+        if (AppVersion::isNewer($backupVersion, $current)) {
+            $note .= ' '.__('Warnung: Das Backup stammt von einer neueren Version als dieser (:current). Angaben, die diese Version nicht kennt, wurden nicht übernommen.', [
+                'current' => $current,
+            ]);
+        }
+
+        return $note;
     }
 
     /**

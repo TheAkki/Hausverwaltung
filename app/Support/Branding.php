@@ -10,6 +10,18 @@ use InvalidArgumentException;
  */
 final class Branding
 {
+    /**
+     * Favicon als Rastergrafik für Programme ohne SVG-Unterstützung, relativ zu public/.
+     * Fest, weil Browser es ohne Verweis unter genau dieser Adresse abfragen.
+     */
+    public const FAVICON_ICO = 'favicon.ico';
+
+    /**
+     * Icon für "Zum Home-Bildschirm" auf iPhone und iPad, relativ zu public/. Fest, weil
+     * Safari es ohne Verweis unter genau dieser Adresse abfragt.
+     */
+    public const TOUCH_ICON = 'apple-touch-icon.png';
+
     public const APP_ICON = 'app_icon';
 
     public const LOGO_LIGHT = 'logo_light';

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\DocumentationGenerator;
 use App\Support\Branding;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -55,7 +56,7 @@ class BrandingTest extends TestCase
         $response = $this->actingAs(User::factory()->create())->get(route('dashboard'));
 
         $response->assertOk();
-        $response->assertSee('<link rel="icon" type="image/svg+xml" href="'.Branding::url(Branding::APP_ICON).'">', false);
+        $this->assertFaviconLinks($response);
         $response->assertSee('<img src="'.Branding::url(Branding::APP_ICON).'" alt="'.config('app.name').'"', false);
     }
 
@@ -63,12 +64,12 @@ class BrandingTest extends TestCase
     {
         $login = $this->get(route('login'));
         $login->assertOk();
-        $login->assertSee('<link rel="icon" type="image/svg+xml" href="'.Branding::url(Branding::APP_ICON).'">', false);
+        $this->assertFaviconLinks($login);
         $login->assertSee('<img src="'.Branding::url(Branding::LOGO_LIGHT).'"', false);
 
         $welcome = $this->get('/');
         $welcome->assertOk();
-        $welcome->assertSee('<link rel="icon" type="image/svg+xml" href="'.Branding::url(Branding::APP_ICON).'">', false);
+        $this->assertFaviconLinks($welcome);
         $welcome->assertSee('<img src="'.Branding::url(Branding::APP_ICON).'"', false);
     }
 
@@ -77,7 +78,7 @@ class BrandingTest extends TestCase
         $response = $this->get(route('api-docs'));
 
         $response->assertOk();
-        $response->assertSee('<link rel="icon" type="image/svg+xml" href="'.Branding::url(Branding::APP_ICON).'">', false);
+        $this->assertFaviconLinks($response);
     }
 
     public function test_the_manual_links_the_favicon_relative_to_its_static_file(): void
@@ -86,5 +87,52 @@ class BrandingTest extends TestCase
 
         $this->assertStringContainsString('<link rel="icon" type="image/svg+xml" href="../'.Branding::path(Branding::APP_ICON).'">', $html);
         $this->assertFileExists(public_path('docs/../'.Branding::path(Branding::APP_ICON)));
+        // KI-generiert: auch ICO und Apple-Icon relativ zur statischen Datei.
+        $this->assertStringContainsString('<link rel="icon" href="../'.Branding::FAVICON_ICO.'" sizes="32x32">', $html);
+        $this->assertStringContainsString('<link rel="apple-touch-icon" href="../'.Branding::TOUCH_ICON.'">', $html);
+    }
+
+    // KI-generiert: /favicon.ico ist eine echte ICO-Datei mit den konfigurierten Größen.
+    public function test_the_favicon_ico_contains_every_configured_size(): void
+    {
+        $ico = file_get_contents(public_path(Branding::FAVICON_ICO));
+
+        $this->assertNotFalse($ico);
+        // Kopf: reserviert (0), Typ 1 = Icon, Anzahl der Bilder.
+        $header = unpack('vreserved/vtype/vcount', $ico);
+        $this->assertSame(['reserved' => 0, 'type' => 1, 'count' => count(config('branding.favicon_sizes'))], $header);
+
+        $sizes = [];
+        for ($index = 0; $index < $header['count']; $index++) {
+            // Verzeichniseintrag je 16 Byte ab Byte 6; Breite 0 steht für 256.
+            $sizes[] = ord($ico[6 + 16 * $index]) ?: 256;
+        }
+        $this->assertSame(config('branding.favicon_sizes'), $sizes);
+    }
+
+    // KI-generiert: das Apple-Icon ist quadratisch und ohne transparente Ecken.
+    public function test_the_touch_icon_is_an_opaque_square_png(): void
+    {
+        $path = public_path(Branding::TOUCH_ICON);
+        $size = config('branding.touch_icon_size');
+
+        $this->assertSame([$size, $size, IMAGETYPE_PNG], array_slice(getimagesize($path), 0, 3));
+
+        $image = imagecreatefrompng($path);
+        $last = $size - 1;
+        foreach ([[0, 0], [$last, 0], [0, $last], [$last, $last]] as [$x, $y]) {
+            $alpha = imagecolorsforindex($image, imagecolorat($image, $x, $y))['alpha'];
+            $this->assertSame(0, $alpha, "Ecke {$x},{$y} ist transparent");
+        }
+        // Keine Textblöcke (Zeitstempel, Software) in der Datei.
+        $this->assertStringNotContainsString('tEXt', file_get_contents($path));
+    }
+
+    /** KI-generiert: ICO, SVG und Apple-Icon stehen im Kopf der Seite. */
+    private function assertFaviconLinks(TestResponse $response): void
+    {
+        $response->assertSee('<link rel="icon" href="'.asset(Branding::FAVICON_ICO).'" sizes="32x32">', false);
+        $response->assertSee('<link rel="icon" type="image/svg+xml" href="'.Branding::url(Branding::APP_ICON).'">', false);
+        $response->assertSee('<link rel="apple-touch-icon" href="'.asset(Branding::TOUCH_ICON).'">', false);
     }
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Start des Containers (läuft als www-data, nie als root): Einstellungen prüfen,
-# nginx-Port festlegen, Schlüssel und Datenbank vorbereiten, Migrationen ausführen,
-# Caches aufbauen. Die Funktionen stehen in entrypoint-functions.sh.
+# Start des Containers (läuft als www-data, nie als root): Version melden,
+# Einstellungen prüfen, nginx-Port festlegen, Schlüssel und Datenbank vorbereiten,
+# Migrationen ausführen, Caches aufbauen. Die Funktionen stehen in entrypoint-functions.sh.
 set -eu
 
 HV_LIB_DIR="${HV_LIB_DIR:-/usr/local/lib/hausverwaltung}"
@@ -10,6 +10,7 @@ HV_LIB_DIR="${HV_LIB_DIR:-/usr/local/lib/hausverwaltung}"
 
 cd "$APP_DIR"
 
+announce_version
 require_non_root
 require_admin_email
 require_writable_storage

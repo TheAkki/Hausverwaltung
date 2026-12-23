@@ -310,5 +310,17 @@ lassen sich verschlüsselte Daten nicht mehr lesen.
 | `FAIL_ON_AUDIT` | `false` | Build bei bekannten Sicherheitslücken abbrechen |
 | `APP_VERSION` | leer | Version in der Datei `VERSION` (Semantic Versioning); leer bleibt die Datei des Repositorys |
 
+Die Version zeigt die App in der Fußzeile und im Profil („Über“); sie steht außerdem im
+Backup (`app_version`), in den PDFs und in der ersten Zeile des Container-Logs. Mit
+[docker-compose.build.yml](../docker-compose.build.yml) setzt du sie über die Umgebung
+oder `APP_VERSION` in `.env.docker`, z. B. aus Git berechnet wie bei GitHub Actions:
+
+```bash
+APP_VERSION="$(sh .github/scripts/image-version.sh branch "" "$(git rev-parse HEAD)")" \
+  docker compose -f docker-compose.yml -f docker-compose.build.yml --env-file .env.docker up -d --build
+```
+
+Die Adresse des Quellcodes im Profil ändert `HV_SOURCE_URL` (leer blendet den Link aus).
+
 Upload-Grenzen (40 MB) stehen in [php/hausverwaltung.ini](php/hausverwaltung.ini) und
 [nginx/default.conf](nginx/default.conf) und müssen zueinander passen.

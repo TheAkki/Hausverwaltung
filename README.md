@@ -219,6 +219,21 @@ eigenen Datenbank im Speicher – deine Daten bleiben unberührt – und fotogra
 Chromium im Headless-Modus ab. Die Bilder landen in `resources/docs/screenshots` und
 gehören ins Repository; `php artisan docs:generate` kopiert sie zur Anleitung.
 
+### Logo und Favicon
+
+Logo und App-Icon liegen als SVG unter `public/images/logo`; welche Dateien gelten, steht
+in [config/branding.php](config/branding.php). Für Programme, die kein SVG lesen (ältere
+Browser, Lesezeichen, „Zum Home-Bildschirm“ auf iPhone und iPad), liegen daraus erzeugte
+Rastergrafiken unter `public/favicon.ico` und `public/apple-touch-icon.png`. Nach einem
+Wechsel des App-Icons neu erzeugen und mit einchecken:
+
+```bash
+php artisan branding:icons
+```
+
+Der Befehl braucht [Inkscape](https://inkscape.org) und ImageMagick (`convert`); andere
+Programmpfade über `BRANDING_INKSCAPE` und `BRANDING_IMAGEMAGICK`.
+
 ### Version veröffentlichen
 
 1. In [CHANGELOG.md](CHANGELOG.md) den Abschnitt „Unveröffentlicht“ in die neue Version
@@ -238,7 +253,10 @@ arm64 und veröffentlicht es als `ghcr.io/theakki/hausverwaltung` mit den Tags `
 Die Version, die die App anzeigt (`/api/version`), setzt der Build selbst: aus dem Tag
 und dem Bauzeitpunkt in UTC, z. B. `1.0.0+20261223T1030Z`, bei `edge` aus der Commit-ID,
 z. B. `0.0.0-ga1b2c3d+20261223T1030Z`. Die Datei `VERSION` im Repository gilt nur für
-selbst gebaute Images und die Entwicklung.
+die Entwicklung und für selbst gebaute Images ohne `APP_VERSION` (siehe
+[docker-compose.build.yml](docker-compose.build.yml)). Die Version erscheint nach dem
+Anmelden in der Fußzeile und im Profil unter „Über“, steht als `app_version` im Backup,
+im Creator-Feld der PDFs und beim Containerstart im Log.
 
 ### Mitwirken
 

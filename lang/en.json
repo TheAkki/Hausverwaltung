@@ -1085,5 +1085,17 @@
     "Offene Forderung ersetzen": "Replace open claim",
     "Offene Forderung löschen": "Delete open claim",
     "Nichts zu tun": "Nothing to do",
-    "Keine Änderungen – alle Forderungen sind aktuell.": "No changes – all claims are up to date."
+    "Keine Änderungen – alle Forderungen sind aktuell.": "No changes – all claims are up to date.",
+    "Version unbekannt": "Version unknown",
+    "gebaut :time": "built :time",
+    "Lizenz": "License",
+    "Über :product": "About :product",
+    "Gib bei Fehlerberichten bitte die Version an.": "Please state the version when reporting a bug.",
+    "Version": "Version",
+    "unbekannt": "unknown",
+    "Gebaut": "Built",
+    "Commit": "Commit",
+    "Quellcode": "Source code",
+    "Erstellt mit Version :version.": "Created with version :version.",
+    "Warnung: Das Backup stammt von einer neueren Version als dieser (:current). Angaben, die diese Version nicht kennt, wurden nicht übernommen.": "Warning: The backup comes from a newer version than this one (:current). Data this version does not know was not imported."
 }

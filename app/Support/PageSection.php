@@ -96,6 +96,9 @@ final class PageSection
 
     public const PROFILE_API_ACCESS = 'api-access';
 
+    /** Version, Lizenz und Quellcode; die Fußzeile verlinkt hierher. */
+    public const PROFILE_ABOUT = 'ueber';
+
     // Nicht zugeordnete Buchungen
     public const UNASSIGNED_PAYMENTS = 'ohne-kategorie';
 

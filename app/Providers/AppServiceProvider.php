@@ -10,6 +10,7 @@ use App\Models\RentalUnit;
 use App\Models\User;
 use App\Services\Navigation\BreadcrumbTrail;
 use App\Services\OrphanedFiles;
+use App\Support\AboutInfo;
 use App\Support\MailUrl;
 use App\Support\RelativeUrlGenerator;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -47,6 +48,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Nur relative Links und Weiterleitungen – die App braucht kein APP_URL.
         $this->app->extend('url', fn (UrlGenerator $url) => RelativeUrlGenerator::from($url));
+        // Version und Lizenz für Fußzeile und Profil; Tests setzen eine eigene Instanz.
+        $this->app->bind(AboutInfo::class, fn () => AboutInfo::current());
     }
 
     /**

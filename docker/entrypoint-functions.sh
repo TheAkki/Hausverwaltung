@@ -34,6 +34,12 @@ DEFAULT_ROUTE_DESTINATION=00000000
 # Fehlendes an. Bewusst NICHT AdminUserSeeder: den Administrator legt
 # "php artisan hv:admin" an, das Startpasswort erscheint dann im Terminal statt im Log.
 REFERENCE_SEEDERS="CostCategorySeeder BillingTemplateSeeder ThemeSeeder"
+# Versionszeile beim Start: Produktname wie in config/about.php, Version aus der Datei
+# VERSION (vom Build gesetzt, siehe Dockerfile ARG APP_VERSION). Erlaubte Zeichen und
+# Länge wie in App\Support\AppVersion.
+PRODUCT_NAME=Hausverwaltung
+VERSION_FILE="${VERSION_FILE:-$APP_DIR/VERSION}"
+VERSION_MAX_LENGTH=64
 
 fail() {
     echo "FEHLER: $*" >&2
@@ -45,6 +51,16 @@ is_number() {
         "" | *[!0-9]*) return 1 ;;
         *) return 0 ;;
     esac
+}
+
+# Schreibt "Hausverwaltung <Version>" ins Log, damit Fehlerberichte die Version nennen.
+# Fremde Zeichen werden entfernt (keine Steuerzeichen im Log), zu Langes gekürzt.
+announce_version() {
+    version=""
+    if [ -r "$VERSION_FILE" ]; then
+        version="$(head -n 1 "$VERSION_FILE" | tr -cd '0-9A-Za-z.+-' | cut -c "1-$VERSION_MAX_LENGTH")"
+    fi
+    echo "$PRODUCT_NAME ${version:-(Version unbekannt)}"
 }
 
 require_non_root() {

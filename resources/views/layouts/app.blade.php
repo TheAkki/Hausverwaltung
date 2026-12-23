@@ -39,6 +39,8 @@
             <main>
                 {{ $slot }}
             </main>
+
+            <x-app-footer />
         </div>
     </body>
 </html>

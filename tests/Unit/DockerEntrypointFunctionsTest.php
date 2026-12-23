@@ -105,6 +105,52 @@ class DockerEntrypointFunctionsTest extends TestCase
         $this->assertStringContainsString($message, $process->getErrorOutput());
     }
 
+    // --- Version ---------------------------------------------------------------
+
+    // KI-generiert
+    public function test_the_start_announces_the_version_of_the_version_file(): void
+    {
+        file_put_contents($this->work.'/app/VERSION', "1.2.3+20261223T1030Z\n");
+
+        $this->assertSame('Hausverwaltung 1.2.3+20261223T1030Z', $this->assertSucceeds($this->probe('announce_version')));
+    }
+
+    // KI-generiert
+    public function test_the_start_names_an_unknown_version_without_version_file(): void
+    {
+        $this->assertSame('Hausverwaltung (Version unbekannt)', $this->assertSucceeds($this->probe('announce_version')));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function untidyVersionFiles(): array
+    {
+        return [
+            'Steuerzeichen' => ["1.2.3\e[31m+x\r", '1.2.331m+x'],
+            'nur erste Zeile' => ["1.2.3\nFEHLER: gefälscht\n", '1.2.3'],
+            'zu lang' => [str_repeat('9', 100), str_repeat('9', 64)],
+            'nur fremde Zeichen' => ["\t \n", '(Version unbekannt)'],
+        ];
+    }
+
+    // KI-generiert
+    #[DataProvider('untidyVersionFiles')]
+    public function test_the_announced_version_contains_only_version_characters(string $content, string $expected): void
+    {
+        file_put_contents($this->work.'/app/VERSION', $content);
+
+        $this->assertSame('Hausverwaltung '.$expected, $this->assertSucceeds($this->probe('announce_version')));
+    }
+
+    // KI-generiert
+    public function test_the_entrypoint_announces_the_version_first(): void
+    {
+        $entrypoint = (string) file_get_contents(__DIR__.'/../../docker/entrypoint.sh');
+
+        $this->assertMatchesRegularExpression('/cd "\$APP_DIR"\s+announce_version\s+require_non_root/', $entrypoint);
+    }
+
     // --- Port und nginx --------------------------------------------------------
 
     // KI-generiert

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\AppVersion;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
 use Mpdf\HTMLParserMode;
@@ -96,6 +97,9 @@ class BillingTemplateRenderer
         $mpdf = new Mpdf($config);
         $mpdf->imageVars = $images;
         $mpdf->SetDisplayPreferences(self::PRINT_AT_ACTUAL_SIZE);
+        // Dokumenteigenschaften: Creator nennt die erzeugende Software samt Version des
+        // Builds (Producer setzt mPDF selbst), z. B. für Rückfragen zu einer Abrechnung.
+        $mpdf->SetCreator(AppVersion::label(AppVersion::current()));
 
         // Die "@page { margin: ... }"-Regel selbst wird NICHT an mPDF weitergereicht,
         // obwohl extractPageMargin() sie oben gelesen hat (dieselben Werte stehen ja

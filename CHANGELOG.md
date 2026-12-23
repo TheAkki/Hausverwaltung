@@ -10,6 +10,16 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Version der Anwendung sichtbar:** Nach dem Anmelden steht unten auf jeder Seite die
+  Version mit Bauzeitpunkt; das Profil hat einen Abschnitt „Über“ mit Versionskennung,
+  Commit, Lizenz und Link zum Quellcode (`HV_SOURCE_URL`). Backups tragen die Version als
+  `app_version`, PDFs im Feld Creator. Der Import nennt die Version des Backups und warnt
+  bei einem Backup aus einer neueren Version. Der Container schreibt die Version beim
+  Start ins Log; beim eigenen Bauen setzt `APP_VERSION` sie.
+- **Favicon für alle Programme:** Neben dem SVG-Icon liefert der Server jetzt eine echte
+  `favicon.ico` (16, 32 und 48 Pixel) und ein `apple-touch-icon.png` für „Zum
+  Home-Bildschirm“ auf iPhone und iPad aus. `php artisan branding:icons` erzeugt beide
+  nach einem Wechsel des App-Icons neu.
 - **Mieter kopieren und verschieben:** Die Detailseite eines Mieters bietet „In andere
   Gruppe kopieren“ (optional mit Dokumenten) und „In andere Gruppe verschieben“ – das
   Verschieben nur, solange der Mieter keinem Mietvertrag zugeordnet ist. Ebenso über die

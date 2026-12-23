@@ -396,6 +396,8 @@ Der Export enthält alles, was du sehen kannst:
 - die komplette Verwaltungsstruktur dieser Gruppen (Verwaltungsgruppen, Verwaltungseinheiten, Mieteinheiten, Mietverträge mit Mietern und Mietzahlungen, Rechnungssteller, Rechnungen, Kostenzeilen, Konten, Wartungsverträge, Abrechnungsintervalle),
 - alle angehängten Dateien (Rechnungs-PDFs, Dokumente der Mietverträge und Mieter) im Ordner `files/` des Archivs.
 
+Außerdem steht in der Datei `backup.json` unter `app_version`, mit welcher Version der Anwendung das Backup erstellt wurde. Die Meldung nach dem Import nennt diese Version. Stammt das Backup von einer neueren Version als der installierten, warnt sie: Angaben, die die installierte Version nicht kennt, werden nicht übernommen – aktualisiere in dem Fall zuerst die Anwendung.
+
 **Passwörter sind bewusst nicht enthalten.** Beim Import werden die Gruppen aus dem Backup mit allen Daten neu angelegt; du bist Besitzer und Administrator der neuen Gruppen. Nur deine **persönliche Gruppe** („Gruppe von …“) wird nicht doppelt angelegt: Ihre Daten kommen in deine vorhandene persönliche Gruppe, deren Name bleibt. Die Mitglieder samt Rollen werden nur für Gruppen wieder eingetragen, in denen du **Administrator** warst – und nur für Benutzer, die es auf dem Zielsystem schon gibt. Fehlende Benutzer werden übersprungen und in der Meldung nach dem Import gezählt; Konten legt nur das Gesamt-Backup des Admin-Accounts an.
 
 Der **Admin-Account** kann zusätzlich über **„Alle Einstellungen exportieren“** ein Gesamt-Backup aller Benutzer, Gruppen, Themes, Abrechnungsvorlagen und Kostenkategorien erstellen. Ein solches Gesamt-Backup kann auch nur vom Admin-Account importiert werden; dabei werden die Berechtigungen (Gruppenmitgliedschaften und Rollen) aller Benutzer wiederhergestellt. Das Gesamt-Backup enthält deshalb – anders als ein Benutzer-Backup – die **Passwort-Hashes** (gesalzen, nie die Passwörter selbst): Fehlende Benutzer werden mit ihrem bisherigen Passwort wiederhergestellt, ihre persönliche Gruppe entsteht neu und nimmt die Daten aus dem Backup auf. Bewahre die Datei so sicher auf wie die Datenbank. Ein Konto ohne passenden Hash (z. B. aus einem älteren Backup oder nach einer Änderung des Hash-Verfahrens) bleibt gesperrt, bis über **„Passwort vergessen“** oder `php artisan hv:password <E-Mail-Adresse>` ein neues gesetzt wird.
@@ -411,6 +413,10 @@ Bewahre das Passwort sicher auf, etwa in einem Passwortmanager. **Ohne das Passw
 Die Anwendung nimmt das Passwort nur über eine HTTPS-Verbindung an oder, wenn du sie direkt auf demselben Rechner aufrufst (`localhost`). Ohne HTTPS im Heimnetz schaltet der Betreiber das mit `BACKUP_ENCRYPTION_REQUIRE_HTTPS=false` frei.
 
 Automatisch, etwa jede Nacht per Cronjob, erstellt der Betreiber verschlüsselte Backups über die REST-API: `GET /api/backup?encryption=aes-256` bzw. `GET /api/backup/full?encryption=aes-256`, das Passwort im Header `X-Backup-Password`. Ein fertiges Skript mit Anleitung liegt in `docker/backup/` des Quellcodes; Token und Passwort erscheinen dabei weder in der Prozessliste noch in Protokollen.
+
+## Version der Anwendung
+
+Unten auf jeder Seite steht nach dem Anmelden die Version der Anwendung mit dem Zeitpunkt, zu dem sie gebaut wurde. Ein Klick darauf führt zum Abschnitt **Über** der Profilseite. Dort stehen die vollständige Versionskennung, bei Testversionen die Commit-ID, die Lizenz und ein Link zum Quellcode. Nenne die Version bitte bei Fehlerberichten. Auch die PDFs der Betriebskostenabrechnung tragen die Version in ihren Dokumenteigenschaften (Feld „Anwendung“ bzw. „Creator“).
 
 ## Mehrsprachigkeit
 
