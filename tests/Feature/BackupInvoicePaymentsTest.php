@@ -13,6 +13,7 @@ use App\Services\InvoiceSeries\CostAllocation;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -64,7 +65,7 @@ class BackupInvoicePaymentsTest extends TestCase
         if ($change !== null) {
             $zip = new ZipArchive;
             $zip->open($path);
-            $data = json_decode((string) $zip->getFromName('backup.json'), true);
+            $data = BackupJson::decode($zip);
             $data['groups'][0]['management_groups'][0] = $change($data['groups'][0]['management_groups'][0]);
             $zip->addFromString('backup.json', (string) json_encode($data));
             $zip->close();

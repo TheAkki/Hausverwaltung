@@ -14,6 +14,7 @@ use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\Concerns\TagFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -64,7 +65,7 @@ class BackupExportQueriesTest extends TestCase
 
         $zip = new ZipArchive;
         $zip->open($path);
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
         @unlink($path);
 

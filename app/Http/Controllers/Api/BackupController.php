@@ -3,13 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Services\BackupEncryption;
 use App\Services\BackupService;
 use App\Support\BackupPasswordInput;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -27,11 +24,8 @@ class BackupController extends Controller
 
     private const DATE_FORMAT = 'Y-m-d';
 
-    private const ENCRYPTION_PARAMETER = 'encryption';
-
     public function __construct(
         private readonly BackupService $backupService,
-        private readonly BackupEncryption $encryption,
         private readonly BackupPasswordInput $passwordInput,
     ) {}
 
@@ -68,35 +62,9 @@ class BackupController extends Controller
         return response()->json(['message' => $summary]);
     }
 
-    /**
-     * Passwort für einen verschlüsselten Export, sonst null. Parameter und Header
-     * gehören zusammen: Ein Passwort ohne Parameter (oder umgekehrt) ist ein Fehler,
-     * damit niemand ein unverschlüsseltes Backup für ein verschlüsseltes hält.
-     */
     private function exportPassword(Request $request): ?string
     {
-        $request->validate([
-            self::ENCRYPTION_PARAMETER => ['nullable', 'string', Rule::in($this->encryption->methods())],
-        ]);
-
-        $method = $request->query(self::ENCRYPTION_PARAMETER);
-        $password = $this->passwordInput->fromHeader($request);
-
-        if ($method === null && $password !== null) {
-            throw ValidationException::withMessages([self::ENCRYPTION_PARAMETER => __(
-                'Für ein verschlüsseltes Backup fehlt der Parameter encryption=:method.',
-                ['method' => BackupEncryption::METHOD_AES_256],
-            )]);
-        }
-
-        if ($method !== null && $password === null) {
-            throw ValidationException::withMessages([BackupPasswordInput::API_FIELD => __(
-                'Für ein verschlüsseltes Backup fehlt das Passwort im Header :header.',
-                ['header' => BackupPasswordInput::HEADER],
-            )]);
-        }
-
-        return $password;
+        return $this->passwordInput->exportFromApi($request);
     }
 
     private function download(string $path, string $nameFormat): BinaryFileResponse

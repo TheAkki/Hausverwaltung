@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Services\BackupEncryption;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\IpUtils;
 
@@ -31,6 +32,9 @@ class BackupPasswordInput
     /** Fehlerfeld der API. */
     public const API_FIELD = 'password';
 
+    /** Parameter der API, der einen verschlüsselten Export verlangt (encryption=aes-256). */
+    public const ENCRYPTION_PARAMETER = 'encryption';
+
     /** Alle Felder, die nie in die Session geschrieben werden dürfen. */
     public const SECRET_FIELDS = [self::EXPORT_FIELD, self::EXPORT_CONFIRMATION_FIELD, self::IMPORT_FIELD];
 
@@ -54,6 +58,37 @@ class BackupPasswordInput
         $request->server->remove('HTTP_'.strtoupper(str_replace('-', '_', self::HEADER)));
 
         return $this->validated($request, self::API_FIELD, $password);
+    }
+
+    /**
+     * Passwort für einen verschlüsselten Export über die API, sonst null. Parameter
+     * "encryption" und Header gehören zusammen: Eines ohne das andere ist ein Fehler,
+     * damit niemand ein unverschlüsseltes Backup für ein verschlüsseltes hält.
+     */
+    public function exportFromApi(Request $request): ?string
+    {
+        Validator::make($request->all(), [
+            self::ENCRYPTION_PARAMETER => ['nullable', 'string', Rule::in($this->encryption->methods())],
+        ])->validate();
+
+        $method = $request->input(self::ENCRYPTION_PARAMETER);
+        $password = $this->fromHeader($request);
+
+        if ($method === null && $password !== null) {
+            throw ValidationException::withMessages([self::ENCRYPTION_PARAMETER => __(
+                'Für ein verschlüsseltes Backup fehlt der Parameter encryption=:method.',
+                ['method' => BackupEncryption::METHOD_AES_256],
+            )]);
+        }
+
+        if ($method !== null && $password === null) {
+            throw ValidationException::withMessages([self::API_FIELD => __(
+                'Für ein verschlüsseltes Backup fehlt das Passwort im Header :header.',
+                ['header' => self::HEADER],
+            )]);
+        }
+
+        return $password;
     }
 
     /**

@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
@@ -267,7 +268,7 @@ class InvoiceSettledViaBillingTest extends TestCase
         $path = app(BackupService::class)->export($this->user);
         $zip = new \ZipArchive;
         $zip->open($path);
-        $json = str_replace('"settled_via_billing": false', '"settled_via_billing": true', (string) $zip->getFromName('backup.json'));
+        $json = str_replace('"settled_via_billing": false', '"settled_via_billing": true', BackupJson::text($zip));
         $zip->addFromString('backup.json', $json);
         $zip->close();
         $invoices = Invoice::count();

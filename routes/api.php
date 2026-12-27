@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\ApiTokenController;
 use App\Http\Controllers\Api\AuthTokenController;
 use App\Http\Controllers\Api\BackupController;
+use App\Http\Controllers\Api\BackupRunController;
 use App\Http\Controllers\Api\BillingIntervalController;
 use App\Http\Controllers\Api\BillingTemplateController;
 use App\Http\Controllers\Api\BillingTemplateImageController;
@@ -96,6 +97,19 @@ Route::name('api.')->group(function () {
         Route::get('/backup/full', [BackupController::class, 'exportFull'])->name('backup.export-full');
         Route::post('/backup', [BackupController::class, 'import'])
             ->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.import');
+        // Große Backups im Hintergrund (Konzept.md "### Große Backups und Wiederherstellen").
+        Route::get('/backup/runs', [BackupRunController::class, 'index'])->name('backup.runs.index');
+        Route::get('/backup/runs/{backupRun}', [BackupRunController::class, 'show'])->whereUuid('backupRun')->name('backup.runs.show');
+        Route::post('/backup/exports', [BackupRunController::class, 'storeExport'])->name('backup.exports.store');
+        Route::get('/backup/exports/{backupRun}/download', [BackupRunController::class, 'download'])->whereUuid('backupRun')->name('backup.exports.download');
+        Route::delete('/backup/exports/{backupRun}', [BackupRunController::class, 'destroyExport'])->whereUuid('backupRun')->name('backup.exports.destroy');
+        Route::post('/backup/uploads', [BackupRunController::class, 'storeUpload'])
+            ->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.uploads.store');
+        Route::put('/backup/uploads/{backupRun}/chunks/{index}', [BackupRunController::class, 'storeChunk'])
+            ->whereUuid('backupRun')->whereNumber('index')->name('backup.uploads.chunk');
+        Route::post('/backup/uploads/{backupRun}/complete', [BackupRunController::class, 'complete'])
+            ->whereUuid('backupRun')->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.uploads.complete');
+        Route::delete('/backup/uploads/{backupRun}', [BackupRunController::class, 'destroyUpload'])->whereUuid('backupRun')->name('backup.uploads.destroy');
 
         Route::apiResource('users', UserController::class)->except(['destroy']);
         Route::post('/users/{user}/tokens', [ApiTokenController::class, 'storeForUser'])->name('users.tokens.store');

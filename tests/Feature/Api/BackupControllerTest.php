@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -32,7 +33,7 @@ class BackupControllerTest extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open($path);
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         return $data;

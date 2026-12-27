@@ -1,6 +1,6 @@
 #!/bin/sh
 # Start des Containers (läuft als www-data, nie als root): Version melden,
-# Einstellungen prüfen, nginx-Port festlegen, Schlüssel und Datenbank vorbereiten,
+# Einstellungen prüfen, nginx-Port und Backups festlegen, Schlüssel und Datenbank vorbereiten,
 # Migrationen ausführen, Caches aufbauen. Die Funktionen stehen in entrypoint-functions.sh.
 set -eu
 
@@ -17,6 +17,7 @@ require_writable_storage
 validate_port
 prepare_nginx
 prepare_storage
+prepare_backups
 configure_trusted_proxies
 check_configuration
 ensure_app_key

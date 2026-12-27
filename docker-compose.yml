@@ -54,6 +54,14 @@ services:
       QUEUE_CONNECTION: database
     volumes:
       - storage:/var/www/html/storage
+      # Backups auf dem Server (docker/backup/README.md): Statt über die Standardausgabe
+      # kann "php artisan backup:export --output=/backups/…" in ein eingebundenes
+      # Verzeichnis schreiben (beschreibbar für UID 33):
+      # - ./backups:/backups
+    # Passwort für verschlüsselte Backups als Datei, nie in der .env:
+    # "php artisan backup:export --password-file=/run/secrets/hv_backup_password"
+    # secrets:
+    #   - hv_backup_password
     # Härtung: Das Image läuft ohne root (www-data). Zusätzlich kann kein Prozess
     # sich weitere Rechte holen (setuid), alle Linux-Capabilities sind entzogen,
     # und das Dateisystem ist schreibgeschützt – beschreibbar bleiben nur das
@@ -115,3 +123,8 @@ volumes:
   storage:
   db-data:
   postgres-data:
+
+# Zum Passwort oben (Datei nur für den Besitzer lesbar: chmod 600):
+# secrets:
+#   hv_backup_password:
+#     file: ./backup-password.txt

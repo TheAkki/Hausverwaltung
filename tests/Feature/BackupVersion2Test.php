@@ -18,6 +18,7 @@ use App\Services\BackupService;
 use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -102,7 +103,7 @@ class BackupVersion2Test extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open($zipPath);
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         return $data;

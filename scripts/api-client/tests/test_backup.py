@@ -1,7 +1,9 @@
 # KI-generiert
 """Backup herunterladen und einspielen: Passwortquellen, sichere Übertragung, Dateien."""
 
+import contextlib
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -51,15 +53,32 @@ def write_zip(path: str, encrypted: bool) -> str:
     return path
 
 
-class FakeBackupClient:
-    """Steht für ApiClient: merkt sich Aufrufe, liefert ZIP-Bytes oder eine Meldung."""
+RUN_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+NO_PAUSE = {"poll_seconds": 0, "sleep": lambda seconds: None}
+NOT_FOUND = 404
 
-    def __init__(self, base_url=SECURE_URL, error=None, response=None):
+
+class FakeBackupClient:
+    """Steht für ApiClient: merkt sich Aufrufe und spielt einen Server mit Hintergrund-Läufen
+    nach (``legacy`` einen älteren ohne). ``run_states`` sind die Zustände, die der Stand
+    der Reihe nach meldet (danach der letzte); ``post_errors`` Fehler je Pfad-Anfang."""
+
+    def __init__(self, base_url=SECURE_URL, error=None, response=None, legacy=False, run_states=None,
+                 chunk_size=4, post_errors=None, chunk_errors=None):
         self.base_url = base_url
         self.error = error
         self.response = {"message": "Backup importiert"} if response is None else response
+        self.legacy = legacy
+        self.run_states = list(run_states or [backup.STATUS_DONE])
+        self.chunk_size = chunk_size
+        self.post_errors = post_errors or {}
+        self.chunk_errors = list(chunk_errors or [])
         self.downloads = []
         self.uploads = []
+        self.posts = []
+        self.gets = []
+        self.deletes = []
+        self.chunks = []
         self.token = ""
         self.logged_out = False
 
@@ -75,11 +94,46 @@ class FakeBackupClient:
             raise self.error
         return self.response
 
+    def post(self, path, body=None, headers=None):
+        self.posts.append((path, body, headers))
+        for prefix, errors in self.post_errors.items():
+            if path.startswith(prefix) and errors:
+                raise errors.pop(0)
+        if self.legacy and (path.startswith(backup.EXPORTS_PATH) or path == backup.UPLOADS_PATH):
+            raise ApiError("POST", path, NOT_FOUND, {"message": "Not Found"})
+        return {"data": {"id": RUN_ID, "status": "queued", "chunk_size": self.chunk_size}}
+
+    def get(self, path, params=None):
+        self.gets.append(path)
+        state = self.run_states.pop(0) if len(self.run_states) > 1 else self.run_states[0]
+        message = "Ersetzt: 1" if state == backup.STATUS_DONE else "Platte voll"
+        return {"data": {"id": RUN_ID, "status": state, "message": message}}
+
+    def put_bytes(self, path, data, headers=None):
+        self.chunks.append((path, data, headers))
+        if self.chunk_errors:
+            raise self.chunk_errors.pop(0)
+
+    def delete(self, path):
+        self.deletes.append(path)
+        if self.error:
+            raise self.error
+
     def login(self, email, password):
         return self
 
     def logout(self):
         self.logged_out = True
+
+
+def instant(max_seconds=backup.DEFAULT_MAX_WAIT_SECONDS):
+    """Warten ohne echte Pausen: jede Pause rückt die Uhr um eine Sekunde vor."""
+    now = [0.0]
+
+    def sleep(seconds):
+        now[0] += 1
+
+    return backup.Waiting(max_seconds, 0, sleep=sleep, clock=lambda: now[0])
 
 
 class TempDirTest(unittest.TestCase):
@@ -228,33 +282,49 @@ class ArchiveTest(TempDirTest):
 
 
 class DownloadTest(TempDirTest):
-    def test_an_encrypted_backup_is_requested_with_header_and_stored_privately(self):
-        client = FakeBackupClient()
+    def test_an_encrypted_backup_is_started_waited_for_downloaded_and_removed_on_the_server(self):
+        client = FakeBackupClient(run_states=["queued", "running", "done"])
         target = os.path.join(self.dir, "b.zip")
 
-        self.assertEqual(target, backup.download_backup(client, target, full=True, password=PASSWORD))
+        self.assertEqual(target, backup.download_backup(client, target, full=True, password=PASSWORD, waiting=instant()))
 
-        path, headers = client.downloads[0]
-        self.assertEqual("/backup/full?encryption=aes-256", path)
+        path, body, headers = client.posts[0]
+        self.assertEqual("/backup/exports?encryption=aes-256", path)
+        self.assertEqual({"full": True}, body)
         self.assertNotIn(PASSWORD, path)
         self.assertEqual({backup.PASSWORD_HEADER: PASSWORD}, headers)
+        self.assertEqual(3, len(client.gets))
+        self.assertEqual([(f"/backup/exports/{RUN_ID}/download", None)], client.downloads)
+        self.assertEqual([f"/backup/exports/{RUN_ID}"], client.deletes)
         self.assertEqual(ZIP_BYTES, read_bytes(target))
         self.assertEqual(0o600, stat.S_IMODE(os.stat(target).st_mode))
         self.assertEqual(["b.zip"], os.listdir(self.dir))
 
+    def test_an_older_server_gets_the_direct_download(self):
+        client = FakeBackupClient(legacy=True)
+        backup.download_backup(client, os.path.join(self.dir, "b.zip"), full=True, password=PASSWORD)
+        self.assertEqual([("/backup/full?encryption=aes-256", {backup.PASSWORD_HEADER: PASSWORD})], client.downloads)
+        self.assertEqual([], client.deletes)
+
     def test_an_unencrypted_backup_sends_no_password(self):
         client = FakeBackupClient(REMOTE_HTTP_URL)
-        backup.download_backup(client, os.path.join(self.dir, "b.zip"))
-        self.assertEqual([("/backup", None)], client.downloads)
+        backup.download_backup(client, os.path.join(self.dir, "b.zip"), waiting=instant())
+        self.assertEqual([("/backup/exports", {"full": False}, None)], client.posts)
+
+        legacy = FakeBackupClient(REMOTE_HTTP_URL, legacy=True)
+        backup.download_backup(legacy, os.path.join(self.dir, "c.zip"))
+        self.assertEqual([("/backup", None)], legacy.downloads)
 
     def test_an_existing_file_is_kept_unless_overwrite_is_asked_for(self):
         target = os.path.join(self.dir, "b.zip")
         write_bytes(target, b"alt")
+        client = FakeBackupClient()
         with self.assertRaisesRegex(BackupError, "gibt es schon"):
-            backup.download_backup(FakeBackupClient(), target, password=PASSWORD)
+            backup.download_backup(client, target, password=PASSWORD)
         self.assertEqual(b"alt", read_bytes(target))
+        self.assertEqual([], client.posts, "nichts wird gestartet")
 
-        backup.download_backup(FakeBackupClient(), target, password=PASSWORD, overwrite=True)
+        backup.download_backup(FakeBackupClient(), target, password=PASSWORD, overwrite=True, waiting=instant())
         self.assertEqual(ZIP_BYTES, read_bytes(target))
 
     def test_a_password_is_never_sent_over_plain_http_to_another_machine(self):
@@ -262,31 +332,161 @@ class DownloadTest(TempDirTest):
         with self.assertRaisesRegex(BackupError, "HTTPS"):
             backup.download_backup(client, os.path.join(self.dir, "b.zip"), password=PASSWORD)
         self.assertEqual([], client.downloads)
+        self.assertEqual([], client.posts)
 
     def test_an_api_error_leaves_no_partial_file(self):
         client = FakeBackupClient(error=ApiError("GET", "/backup", 422, {"message": "x"}))
         with self.assertRaises(ApiError):
-            backup.download_backup(client, os.path.join(self.dir, "b.zip"), password=PASSWORD)
+            backup.download_backup(client, os.path.join(self.dir, "b.zip"), password=PASSWORD, waiting=instant())
         self.assertEqual([], os.listdir(self.dir))
+
+    def test_other_errors_when_starting_are_reported(self):
+        busy = ApiError("POST", "/backup/exports", 409, {"message": "läuft"})
+        client = FakeBackupClient(post_errors={"/backup/exports": [busy]})
+        with self.assertRaises(ApiError):
+            backup.download_backup(client, os.path.join(self.dir, "b.zip"))
+        self.assertEqual([], client.downloads)
+
+    def test_a_failed_or_slow_backup_is_reported(self):
+        failed = FakeBackupClient(run_states=["running", "failed"])
+        with self.assertRaisesRegex(BackupError, "fehlgeschlagen: Platte voll"):
+            backup.download_backup(failed, os.path.join(self.dir, "b.zip"), waiting=instant())
+
+        slow = FakeBackupClient(run_states=["running"])
+        with self.assertRaisesRegex(BackupError, "nach 5 Sekunden nicht fertig"):
+            backup.download_backup(slow, os.path.join(self.dir, "c.zip"), waiting=instant(5))
+        self.assertEqual(6, len(slow.gets))
+        self.assertEqual([], os.listdir(self.dir))
+
+    def test_a_failing_cleanup_on_the_server_is_ignored(self):
+        client = FakeBackupClient()
+        client.delete = lambda path: (_ for _ in ()).throw(URLError("weg"))
+        self.assertTrue(os.path.isfile(backup.download_backup(client, os.path.join(self.dir, "b.zip"), waiting=instant())))
+
+    def test_an_answer_without_run_is_reported(self):
+        client = FakeBackupClient()
+        client.post = lambda path, body=None, headers=None: {"data": {}}
+        with self.assertRaisesRegex(BackupError, "keinen Backup-Lauf"):
+            backup.download_backup(client, os.path.join(self.dir, "b.zip"))
 
 
 class RestoreTest(TempDirTest):
-    def test_the_password_goes_in_the_header(self):
-        client = FakeBackupClient()
-        self.assertEqual("Backup importiert", backup.restore_backup(client, "a.zip", PASSWORD))
-        self.assertEqual([("/backup", "backup", "a.zip", {backup.PASSWORD_HEADER: PASSWORD})], client.uploads)
+    def setUp(self):
+        super().setUp()
+        self.archive = os.path.join(self.dir, "a.zip")
+        write_bytes(self.archive, b"0123456789")
 
-    def test_without_password_no_header_is_sent_and_odd_answers_are_text(self):
-        client = FakeBackupClient(REMOTE_HTTP_URL, response="ok")
-        self.assertEqual("ok", backup.restore_backup(client, "a.zip"))
-        self.assertIsNone(client.uploads[0][3])
-        self.assertEqual("", backup.restore_backup(FakeBackupClient(response={}), "a.zip"))
+    def test_the_archive_is_uploaded_in_chunks_with_checksums(self):
+        client = FakeBackupClient(run_states=["queued", "done"])
+
+        message = backup.restore_backup(client, self.archive, PASSWORD, mode=backup.MODE_REPLACE, waiting=instant())
+
+        self.assertEqual("Ersetzt: 1", message)
+        self.assertEqual(("/backup/uploads", {"size": 10}, None), client.posts[0])
+        self.assertEqual([f"/backup/uploads/{RUN_ID}/chunks/{index}" for index in range(3)],
+                         [chunk[0] for chunk in client.chunks])
+        self.assertEqual([b"0123", b"4567", b"89"], [chunk[1] for chunk in client.chunks])
+        self.assertEqual(hashlib.sha256(b"0123").hexdigest(), client.chunks[0][2][backup.CHUNK_HASH_HEADER])
+        path, body, headers = client.posts[1]
+        self.assertEqual(f"/backup/uploads/{RUN_ID}/complete", path)
+        self.assertEqual({"mode": "replace", "confirm_duplicate": False}, body)
+        self.assertEqual({backup.PASSWORD_HEADER: PASSWORD}, headers)
+        self.assertEqual([], client.deletes)
+
+    def test_a_chunk_is_sent_again_after_a_network_or_server_error(self):
+        client = FakeBackupClient(chunk_errors=[URLError("kurz weg"), ApiError("PUT", "/x", 502, "Bad Gateway")])
+
+        backup.restore_backup(client, self.archive, waiting=instant())
+
+        self.assertEqual([0, 0, 0, 1, 2], [int(chunk[0].rsplit("/", 1)[1]) for chunk in client.chunks])
+
+    def test_a_chunk_that_keeps_failing_ends_the_upload_and_removes_it(self):
+        client = FakeBackupClient(chunk_errors=[URLError("weg")] * backup.CHUNK_ATTEMPTS)
+        with self.assertRaises(URLError):
+            backup.restore_backup(client, self.archive, waiting=instant())
+        self.assertEqual([f"/backup/uploads/{RUN_ID}"], client.deletes)
+
+        rejected = FakeBackupClient(chunk_errors=[ApiError("PUT", "/x", 422, {"message": "Prüfsumme"}),
+                                                  ApiError("PUT", "/x", 500, "")])
+        with self.assertRaises(ApiError):
+            backup.restore_backup(rejected, self.archive, waiting=instant())
+        self.assertEqual(1, len(rejected.chunks), "ein abgelehnter Teil wird nicht wiederholt")
+
+        server = FakeBackupClient(chunk_errors=[ApiError("PUT", "/x", 500, "")] * backup.CHUNK_ATTEMPTS)
+        with self.assertRaises(ApiError):
+            backup.restore_backup(server, self.archive, waiting=instant())
+        self.assertEqual(backup.CHUNK_ATTEMPTS, len(server.chunks))
+
+    def test_a_duplicate_is_only_added_again_after_confirmation(self):
+        duplicate = ApiError("POST", "/c", 409, {"message": "Schon hinzugefügt", "reason": "duplicate"})
+        asked = []
+        client = FakeBackupClient(post_errors={f"/backup/uploads/{RUN_ID}/complete": [duplicate]})
+
+        backup.restore_backup(client, self.archive, ask_duplicate=lambda message: asked.append(message) or True,
+                              waiting=instant())
+
+        self.assertEqual(["Schon hinzugefügt"], asked)
+        self.assertEqual({"mode": "merge", "confirm_duplicate": True}, client.posts[-1][1])
+
+        declined = FakeBackupClient(post_errors={f"/backup/uploads/{RUN_ID}/complete": [duplicate]})
+        with self.assertRaisesRegex(BackupError, "--erneut"):
+            backup.restore_backup(declined, self.archive, ask_duplicate=lambda message: False)
+        self.assertEqual([f"/backup/uploads/{RUN_ID}"], declined.deletes)
+
+        without_question = FakeBackupClient(post_errors={f"/backup/uploads/{RUN_ID}/complete": [duplicate]})
+        with self.assertRaisesRegex(BackupError, "Schon hinzugefügt"):
+            backup.restore_backup(without_question, self.archive)
+
+        confirmed = FakeBackupClient()
+        backup.restore_backup(confirmed, self.archive, confirm_duplicate=True, waiting=instant())
+        self.assertEqual({"mode": "merge", "confirm_duplicate": True}, confirmed.posts[-1][1])
+
+    def test_other_errors_at_completion_are_passed_on(self):
+        busy = ApiError("POST", "/c", 409, {"message": "Läuft schon", "reason": "busy"})
+        client = FakeBackupClient(post_errors={f"/backup/uploads/{RUN_ID}/complete": [busy]})
+        with self.assertRaises(ApiError):
+            backup.restore_backup(client, self.archive, ask_duplicate=lambda message: True)
+
+        text = ApiError("POST", "/c", 409, "Conflict")
+        plain = FakeBackupClient(post_errors={f"/backup/uploads/{RUN_ID}/complete": [text]})
+        with self.assertRaises(ApiError):
+            backup.restore_backup(plain, self.archive, ask_duplicate=lambda message: True)
+
+    def test_a_failed_import_is_reported(self):
+        client = FakeBackupClient(run_states=["running", "failed"])
+        with self.assertRaisesRegex(BackupError, "Platte voll"):
+            backup.restore_backup(client, self.archive, waiting=instant())
+
+    def test_errors_when_starting_and_missing_chunk_sizes(self):
+        too_large = ApiError("POST", "/backup/uploads", 413, {"message": "zu groß"})
+        client = FakeBackupClient(post_errors={"/backup/uploads": [too_large]})
+        with self.assertRaises(ApiError):
+            backup.restore_backup(client, self.archive)
+
+        no_size = FakeBackupClient(chunk_size=0)
+        with self.assertRaisesRegex(BackupError, "Größe"):
+            backup.restore_backup(no_size, self.archive)
+        self.assertEqual([f"/backup/uploads/{RUN_ID}"], no_size.deletes)
+
+    def test_an_older_server_gets_the_whole_file_but_cannot_replace(self):
+        client = FakeBackupClient(legacy=True)
+        self.assertEqual("Backup importiert", backup.restore_backup(client, self.archive, PASSWORD))
+        self.assertEqual([("/backup", "backup", self.archive, {backup.PASSWORD_HEADER: PASSWORD})], client.uploads)
+
+        odd = FakeBackupClient(REMOTE_HTTP_URL, legacy=True, response="ok")
+        self.assertEqual("ok", backup.restore_backup(odd, self.archive))
+        self.assertIsNone(odd.uploads[0][3])
+        self.assertEqual("", backup.restore_backup(FakeBackupClient(legacy=True, response={}), self.archive))
+
+        with self.assertRaisesRegex(BackupError, "nur hinzufügen"):
+            backup.restore_backup(FakeBackupClient(legacy=True), self.archive, mode=backup.MODE_REPLACE)
 
     def test_a_password_is_never_sent_over_plain_http_to_another_machine(self):
         client = FakeBackupClient(REMOTE_HTTP_URL)
         with self.assertRaisesRegex(BackupError, "HTTPS"):
-            backup.restore_backup(client, "a.zip", PASSWORD)
+            backup.restore_backup(client, self.archive, PASSWORD)
         self.assertEqual([], client.uploads)
+        self.assertEqual([], client.posts)
 
 
 class FakeResponse(io.BytesIO):
@@ -337,6 +537,35 @@ class StreamingClientTest(TempDirTest):
         self.assertEqual(f"{SECURE_URL}/backup?encryption=aes-256", seen["request"].full_url)
         self.assertEqual(PASSWORD, seen["request"].headers["X-backup-password"])
 
+    def test_put_bytes_sends_raw_data_with_its_headers(self):
+        seen = {}
+
+        def opener(req, timeout):
+            seen["request"] = req
+            return FakeResponse(json.dumps({"data": {"id": RUN_ID}}).encode())
+
+        client = ApiClient(SECURE_URL, "t", opener=opener)
+        answer = client.put_bytes("/backup/uploads/x/chunks/0", b"TEIL", {"X-Chunk-Sha256": "ab"})
+        self.assertEqual({"data": {"id": RUN_ID}}, answer)
+
+        req = seen["request"]
+        self.assertEqual("PUT", req.get_method())
+        self.assertEqual(b"TEIL", req.data)
+        self.assertEqual("application/octet-stream", req.headers["Content-type"])
+        self.assertEqual("ab", req.headers["X-chunk-sha256"])
+
+    def test_post_can_add_headers(self):
+        seen = {}
+
+        def opener(req, timeout):
+            seen["request"] = req
+            return FakeResponse(b"")
+
+        ApiClient(SECURE_URL, "t", opener=opener).post("/backup/exports", {"full": True}, {backup.PASSWORD_HEADER: PASSWORD})
+
+        self.assertEqual(PASSWORD, seen["request"].headers["X-backup-password"])
+        self.assertEqual(b'{"full": true}', seen["request"].data)
+
     def test_download_errors_become_api_errors(self):
         body = json.dumps({"message": "x", "errors": {"password": ["zu kurz"]}}).encode()
 
@@ -361,8 +590,13 @@ class BackupCliTest(TempDirTest):
         return self.client
 
     def export(self, *argv, **options):
+        options.setdefault("waiting_options", NO_PAUSE)
         return export_main(list(argv), self.lines.append, self.environ, self.factory,
                            today=datetime.date(2030, 1, 2), **options)
+
+    def restore(self, *argv, **options):
+        options.setdefault("waiting_options", NO_PAUSE)
+        return import_main(list(argv), self.lines.append, self.environ, self.factory, **options)
 
     def test_a_directory_gets_the_dated_file_name(self):
         self.assertEqual(os.path.join(self.dir, "hausverwaltung-backup-2030-01-02.zip"),
@@ -373,7 +607,7 @@ class BackupCliTest(TempDirTest):
 
     def test_export_is_encrypted_by_default(self):
         self.assertEqual(0, self.export(self.dir, "--gesamt"))
-        self.assertEqual("/backup/full?encryption=aes-256", self.client.downloads[0][0])
+        self.assertEqual(("/backup/exports?encryption=aes-256", {"full": True}), self.client.posts[0][:2])
         self.assertTrue(os.path.isfile(os.path.join(self.dir, "hausverwaltung-gesamtbackup-2030-01-02.zip")))
         self.assertIn("Backup gespeichert", self.lines[-1])
         self.assertNotIn("unverschlüsselt", self.lines[-1])
@@ -381,14 +615,14 @@ class BackupCliTest(TempDirTest):
     def test_export_without_encryption_needs_the_explicit_option(self):
         del self.environ[backup.ENV_PASSWORD_FILE]
         self.assertEqual(0, self.export(os.path.join(self.dir, "b.zip"), "--ohne-verschluesselung"))
-        self.assertEqual([("/backup", None)], self.client.downloads)
+        self.assertEqual([("/backup/exports", {"full": False}, None)], self.client.posts)
         self.assertIn("unverschlüsselt", self.lines[-1])
 
     def test_export_asks_at_the_terminal_twice(self):
         del self.environ[backup.ENV_PASSWORD_FILE]
         answers = iter([PASSWORD, PASSWORD])
         self.assertEqual(0, self.export(self.dir, prompt=lambda text: next(answers), interactive=True))
-        self.assertEqual({backup.PASSWORD_HEADER: PASSWORD}, self.client.downloads[0][1])
+        self.assertEqual({backup.PASSWORD_HEADER: PASSWORD}, self.client.posts[0][2])
 
     def test_export_errors_are_reported(self):
         self.environ["HV_API_URL"] = REMOTE_HTTP_URL
@@ -423,17 +657,60 @@ class BackupCliTest(TempDirTest):
             asked.append(text)
             return PASSWORD
 
-        self.assertEqual(0, import_main([plain], self.lines.append, environ, self.factory, prompt=prompt, interactive=True))
+        self.environ = environ
+        self.assertEqual(0, self.restore(plain, prompt=prompt, interactive=True))
         self.assertEqual([], asked)
-        self.assertIsNone(self.client.uploads[-1][3])
+        self.assertIsNone(self.client.posts[-1][2])
 
-        self.assertEqual(0, import_main([encrypted], self.lines.append, environ, self.factory, prompt=prompt, interactive=True))
+        self.assertEqual(0, self.restore(encrypted, prompt=prompt, interactive=True))
         self.assertEqual(1, len(asked))
-        self.assertEqual({backup.PASSWORD_HEADER: PASSWORD}, self.client.uploads[-1][3])
-        self.assertEqual("Backup importiert", self.lines[-1])
+        self.assertEqual({backup.PASSWORD_HEADER: PASSWORD}, self.client.posts[-1][2])
+        self.assertEqual("Ersetzt: 1", self.lines[-1])
+
+    def test_replace_asks_first_unless_yes_is_given(self):
+        archive = write_zip(os.path.join(self.dir, "plain.zip"), False)
+        answers = []
+
+        self.assertEqual(2, self.restore(archive, "--ersetzen", interactive=True, ask=lambda text: answers.append(text) or "n"))
+        self.assertIn("Abgebrochen", self.lines[-1])
+        self.assertEqual([], self.client.posts)
+
+        self.assertEqual(2, self.restore(archive, "--ersetzen", interactive=False))
+        self.assertIn("--ja", self.lines[-1])
+
+        self.assertEqual(0, self.restore(archive, "--ersetzen", interactive=True, ask=lambda text: "Ja"))
+        self.assertEqual({"mode": "replace", "confirm_duplicate": False}, self.client.posts[-1][1])
+
+        self.assertEqual(0, self.restore(archive, "--ersetzen", "--ja", "--erneut", interactive=False))
+        self.assertEqual({"mode": "replace", "confirm_duplicate": True}, self.client.posts[-1][1])
+        self.assertEqual(1, len(answers))
+
+    def test_a_duplicate_is_asked_about_at_the_terminal(self):
+        archive = write_zip(os.path.join(self.dir, "plain.zip"), False)
+        duplicate = ApiError("POST", "/c", 409, {"message": "Schon hinzugefügt.", "reason": "duplicate"})
+        self.client.post_errors = {f"/backup/uploads/{RUN_ID}/complete": [duplicate]}
+        questions = []
+
+        self.assertEqual(0, self.restore(archive, interactive=True, ask=lambda text: questions.append(text) or "j"))
+
+        self.assertEqual(["Schon hinzugefügt. Trotzdem hinzufügen? [j/N] "], questions)
+        self.assertEqual({"mode": "merge", "confirm_duplicate": True}, self.client.posts[-1][1])
+
+    def test_the_maximum_wait_must_be_a_positive_number(self):
+        for value in ("0", "viel"):
+            with self.assertRaises(SystemExit):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.export(self.dir, "--max-zeit", value)
+
+    def test_the_maximum_wait_is_used(self):
+        self.client.run_states = ["running"]
+        now = [0.0]
+        clock = {"poll_seconds": 1, "sleep": lambda seconds: now.__setitem__(0, now[0] + seconds), "clock": lambda: now[0]}
+        self.assertEqual(2, self.export(self.dir, "--max-zeit", "2", waiting_options=clock))
+        self.assertIn("nach 2 Sekunden", self.lines[-1])
 
     def test_import_of_a_missing_file_is_reported(self):
-        self.assertEqual(2, import_main([os.path.join(self.dir, "fehlt.zip")], self.lines.append, self.environ, self.factory))
+        self.assertEqual(2, self.restore(os.path.join(self.dir, "fehlt.zip")))
         self.assertIn("nicht gefunden", self.lines[-1])
         self.assertEqual([], self.client.uploads)
 

@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -57,7 +58,7 @@ class BackupEncryptionWebTest extends TestCase
             $zip->setPassword($password);
         }
 
-        $data = json_decode((string) $zip->getFromName(BackupService::DATA_ENTRY), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         return $data;

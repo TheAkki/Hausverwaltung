@@ -23,6 +23,8 @@ class BackupCronScriptTest extends TestCase
 
     private const TOKEN = '1|testtoken';
 
+    private const RUN_ID = 'a1b2c3d4-0000-4000-8000-000000000001';
+
     private string $work;
 
     private string $config;
@@ -50,22 +52,55 @@ class BackupCronScriptTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * Ersatz für curl, je nach Anfrage: Start (POST …/backup/exports, Status
+     * FAKE_START_STATUS, Standard 202), Stand (GET …/backup/runs/…, der Reihe nach die
+     * Zustände aus FAKE_RUN_STATES, danach der letzte), Download und direkter Download
+     * (FAKE_BODY mit FAKE_STATUS) und Löschen (204). Jede Anfrage steht als
+     * "METHODE ADRESSE" in FAKE_REQUESTS.
+     */
     private function fakeCurl(): void
     {
         $path = $this->work.'/bin/curl';
         file_put_contents($path, <<<'SH'
             #!/bin/sh
             out=""
+            method=GET
             for arg in "$@"; do
                 printf '%s\n' "$arg" >> "$FAKE_ARGS"
             done
             while [ $# -gt 0 ]; do
-                if [ "$1" = "--output" ]; then out=$2; fi
+                case "$1" in
+                    --output) out=$2 ;;
+                    --request) method=$2 ;;
+                esac
+                url=$1
                 shift
             done
+            printf '%s %s\n' "$method" "$url" >> "$FAKE_REQUESTS"
             [ -n "${FAKE_CURL_FAILS:-}" ] && exit 7
-            cp "$FAKE_BODY" "$out"
-            printf '%s' "${FAKE_STATUS:-200}"
+            case "$method $url" in
+                "POST "*/backup/exports*)
+                    status=${FAKE_START_STATUS:-202}
+                    if [ "$status" = 202 ]; then
+                        printf '{"data":{"id":"%s","status":"queued","message":null}}' "$FAKE_RUN_ID" > "$out"
+                    else
+                        cp "$FAKE_BODY" "$out"
+                    fi
+                    printf '%s' "$status" ;;
+                "GET "*/backup/runs/*)
+                    count=$(($(cat "$FAKE_COUNTER" 2>/dev/null || echo 0) + 1))
+                    echo "$count" > "$FAKE_COUNTER"
+                    state=$(echo "${FAKE_RUN_STATES:-done}" | awk -v n="$count" '{ print (n <= NF ? $n : $NF) }')
+                    printf '{"data":{"id":"%s","status":"%s","message":"Platte voll"}}' "$FAKE_RUN_ID" "$state" > "$out"
+                    printf '200' ;;
+                "DELETE "*)
+                    : > "$out"
+                    printf '204' ;;
+                *)
+                    cp "$FAKE_BODY" "$out"
+                    printf '%s' "${FAKE_STATUS:-200}" ;;
+            esac
             SH);
         chmod($path, 0700);
     }
@@ -101,6 +136,10 @@ class BackupCronScriptTest extends TestCase
             'HV_BACKUP_DIR' => $this->backups,
             'FAKE_ARGS' => $this->work.'/args',
             'FAKE_BODY' => $this->work.'/body',
+            'FAKE_REQUESTS' => $this->work.'/requests',
+            'FAKE_COUNTER' => $this->work.'/counter',
+            'FAKE_RUN_ID' => self::RUN_ID,
+            'HV_BACKUP_POLL_SECONDS' => '0',
             'CREDENTIALS_DIRECTORY' => false,
             'HV_BACKUP_RESOLVE' => false,
             'HV_BACKUP_TYPE' => false,
@@ -116,6 +155,14 @@ class BackupCronScriptTest extends TestCase
     private function curlArguments(): array
     {
         return file($this->work.'/args', FILE_IGNORE_NEW_LINES) ?: [];
+    }
+
+    /**
+     * @return list<string> "METHODE ADRESSE" je Anfrage
+     */
+    private function requests(): array
+    {
+        return file($this->work.'/requests', FILE_IGNORE_NEW_LINES) ?: [];
     }
 
     /**
@@ -138,8 +185,14 @@ class BackupCronScriptTest extends TestCase
         $this->assertSame('0600', substr(sprintf('%o', fileperms($this->backups.'/'.$stored[0])), -4));
         $this->assertSame([], glob($this->backups.'/.*.part') ?: [], 'keine Teildatei bleibt liegen');
 
+        $this->assertSame([
+            'POST '.self::URL.'/backup/exports?encryption=aes-256',
+            'GET '.self::URL.'/backup/runs/'.self::RUN_ID,
+            'GET '.self::URL.'/backup/exports/'.self::RUN_ID.'/download',
+            'DELETE '.self::URL.'/backup/exports/'.self::RUN_ID,
+        ], $this->requests());
         $arguments = $this->curlArguments();
-        $this->assertContains(self::URL.'/backup/full?encryption=aes-256', $arguments);
+        $this->assertContains('{"full":true}', $arguments);
         $this->assertContains($this->config, $arguments);
         $this->assertContains('=https', $arguments);
         $commandLine = implode(' ', $arguments);
@@ -151,7 +204,7 @@ class BackupCronScriptTest extends TestCase
     {
         $this->assertSame(0, $this->runScript(['HV_BACKUP_TYPE' => 'user', 'HV_BACKUP_URL' => self::URL.'/'])->getExitCode());
 
-        $this->assertContains(self::URL.'/backup?encryption=aes-256', $this->curlArguments());
+        $this->assertContains('{"full":false}', $this->curlArguments());
         $this->assertStringStartsWith('hausverwaltung-user-', $this->storedBackups()[0]);
     }
 
@@ -256,6 +309,8 @@ class BackupCronScriptTest extends TestCase
         $this->assertSame(2, $this->runScript(['HV_BACKUP_TYPE' => 'alles'])->getExitCode());
         $this->assertSame(2, $this->runScript(['HV_BACKUP_KEEP_DAYS' => 'viele'])->getExitCode());
         $this->assertSame(2, $this->runScript(['HV_BACKUP_MAX_TIME' => '-1'])->getExitCode());
+        $this->assertSame(2, $this->runScript(['HV_BACKUP_MAX_TIME' => '0'])->getExitCode());
+        $this->assertSame(2, $this->runScript(['HV_BACKUP_POLL_SECONDS' => 'oft'])->getExitCode());
         $this->assertSame([], $this->storedBackups());
     }
 
@@ -264,13 +319,77 @@ class BackupCronScriptTest extends TestCase
         file_put_contents($this->work.'/fehler.json', '{"message":"Diesem API-Token fehlt die Berechtigung"}');
         $this->respondWith($this->work.'/fehler.json');
 
-        $process = $this->runScript(['FAKE_STATUS' => '403']);
+        $process = $this->runScript(['FAKE_START_STATUS' => '403']);
 
         $this->assertSame(3, $process->getExitCode());
         $this->assertStringContainsString('HTTP 403', $process->getErrorOutput());
         $this->assertStringContainsString('Berechtigung', $process->getErrorOutput());
         $this->assertSame([], $this->storedBackups());
         $this->assertSame([], glob($this->backups.'/.*.part') ?: []);
+    }
+
+    public function test_a_failed_download_is_reported_and_nothing_is_stored(): void
+    {
+        file_put_contents($this->work.'/fehler.json', '{"message":"Nicht gefunden"}');
+        $this->respondWith($this->work.'/fehler.json');
+
+        $process = $this->runScript(['FAKE_STATUS' => '404']);
+
+        $this->assertSame(3, $process->getExitCode());
+        $this->assertStringContainsString('HTTP 404: {"message":"Nicht gefunden"}', $process->getErrorOutput());
+        $this->assertSame([], $this->storedBackups());
+        $this->assertSame([], glob($this->backups.'/.hausverwaltung-*') ?: [], 'keine Teil- oder Antwortdatei bleibt liegen');
+    }
+
+    public function test_the_script_waits_until_the_backup_is_done(): void
+    {
+        $process = $this->runScript(['FAKE_RUN_STATES' => 'queued running running done']);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertCount(4, array_filter($this->requests(), fn ($request) => str_contains($request, '/backup/runs/')));
+        $this->assertCount(1, $this->storedBackups());
+    }
+
+    public function test_a_failed_backup_is_reported_with_its_message(): void
+    {
+        $process = $this->runScript(['FAKE_RUN_STATES' => 'running failed']);
+
+        $this->assertSame(3, $process->getExitCode());
+        $this->assertStringContainsString('Backup fehlgeschlagen: Platte voll', $process->getErrorOutput());
+        $this->assertSame([], $this->storedBackups());
+    }
+
+    public function test_waiting_ends_after_the_maximum_time(): void
+    {
+        $process = $this->runScript(['FAKE_RUN_STATES' => 'running', 'HV_BACKUP_MAX_TIME' => '1', 'HV_BACKUP_POLL_SECONDS' => '1']);
+
+        $this->assertSame(3, $process->getExitCode());
+        $this->assertStringContainsString('Zeitüberschreitung', $process->getErrorOutput());
+        $this->assertStringContainsString('Backup-Worker', $process->getErrorOutput());
+    }
+
+    public function test_an_invalid_run_id_is_refused(): void
+    {
+        $process = $this->runScript(['FAKE_RUN_ID' => '../../users']);
+
+        $this->assertSame(3, $process->getExitCode());
+        $this->assertStringContainsString('keinen gültigen Backup-Lauf', $process->getErrorOutput());
+        $this->assertCount(1, $this->requests());
+    }
+
+    public function test_an_older_server_gets_the_direct_download(): void
+    {
+        foreach (['404', '405'] as $status) {
+            @unlink($this->work.'/requests');
+
+            $process = $this->runScript(['FAKE_START_STATUS' => $status]);
+
+            $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+            $this->assertSame([
+                'POST '.self::URL.'/backup/exports?encryption=aes-256',
+                'GET '.self::URL.'/backup/full?encryption=aes-256',
+            ], $this->requests());
+        }
     }
 
     public function test_a_failing_curl_is_reported(): void

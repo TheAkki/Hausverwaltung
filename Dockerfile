@@ -120,6 +120,9 @@ RUN sed -i -E '/^(user|group)[[:space:]]*=/d' /usr/local/etc/php-fpm.d/www.conf 
 ENV PORT=8080
 EXPOSE ${PORT}
 
+# Fertige Backups liefert nginx aus (docker/nginx/default.conf), nicht PHP.
+ENV BACKUP_SENDFILE=true
+
 # Versionskennung für die Datei VERSION (App\Support\AppVersion, /api/version).
 # GitHub Actions setzt sie mit .github/scripts/image-version.sh; ohne Angabe bleibt
 # die Datei VERSION des Repositorys. Steht so spät, weil sie sich bei jedem Build

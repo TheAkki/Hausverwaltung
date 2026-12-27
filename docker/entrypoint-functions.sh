@@ -34,6 +34,15 @@ DEFAULT_ROUTE_DESTINATION=00000000
 # Fehlendes an. Bewusst NICHT AdminUserSeeder: den Administrator legt
 # "php artisan hv:admin" an, das Startpasswort erscheint dann im Terminal statt im Log.
 REFERENCE_SEEDERS="CostCategorySeeder BillingTemplateSeeder ThemeSeeder"
+# Backups (Konzept.md "### Große Backups und Wiederherstellen"): Arbeitsverzeichnis wie
+# in config/backup.php, interne nginx-location für den Download (X-Accel-Redirect,
+# Präfix wie backup.sendfile_prefix) und Schalter für den Backup-Worker in supervisord.
+BACKUP_DEFAULT_DIRECTORY="$APP_DIR/storage/app/private/backups"
+BACKUP_SUBDIRS="exports uploads work"
+BACKUP_DOWNLOAD_FILE_NAME=backup-downloads.conf
+BACKUP_DOWNLOAD_PREFIX=/_backup-downloads/
+# Ohne root und ohne Leerzeichen o. Ä.: der Pfad landet in der nginx-Konfiguration.
+BACKUP_DIRECTORY_PATTERN='^/[A-Za-z0-9._/-]*$'
 # Versionszeile beim Start: Produktname wie in config/about.php, Version aus der Datei
 # VERSION (vom Build gesetzt, siehe Dockerfile ARG APP_VERSION). Erlaubte Zeichen und
 # Länge wie in App\Support\AppVersion.
@@ -97,6 +106,35 @@ prepare_nginx() {
         mkdir -p "$NGINX_RUNTIME_DIR/$subdir"
     done
     printf 'listen %s:%s;\n' "$NGINX_LISTEN_ADDRESS" "$PORT" > "$NGINX_RUNTIME_DIR/$NGINX_LISTEN_FILE_NAME"
+}
+
+# Liest einen Schalter wie Laravel (true/false, 1/0, yes/no, on/off); $2 ist der Standard.
+# Gibt "true" oder "false" aus; Unbekanntes beendet den Start.
+switch_value() {
+    case "$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')" in
+        "") echo "$3" ;;
+        true | 1 | yes | on) echo true ;;
+        false | 0 | no | off) echo false ;;
+        *) fail "$1 muss true oder false sein (ist: $2)." ;;
+    esac
+}
+
+# Legt das Arbeitsverzeichnis für Backups an, schreibt die interne nginx-location für
+# fertige Exporte und legt fest, ob supervisord den Backup-Worker startet
+# (BACKUP_QUEUE=false: Backups laufen dann in der Anfrage selbst, ohne Worker).
+prepare_backups() {
+    backup_directory="${BACKUP_DIRECTORY:-$BACKUP_DEFAULT_DIRECTORY}"
+    printf '%s' "$backup_directory" | grep -Eq "$BACKUP_DIRECTORY_PATTERN" && ! printf '%s' "$backup_directory" | grep -q '\.\.' \
+        || fail "BACKUP_DIRECTORY muss ein absoluter Pfad aus Buchstaben, Ziffern, . _ - / sein (ist: $backup_directory)."
+    for subdir in $BACKUP_SUBDIRS; do
+        mkdir -p "$backup_directory/$subdir" || fail "$backup_directory ist nicht beschreibbar."
+    done
+    chmod 700 "$backup_directory" "$backup_directory"/* || fail "$backup_directory ist nicht beschreibbar."
+    mkdir -p "$NGINX_RUNTIME_DIR"
+    printf 'location %s {\n    internal;\n    alias %s/exports/;\n}\n' "$BACKUP_DOWNLOAD_PREFIX" "${backup_directory%/}" \
+        > "$NGINX_RUNTIME_DIR/$BACKUP_DOWNLOAD_FILE_NAME"
+    HV_BACKUP_WORKER="$(switch_value BACKUP_QUEUE "${BACKUP_QUEUE:-}" true)" || exit 1
+    export HV_BACKUP_WORKER
 }
 
 prepare_storage() {

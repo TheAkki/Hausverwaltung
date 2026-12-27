@@ -9,6 +9,7 @@ use App\Models\Account;
 use App\Models\AccountBalanceBooking;
 use App\Models\AccountExternalRepayment;
 use App\Models\AccountTransfer;
+use App\Models\BackupRun;
 use App\Models\BillingInterval;
 use App\Models\BillingTemplate;
 use App\Models\BillingTemplateImage;
@@ -41,6 +42,10 @@ use App\Models\Theme;
 use App\Models\User;
 use App\Rules\ValidIban;
 use App\Services\Accounts\AccountBookingRules;
+use App\Services\Backup\BackupArchive;
+use App\Services\Backup\BackupReplacement;
+use App\Services\Backup\BackupStorage;
+use App\Services\Backup\ConsistentSnapshot;
 use App\Services\Depreciation\FixedAssets;
 use App\Services\GroupOwnership\GroupOwnership;
 use App\Services\GroupOwnership\ManagementGroupCostables;
@@ -53,11 +58,13 @@ use App\Support\AppVersion;
 use App\Support\FileStorage;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use ZipArchive;
 
 /**
@@ -88,13 +95,20 @@ use ZipArchive;
  *
  * Mit einem Passwort werden alle Einträge des ZIPs mit AES-256 verschlüsselt
  * (BackupEncryption); der Import braucht dann dasselbe Passwort.
+ *
+ * Große Backups (Konzept.md "### Große Backups und Wiederherstellen"): Der Export liest
+ * in einem Schnappschuss (ConsistentSnapshot) und schreibt jede Verwaltungsgruppe in einen
+ * eigenen Eintrag, das ZIP entsteht im Arbeitsverzeichnis (BackupStorage), nie im
+ * Arbeitsspeicher. Der Import prüft das Archiv (BackupArchive), packt die Dateien als
+ * Stream aus, bevor die Datenbank gesperrt wird, und schreibt die Datenbank dann in einer
+ * Transaktion. Wahlweise ersetzt er den vorhandenen Stand (BackupReplacement).
  */
 class BackupService
 {
-    public const FORMAT = 'hausverwaltung-backup';
+    public const FORMAT = BackupArchive::FORMAT;
 
     /** Eintrag mit den strukturierten Daten im ZIP. */
-    public const DATA_ENTRY = 'backup.json';
+    public const DATA_ENTRY = BackupArchive::DATA_ENTRY;
 
     /**
      * Softwareversion, mit der das Backup erstellt wurde (AppVersion, im Docker-Image
@@ -119,9 +133,12 @@ class BackupService
      * Bankkonten. Version 7: Mietverträge haben Sondervorauszahlungen
      * ("special_advance_payments"); in älteren Backups fehlen sie. Version 8:
      * Verwaltungsgruppen haben Anlagegüter ("fixed_assets", Konzept.md "####
-     * Abschreibungen (AfA)"); in älteren Backups fehlen sie.
+     * Abschreibungen (AfA)"); in älteren Backups fehlen sie. Version 9: Gruppen haben
+     * eine dauerhafte Kennung ("uuid", nötig zum Ersetzen), und jede Verwaltungsgruppe
+     * steht in einem eigenen Eintrag unter data/management-groups/ ("management_group_entries"
+     * statt "management_groups"), damit nie alle zugleich im Arbeitsspeicher liegen.
      */
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     private const LANDLORD_FIELDS = [
         'salutation', 'first_name', 'name', 'company_name', 'street', 'postal_code', 'city',
@@ -150,7 +167,18 @@ class BackupService
     ];
 
     /** Ordner der Dateien im Archiv. */
-    private const FILES_FOLDER = 'files/';
+    private const FILES_FOLDER = BackupArchive::FILES_FOLDER;
+
+    /** Dateiname eines Eintrags je Verwaltungsgruppe: laufende Nummer, sechsstellig. */
+    private const MANAGEMENT_GROUP_ENTRY = '%06d.json';
+
+    private const JSON_FLAGS = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
+    /** Schritt, in dem libzip beim Schreiben des Archivs den Fortschritt meldet (Anteil). */
+    private const ZIP_PROGRESS_STEP = 0.01;
+
+    /** Endung der Datei, in die ein Export geschrieben wird, bis er fertig ist. */
+    private const PART_SUFFIX = '.part';
 
     private const RELATION_OCCURRENCES = 'occurrences';
 
@@ -202,7 +230,54 @@ class BackupService
     /** @var array<int, string> */
     private array $importedFiles = [];
 
-    private ?ZipArchive $importZip = null;
+    /** Das Archiv des laufenden Imports. */
+    private ?BackupArchive $archive = null;
+
+    /**
+     * Vor der Transaktion ausgepackte Dateien: Eintrag im Archiv => Pfad im
+     * Arbeitsverzeichnis.
+     *
+     * @var array<string, string>
+     */
+    private array $staged = [];
+
+    /**
+     * Schon in den Dateispeicher gelegte Einträge: Eintrag => neuer Pfad (für einen
+     * zweiten Datensatz mit derselben Datei).
+     *
+     * @var array<string, string>
+     */
+    private array $placed = [];
+
+    /**
+     * Dateneinträge des laufenden Exports: Eintrag im Archiv => Datei im Arbeitsverzeichnis.
+     *
+     * @var array<string, string>
+     */
+    private array $dataEntries = [];
+
+    /**
+     * Dateien der in eigene Einträge ausgelagerten Verwaltungsgruppen (Pfad => true).
+     *
+     * @var array<string, true>
+     */
+    private array $exportedFiles = [];
+
+    /** Arbeitsverzeichnis des laufenden Exports. */
+    private ?string $exportWork = null;
+
+    /** Ob der laufende Import den vorhandenen Stand ersetzt (statt hinzuzufügen). */
+    private bool $replace = false;
+
+    /** Wer den laufenden Import ausführt; null: Artisan auf dem Server. */
+    private ?User $importer = null;
+
+    /** Ersetzen: Gruppen, die ersetzt, neu angelegt bzw. nicht angefasst wurden. */
+    private int $replacedGroups = 0;
+
+    private int $createdGroups = 0;
+
+    private int $untouchedGroups = 0;
 
     /** E-Mail-Adresse des Kontos, das das gerade importierte Backup erstellt hat. */
     private string $exporterEmail = '';
@@ -213,19 +288,45 @@ class BackupService
     /** Kennzeichen der persönlichen Gruppe ihres Besitzers im Backup. */
     private const PERSONAL_FLAG = 'personal';
 
-    public function __construct(private readonly BackupEncryption $encryption = new BackupEncryption) {}
+    private readonly BackupStorage $storage;
+
+    private readonly ConsistentSnapshot $snapshot;
+
+    private readonly BackupReplacement $replacement;
+
+    public function __construct(
+        private readonly BackupEncryption $encryption = new BackupEncryption,
+        ?BackupStorage $storage = null,
+        ?ConsistentSnapshot $snapshot = null,
+        ?BackupReplacement $replacement = null,
+    ) {
+        $this->storage = $storage ?? new BackupStorage;
+        $this->snapshot = $snapshot ?? new ConsistentSnapshot;
+        $this->replacement = $replacement ?? new BackupReplacement;
+    }
 
     /**
      * Exports the given user's own data (type "user") as a ZIP file and returns
-     * its absolute path (a temp file the caller should download and delete).
-     * Enthalten ist jede Gruppe, in der der Benutzer Mitglied ist (alles, was er
-     * sehen kann). Mit $password wird das ZIP verschlüsselt.
+     * its absolute path: $target, sonst eine neue Datei im Arbeitsverzeichnis, die der
+     * Aufrufer nach dem Download löscht. Enthalten ist jede Gruppe, in der der Benutzer
+     * Mitglied ist (alles, was er sehen kann). Mit $password wird das ZIP verschlüsselt;
+     * $progress bekommt beim Schreiben des Archivs den Anteil (0 bis 1).
+     *
+     * @param  (callable(float): void)|null  $progress
      */
-    public function export(User $user, ?string $password = null): string
+    public function export(User $user, ?string $password = null, ?string $target = null, ?callable $progress = null): string
+    {
+        return $this->writeBackup(fn () => $this->userData($user), $password, $target, $progress);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function userData(User $user): array
     {
         $groups = $user->groups()->orderBy('groups.id')->get();
 
-        $data = [
+        return [
             'format' => self::FORMAT,
             'version' => self::VERSION,
             self::APP_VERSION_KEY => AppVersion::current(),
@@ -239,24 +340,33 @@ class BackupService
             ],
             'groups' => $groups->map(fn (Group $group) => $this->exportGroup($group))->all(),
         ];
-
-        return $this->writeZip($data, $password);
     }
 
     /**
      * Exports ALL settings (type "full"): every user, every group, and the
      * global reference data (themes, billing templates, cost categories).
-     * Mit $password wird das ZIP verschlüsselt.
+     * Mit $password wird das ZIP verschlüsselt. Ohne $administrator stammt das Backup
+     * von Artisan auf dem Server (php artisan backup:export).
+     *
+     * @param  (callable(float): void)|null  $progress
      */
-    public function exportFull(User $administrator, ?string $password = null): string
+    public function exportFull(?User $administrator, ?string $password = null, ?string $target = null, ?callable $progress = null): string
     {
-        $data = [
+        return $this->writeBackup(fn () => $this->fullData($administrator), $password, $target, $progress);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function fullData(?User $administrator): array
+    {
+        return [
             'format' => self::FORMAT,
             'version' => self::VERSION,
             self::APP_VERSION_KEY => AppVersion::current(),
             'type' => 'full',
             'exported_at' => now()->toIso8601String(),
-            'exported_by' => $administrator->email,
+            'exported_by' => $administrator?->email,
             // Mit Passwort-Hash (gesalzen), damit sich nach einer Wiederherstellung
             // jeder mit seinem bisherigen Passwort anmeldet. Nur hier – das
             // Gesamt-Backup darf ausschließlich der Administrator erstellen.
@@ -277,84 +387,166 @@ class BackupService
                 ->map(fn (CostCategory $category) => $category->only(['name', 'is_relevant_for_billing', CostCategory::FIELD_LOAN_REPAYMENT]))->all(),
             'groups' => Group::orderBy('id')->get()->map(fn (Group $group) => $this->exportGroup($group))->all(),
         ];
+    }
 
-        return $this->writeZip($data, $password);
+    /**
+     * Sammelt die Daten in einem Schnappschuss der Datenbank, die Verwaltungsgruppen als
+     * eigene Einträge im Arbeitsverzeichnis, und schreibt daraus das Archiv.
+     *
+     * @param  callable(): array<string, mixed>  $collect
+     * @param  (callable(float): void)|null  $progress
+     */
+    private function writeBackup(callable $collect, ?string $password, ?string $target, ?callable $progress): string
+    {
+        $this->dataEntries = [];
+        $this->exportedFiles = [];
+        $this->exportWork = $this->storage->makeWorkDirectory('export-'.Str::uuid());
+
+        try {
+            $data = $this->snapshot->read($collect);
+            $target ??= $this->storage->prepare($this->storage->workPath('export-'.Str::uuid().'.zip'));
+
+            return $this->writeZip($data, $password, $target, $progress);
+        } finally {
+            $this->storage->deleteDirectory($this->exportWork);
+            $this->exportWork = null;
+            $this->dataEntries = [];
+            $this->exportedFiles = [];
+        }
     }
 
     /**
      * Imports a backup ZIP previously produced by export()/exportFull() for the
-     * given user. "full" backups may only be imported by the Administrator.
-     * Returns a short human-readable summary of what was restored. Ein
-     * verschlüsseltes Backup braucht $password.
+     * given user. "full" backups may only be imported by the Administrator – oder von
+     * Artisan auf dem Server ($user null). Returns a short human-readable summary of what
+     * was restored. Ein verschlüsseltes Backup braucht $password. Mit $mode "replace"
+     * ersetzt der Import den vorhandenen Stand (Konzept.md "#### Hinzufügen oder
+     * Ersetzen"), ganz oder gar nicht. $progress bekommt beim Auspacken der Dateien den
+     * Anteil (0 bis 1); die Datenbank wird danach in einer Transaktion geschrieben.
+     *
+     * @param  (callable(float): void)|null  $progress
      */
-    public function import(User $user, string $zipPath, ?string $password = null): string
+    public function import(?User $user, string $zipPath, ?string $password = null, string $mode = BackupRun::MODE_MERGE, ?callable $progress = null): string
     {
-        $zip = new ZipArchive;
-
-        if ($zip->open($zipPath) !== true) {
-            throw new \RuntimeException(__('Die Datei ist kein lesbares ZIP-Archiv.'));
-        }
+        $archive = $this->open($zipPath, $password);
 
         try {
-            $encrypted = $this->encryption->unlock($zip, $password);
-        } catch (\RuntimeException $e) {
-            $zip->close();
-            throw $e;
+            $this->checkImport($user, $archive, $mode);
+
+            return $this->importArchive($user, $archive, $mode, $progress);
+        } finally {
+            $archive->close();
+        }
+    }
+
+    /**
+     * Öffnet und prüft ein Archiv (BackupArchive) – auch vorab, bevor ein Import startet.
+     */
+    public function open(string $zipPath, ?string $password = null): BackupArchive
+    {
+        return BackupArchive::open($zipPath, $password, $this->encryption, $this->storage);
+    }
+
+    /**
+     * Ob $user dieses Backup so einspielen darf; wirft sonst eine Ausnahme mit der Meldung
+     * für den Benutzer. $user null: Artisan auf dem Server, darf alles – ein
+     * Benutzer-Backup braucht dort aber das Konto, in das es kommt.
+     */
+    public function checkImport(?User $user, BackupArchive $archive, string $mode): void
+    {
+        if (! in_array($mode, BackupRun::MODES, true)) {
+            throw new \InvalidArgumentException("Unbekannte Art des Imports: {$mode}");
         }
 
-        $json = $zip->getFromName(self::DATA_ENTRY);
-
-        if ($json === false && $encrypted && $zip->locateName(self::DATA_ENTRY) !== false) {
-            $zip->close();
-            throw new \RuntimeException(__('Das Passwort für das Backup ist falsch.'));
-        }
-
-        if ($json === false || ! is_array($data = json_decode($json, true))) {
-            $zip->close();
-            throw new \RuntimeException(__('Im Archiv fehlt eine gültige backup.json.'));
-        }
-
-        if (($data['format'] ?? null) !== self::FORMAT) {
-            $zip->close();
-            throw new \RuntimeException(__('Die Datei ist kein Backup dieser Anwendung.'));
-        }
-
-        if (($data['type'] ?? 'user') === 'full' && ! $user->isAdministrator()) {
-            $zip->close();
+        if ($archive->isFull() && $user !== null && ! $user->isAdministrator()) {
             throw new \RuntimeException(__('Nur der Administrator darf ein Gesamt-Backup importieren.'));
         }
 
+        if (! $archive->isFull() && $user === null) {
+            throw new \RuntimeException(__('Ein Benutzer-Backup braucht das Konto, in das es eingespielt wird.'));
+        }
+
+        if ($mode === BackupRun::MODE_REPLACE && ! $archive->isFull() && ! $archive->hasGroupIdentities()) {
+            throw new \RuntimeException(__('Dieses Backup stammt von einer älteren Version ohne Gruppenkennung und kann nur hinzugefügt, nicht ersetzt werden.'));
+        }
+    }
+
+    /**
+     * @param  (callable(float): void)|null  $progress
+     */
+    private function importArchive(?User $user, BackupArchive $archive, string $mode, ?callable $progress): string
+    {
+        $work = $this->storage->makeWorkDirectory('import-'.Str::uuid());
         $this->resetMaps();
-        $this->importZip = $zip;
+        $this->archive = $archive;
+        $this->importer = $user;
+        $this->replace = $mode === BackupRun::MODE_REPLACE;
         $this->importedFiles = [];
+        $this->staged = [];
+        $this->placed = [];
 
         try {
+            $this->stageFiles($archive, $work, $progress);
+
             // Ein Backup stellt den gesicherten Zustand wieder her, wie er war – auch
             // Altdaten, die der Gruppenregel (GroupOwnership) noch nicht entsprechen.
-            $summary = GroupOwnership::suspended(fn () => DB::transaction(fn () => $this->importData($user, $data)));
+            return GroupOwnership::suspended(fn () => DB::transaction(fn () => $this->importData($user, $archive->data())));
         } catch (\Throwable $e) {
-            // Die Transaktion ist zurückgerollt – bereits extrahierte Dateien
-            // gehören zu keiner Datenbankzeile mehr und werden aufgeräumt.
+            // Die Transaktion ist zurückgerollt – bereits abgelegte Dateien gehören zu
+            // keiner Datenbankzeile mehr und werden aufgeräumt.
             foreach ($this->importedFiles as $path) {
                 FileStorage::disk()->delete($path);
             }
+            OrphanedFiles::forget();
 
             throw $e;
         } finally {
-            $this->importZip = null;
-            $zip->close();
+            $this->storage->deleteDirectory($work);
+            $this->archive = null;
+            $this->importer = null;
+            $this->replace = false;
+            $this->staged = [];
+            $this->placed = [];
         }
+    }
 
-        return $summary;
+    /**
+     * Packt alle erlaubten Dateien des Archivs als Stream ins Arbeitsverzeichnis aus –
+     * vor der Transaktion, damit die Datenbank nur für die Zeilen gesperrt ist. Prüft
+     * vorher, ob der Platz reicht.
+     *
+     * @param  (callable(float): void)|null  $progress
+     */
+    private function stageFiles(BackupArchive $archive, string $work, ?callable $progress): void
+    {
+        $entries = array_filter($archive->fileEntries(), fn (int $size, string $name) => BackupArchive::allowedFile($name), ARRAY_FILTER_USE_BOTH);
+        $total = array_sum($entries);
+        $this->storage->assertSpaceFor($total);
+        $done = 0;
+
+        foreach ($entries as $name => $size) {
+            $target = $work.DIRECTORY_SEPARATOR.count($this->staged);
+            $archive->extract($name, $size, $target);
+            $this->staged[$name] = $target;
+            $done += $size;
+
+            if ($progress !== null && $total > 0) {
+                $progress($done / $total);
+            }
+        }
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    private function importData(User $user, array $data): string
+    private function importData(?User $user, array $data): string
     {
         $isFull = ($data['type'] ?? 'user') === 'full';
         $this->exporterEmail = strtolower(trim((string) ($data['exported_by'] ?? $data['profile']['email'] ?? '')));
+
+        if ($isFull && $this->replace) {
+            $this->replacement->prepareFullRestore($user, $data);
+        }
 
         if ($isFull) {
             foreach ($data['themes'] ?? [] as $theme) {
@@ -366,7 +558,7 @@ class BackupService
             }
 
             foreach ($data['billing_templates'] ?? [] as $template) {
-                if (BillingTemplate::where('name', $template['name'])->exists()) {
+                if (BillingTemplate::where('name', $template['name'])->whereNull('user_group_id')->exists()) {
                     continue;
                 }
 
@@ -390,7 +582,7 @@ class BackupService
             foreach ($data['users'] ?? [] as $userData) {
                 $this->findOrCreateUser($userData['email'], $userData['name'], $userData);
             }
-        } else {
+        } elseif ($user !== null) {
             // Profileinstellungen: Name und Theme des importierenden Benutzers
             // werden übernommen (die E-Mail identifiziert den Account und
             // bleibt unverändert).
@@ -407,14 +599,19 @@ class BackupService
         $groupCount = 0;
 
         foreach ($data['groups'] ?? [] as $groupData) {
+            if (! is_array($groupData)) {
+                continue;
+            }
+
             if (! $isFull && ! $this->backupRole($user, $groupData)->canWrite()) {
                 $this->skippedViewerGroups++;
 
                 continue;
             }
 
-            $this->importGroup($user, $groupData, $isFull);
-            $groupCount++;
+            if ($this->importGroup($user, $groupData, $isFull)) {
+                $groupCount++;
+            }
         }
 
         return $this->summary($groupCount, AppVersion::normalize($data[self::APP_VERSION_KEY] ?? null));
@@ -427,6 +624,12 @@ class BackupService
     private function summary(int $groupCount, ?string $backupVersion): string
     {
         $summary = __(':groups Gruppe(n) importiert.', ['groups' => $groupCount]).$this->versionNote($backupVersion);
+
+        if ($this->replace) {
+            $summary .= ' '.__('Ersetzt: :replaced, neu: :created, unverändert gelassen: :untouched.', [
+                'replaced' => $this->replacedGroups, 'created' => $this->createdGroups, 'untouched' => $this->untouchedGroups,
+            ]);
+        }
 
         if ($this->skippedMembers > 0) {
             $summary .= ' '.__(':members Mitglied(er) ohne Konto auf diesem System übersprungen.', ['members' => $this->skippedMembers]);
@@ -502,6 +705,7 @@ class BackupService
         $managementGroups = ManagementGroup::where('user_group_id', $group->id)->orderBy('id')->get();
 
         return [
+            'uuid' => $group->uuid,
             'name' => $group->name,
             'description' => $group->description,
             'owner_email' => $group->owner?->email,
@@ -544,9 +748,35 @@ class BackupService
             // Alle Tags der Gruppe, auch die gerade an keinem Datensatz hängenden.
             'tags' => $group->tags()->orderBy('id')->pluck('name')->all(),
             'document_warnings' => $this->exportDocumentWarnings($group),
-            'management_groups' => $managementGroups
-                ->map(fn (ManagementGroup $managementGroup) => $this->exportManagementGroup($managementGroup))->all(),
+            'management_group_entries' => $managementGroups
+                ->map(fn (ManagementGroup $managementGroup) => $this->writeManagementGroupEntry($this->exportManagementGroup($managementGroup)))
+                ->all(),
         ];
+    }
+
+    /**
+     * Schreibt eine Verwaltungsgruppe als eigenen Eintrag ins Arbeitsverzeichnis und merkt
+     * sich ihre Dateien; liefert den Namen des Eintrags im Archiv.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function writeManagementGroupEntry(array $data): string
+    {
+        $name = sprintf(self::MANAGEMENT_GROUP_ENTRY, count($this->dataEntries) + 1);
+        $path = $this->exportWork.DIRECTORY_SEPARATOR.$name;
+
+        if (file_put_contents($path, (string) json_encode($data, self::JSON_FLAGS)) === false) {
+            throw new \RuntimeException(__('Das Arbeitsverzeichnis für Backups ist nicht beschreibbar.'));
+        }
+
+        foreach ($this->collectFilePaths($data) as $filePath) {
+            $this->exportedFiles[$filePath] = true;
+        }
+
+        $entry = BackupArchive::MANAGEMENT_GROUPS_FOLDER.$name;
+        $this->dataEntries[$entry] = $path;
+
+        return $entry;
     }
 
     /**
@@ -903,27 +1133,35 @@ class BackupService
     }
 
     /**
+     * Spielt eine Gruppe ein; false, wenn sie beim Ersetzen nicht angefasst wird (sie
+     * gehört jemand anderem).
+     *
      * @param  array<string, mixed>  $groupData
      */
-    private function importGroup(User $importer, array $groupData, bool $isFull): void
+    private function importGroup(?User $importer, array $groupData, bool $isFull): bool
     {
         // Beim Benutzer-Import gehört die neu angelegte Gruppe immer dem
         // Importierenden – wie bei einer Gruppe, die er in der Oberfläche anlegt.
+        // Ein Gesamt-Backup ohne Besitzer (nur Artisan) bekommt den Administrator.
         $owner = $isFull && isset($groupData['owner_email'])
             ? $this->findOrCreateUser($groupData['owner_email'], $groupData['owner_email'])
-            : $importer;
+            : ($importer ?? $this->replacement->administrator());
 
-        $group = $this->personalTarget($owner, $groupData, $isFull) ?? Group::create([
-            'name' => $groupData['name'],
-            'description' => $groupData['description'] ?? null,
-            'owner_id' => $owner->id,
-        ]);
+        if ($owner === null) {
+            return false;
+        }
 
-        if ($isFull || $this->wasGroupAdmin($importer, $groupData)) {
+        $group = $this->targetGroup($owner, $groupData, $isFull);
+
+        if ($group === null) {
+            return false;
+        }
+
+        if ($isFull || ($importer !== null && $this->wasGroupAdmin($importer, $groupData))) {
             $this->restoreMemberships($group, $groupData['members'] ?? [], $isFull);
         }
 
-        if (! $isFull && ! $group->users()->where('users.id', $importer->id)->exists()) {
+        if (! $isFull && $importer !== null && ! $group->users()->where('users.id', $importer->id)->exists()) {
             // Beim Selbst-Import muss der Importierende seine Gruppe auch wieder
             // verwalten können – auch wenn er im Backup nur Mitglied war oder die
             // Mitgliederliste ihn (z. B. nach einer E-Mail-Änderung) nicht enthält.
@@ -990,9 +1228,65 @@ class BackupService
 
         $this->restoreDocumentWarnings($group, $groupData['document_warnings'] ?? []);
 
-        foreach ($groupData['management_groups'] ?? [] as $managementGroupData) {
+        foreach ($this->archive->managementGroups($groupData) as $managementGroupData) {
             $this->importManagementGroup($group, $managementGroupData);
         }
+
+        return true;
+    }
+
+    /**
+     * Die Gruppe, in die $groupData kommt; null, wenn sie nicht angefasst wird.
+     *
+     * Hinzufügen: die vorhandene persönliche Gruppe (siehe personalTarget()), sonst eine
+     * neue. Ersetzen (Benutzer-Backup): die eigene Gruppe mit derselben Kennung bzw. die
+     * persönliche wird geleert und neu befüllt; gehört die Kennung einer fremden Gruppe,
+     * bleibt sie unberührt. Ersetzen (Gesamt-Backup): Der Stand ist schon geleert
+     * (BackupReplacement::prepareFullRestore()), es bleibt beim Hinzufügen.
+     *
+     * @param  array<string, mixed>  $groupData
+     */
+    private function targetGroup(User $owner, array $groupData, bool $isFull): ?Group
+    {
+        $personal = $this->personalTarget($owner, $groupData, $isFull);
+        $uuid = is_string($groupData['uuid'] ?? null) && Str::isUuid($groupData['uuid']) ? $groupData['uuid'] : null;
+
+        if ($this->replace && ! $isFull) {
+            $existing = $personal ?? ($uuid === null ? null : Group::where('uuid', $uuid)->first());
+
+            if ($existing !== null && $existing->owner_id === $owner->id) {
+                $this->replacedGroups++;
+
+                return $this->replacement->recreate($existing, $groupData);
+            }
+
+            if ($existing !== null) {
+                $this->untouchedGroups++;
+
+                return null;
+            }
+
+            $this->createdGroups++;
+        }
+
+        if ($personal !== null) {
+            // Nach dem Leeren für ein Gesamt-Backup bekommt die persönliche Gruppe ihre
+            // Kennung aus dem Backup zurück.
+            if ($this->replace) {
+                $this->replacement->adoptUuid($personal, $uuid);
+            }
+
+            return $personal;
+        }
+
+        $group = Group::create([
+            'name' => $groupData['name'],
+            'description' => $groupData['description'] ?? null,
+            'owner_id' => $owner->id,
+        ]);
+        $this->replacement->adoptUuid($group, $uuid);
+
+        return $group;
     }
 
     /**
@@ -1668,6 +1962,10 @@ class BackupService
         $user = User::where('email', $email)->first();
 
         if ($user !== null) {
+            if ($this->replace && $userData !== []) {
+                $this->replacement->updateUser($user, $userData, $this->restorableHash($userData['password_hash'] ?? null), $this->importer);
+            }
+
             return $user;
         }
 
@@ -1911,30 +2209,63 @@ class BackupService
     }
 
     /**
-     * Extracts a file entry from the import ZIP into the file disk (FileStorage) under
-     * a fresh, collision-free name inside the directory of $kind; returns the new path.
+     * Legt eine vorab ausgepackte Datei (stageFiles()) in den Dateispeicher (FileStorage),
+     * unter einem neuen, kollisionsfreien Namen im Verzeichnis von $kind; liefert den neuen
+     * Pfad. Nicht ausgepackte Einträge (fehlend oder mit unerlaubtem Dateityp) entfallen.
      *
      * @param  array{path?: string, original_name?: ?string}|null  $entry
      */
     private function restoreFile(?array $entry, string $kind): ?string
     {
-        if ($entry === null || ! is_string($entry['path'] ?? null) || $entry['path'] === '' || $this->importZip === null) {
+        if ($entry === null || ! is_string($entry['path'] ?? null) || $entry['path'] === '') {
             return null;
         }
 
-        $contents = $this->importZip->getFromName(self::FILES_FOLDER.$entry['path']);
+        $name = self::FILES_FOLDER.$entry['path'];
+        $staged = $this->staged[$name] ?? null;
 
-        if ($contents === false) {
+        if ($staged === null) {
             return null;
         }
 
-        $extension = pathinfo($entry['path'], PATHINFO_EXTENSION);
+        $extension = strtolower(pathinfo($entry['path'], PATHINFO_EXTENSION));
         $path = FileStorage::directory($kind).'/'.Str::uuid().($extension !== '' ? ".{$extension}" : '');
 
-        FileStorage::disk()->put($path, $contents);
+        $this->placeFile($name, $staged, $path);
         $this->importedFiles[] = $path;
 
         return $path;
+    }
+
+    /**
+     * Verschiebt die ausgepackte Datei an ihren Platz (auf einer lokalen Disk ohne
+     * Kopieren); braucht ein zweiter Datensatz dieselbe Datei, bekommt er eine Kopie.
+     */
+    private function placeFile(string $name, string $staged, string $path): void
+    {
+        $disk = FileStorage::disk();
+
+        if (isset($this->placed[$name])) {
+            $disk->copy($this->placed[$name], $path);
+        } elseif ($disk instanceof FilesystemAdapter && $this->isLocal($disk)) {
+            $absolute = $disk->path($path);
+            $this->storage->ensureDirectory(dirname($absolute));
+
+            if (! @rename($staged, $absolute)) {
+                throw new \RuntimeException(__('Die Datei :entry konnte nicht abgelegt werden.', ['entry' => $name]));
+            }
+        } else {
+            $stream = fopen($staged, 'rb');
+            $disk->writeStream($path, $stream);
+            is_resource($stream) && fclose($stream);
+        }
+
+        $this->placed[$name] = $path;
+    }
+
+    private function isLocal(FilesystemAdapter $disk): bool
+    {
+        return $disk->getAdapter() instanceof LocalFilesystemAdapter;
     }
 
     /**
@@ -1951,36 +2282,52 @@ class BackupService
     }
 
     /**
+     * Schreibt das Archiv zuerst nach "<ziel>.part" und benennt es erst fertig um: Ein
+     * abgebrochener Export hinterlässt keine Datei, die wie ein Backup aussieht – und nie
+     * ein unverschlüsseltes Teilarchiv.
+     *
      * @param  array<string, mixed>  $data
+     * @param  (callable(float): void)|null  $progress
      */
-    private function writeZip(array $data, ?string $password = null): string
+    private function writeZip(array $data, ?string $password, string $target, ?callable $progress): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'hv-backup-');
-
-        if ($path === false) {
-            throw new \RuntimeException('Could not create temp file for the backup archive.');
-        }
+        $part = $target.self::PART_SUFFIX;
+        $this->storage->ensureDirectory(dirname($target));
+        @unlink($part);
 
         $zip = new ZipArchive;
 
-        if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
+        if ($zip->open($part, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new \RuntimeException('Could not open the backup archive for writing.');
         }
 
         try {
             $this->addEntries($zip, $data, $password);
+
+            if ($progress !== null) {
+                $zip->registerProgressCallback(self::ZIP_PROGRESS_STEP, fn (float $ratio) => $progress($ratio));
+            }
         } catch (\Throwable $e) {
             // Nichts schreiben – auch kein unverschlüsseltes Teilarchiv.
             $zip->unchangeAll();
             $zip->close();
-            @unlink($path);
+            @unlink($part);
 
             throw $e;
         }
 
-        $zip->close();
+        // Erst hier liest libzip die Dateien; fehlt eine inzwischen, scheitert es.
+        if (! @$zip->close()) {
+            @unlink($part);
+            throw new \RuntimeException(__('Das Backup-Archiv konnte nicht geschrieben werden (wurde währenddessen eine Datei gelöscht?).'));
+        }
 
-        return $path;
+        if (! @rename($part, $target)) {
+            @unlink($part);
+            throw new \RuntimeException(__('Das Arbeitsverzeichnis für Backups ist nicht beschreibbar.'));
+        }
+
+        return $target;
     }
 
     /**
@@ -1988,10 +2335,17 @@ class BackupService
      */
     private function addEntries(ZipArchive $zip, array $data, ?string $password): void
     {
-        $zip->addFromString(self::DATA_ENTRY, (string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $zip->addFromString(self::DATA_ENTRY, (string) json_encode($data, self::JSON_FLAGS));
         $this->protectEntry($zip, self::DATA_ENTRY, $password);
 
-        foreach ($this->collectFilePaths($data) as $filePath) {
+        foreach ($this->dataEntries as $entry => $path) {
+            $zip->addFile($path, $entry);
+            $this->protectEntry($zip, $entry, $password);
+        }
+
+        $filePaths = array_keys($this->exportedFiles + array_fill_keys($this->collectFilePaths($data), true));
+
+        foreach ($filePaths as $filePath) {
             $absolute = FileStorage::disk()->path($filePath);
 
             if (is_file($absolute)) {
@@ -2052,5 +2406,8 @@ class BackupService
         $this->skippedMembers = 0;
         $this->skippedViewerGroups = 0;
         $this->invalidIbans = [];
+        $this->replacedGroups = 0;
+        $this->createdGroups = 0;
+        $this->untouchedGroups = 0;
     }
 }

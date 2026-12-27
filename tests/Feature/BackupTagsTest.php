@@ -14,6 +14,7 @@ use App\Services\Tags\RecordTags;
 use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\Concerns\TagFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -51,7 +52,7 @@ class BackupTagsTest extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open(app(BackupService::class)->export($this->user->fresh()));
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         return $data;

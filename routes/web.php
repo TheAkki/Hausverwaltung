@@ -9,6 +9,7 @@ use App\Http\Controllers\AnnualStatementController;
 use App\Http\Controllers\ApiDocumentationController;
 use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\BackupRunController;
 use App\Http\Controllers\BillingIntervalController;
 use App\Http\Controllers\BillingStatementClaimController;
 use App\Http\Controllers\BillingStatementController;
@@ -96,6 +97,19 @@ Route::middleware('auth')->group(function () {
     Route::post('/backup/export-full', [BackupController::class, 'exportFull'])->name('backup.export-full.submit');
     Route::post('/backup/import', [BackupController::class, 'import'])
         ->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.import');
+    // Große Backups im Hintergrund (Konzept.md "### Große Backups und Wiederherstellen").
+    Route::get('/backup/runs', [BackupRunController::class, 'index'])->name('backup.runs.index');
+    Route::get('/backup/runs/{backupRun}', [BackupRunController::class, 'show'])->whereUuid('backupRun')->name('backup.runs.show');
+    Route::post('/backup/exports', [BackupRunController::class, 'storeExport'])->name('backup.exports.store');
+    Route::get('/backup/exports/{backupRun}/download', [BackupRunController::class, 'download'])->whereUuid('backupRun')->name('backup.exports.download');
+    Route::delete('/backup/exports/{backupRun}', [BackupRunController::class, 'destroyExport'])->whereUuid('backupRun')->name('backup.exports.destroy');
+    Route::post('/backup/uploads', [BackupRunController::class, 'storeUpload'])
+        ->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.uploads.store');
+    Route::put('/backup/uploads/{backupRun}/chunks/{index}', [BackupRunController::class, 'storeChunk'])
+        ->whereUuid('backupRun')->whereNumber('index')->name('backup.uploads.chunk');
+    Route::post('/backup/uploads/{backupRun}/complete', [BackupRunController::class, 'complete'])
+        ->whereUuid('backupRun')->middleware('throttle:'.AppServiceProvider::BACKUP_IMPORT_LIMITER)->name('backup.uploads.complete');
+    Route::delete('/backup/uploads/{backupRun}', [BackupRunController::class, 'destroyUpload'])->whereUuid('backupRun')->name('backup.uploads.destroy');
     Route::get('/open-payments', [OpenPaymentController::class, 'index'])->name('open-payments.index');
     Route::get('/unassigned-bookings', [UnassignedBookingController::class, 'index'])->name('unassigned-bookings.index');
     Route::get('/missing-documents', [MissingDocumentController::class, 'index'])->name('missing-documents.index');

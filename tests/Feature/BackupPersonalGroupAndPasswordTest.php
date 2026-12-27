@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -87,7 +88,7 @@ class BackupPersonalGroupAndPasswordTest extends TestCase
         $path = app(BackupService::class)->export($user);
         $zip = new ZipArchive;
         $zip->open($path);
-        $groups = collect(json_decode((string) $zip->getFromName('backup.json'), true)['groups']);
+        $groups = collect(BackupJson::decode($zip)['groups']);
         $zip->close();
         unlink($path);
 
@@ -228,7 +229,7 @@ class BackupPersonalGroupAndPasswordTest extends TestCase
         foreach (['user' => app(BackupService::class)->export($administrator), 'full' => app(BackupService::class)->exportFull($administrator)] as $type => $path) {
             $zip = new ZipArchive;
             $zip->open($path);
-            $json = (string) $zip->getFromName('backup.json');
+            $json = BackupJson::text($zip);
             $zip->close();
             unlink($path);
 

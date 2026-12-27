@@ -3,6 +3,7 @@
 use App\Exceptions\AccountBookingException;
 use App\Exceptions\GroupMismatchException;
 use App\Exceptions\SettlementNotAllowedException;
+use App\Http\Controllers\BackupRunController;
 use App\Http\Middleware\ForcePasswordChange;
 use App\Http\Middleware\KeepPageSection;
 use App\Http\Middleware\NormalizeMoneyInput;
@@ -39,8 +40,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Die Backup-Läufe der Weboberfläche spricht resources/js/backup-runs.js per fetch an:
+        // Fehler (Validierung, Anmeldung) dort als JSON statt als Weiterleitung.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*')
+                || ($request->expectsJson() && $request->routeIs(...BackupRunController::JSON_ROUTES)),
         );
         // Backup-Passwörter nie als alte Formulareingabe in die Session schreiben.
         $exceptions->dontFlash(BackupPasswordInput::SECRET_FIELDS);

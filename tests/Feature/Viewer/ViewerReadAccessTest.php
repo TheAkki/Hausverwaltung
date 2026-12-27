@@ -8,6 +8,7 @@ use Database\Seeders\BillingTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BackupJson;
 use Tests\Concerns\ViewerFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -195,7 +196,7 @@ class ViewerReadAccessTest extends TestCase
 
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($response->baseResponse->getFile()->getPathname()));
-        $data = json_decode($zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         $this->assertContains('Gemeinsam', array_column($data['groups'], 'name'));

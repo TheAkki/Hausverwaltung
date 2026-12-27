@@ -10,6 +10,7 @@ use App\Services\BackupService;
 use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -59,7 +60,7 @@ class BackupTemplateImagesTest extends TestCase
 
         $zip = new ZipArchive;
         $zip->open($path);
-        $exported = json_decode((string) $zip->getFromName('backup.json'), true)['groups'][0]['billing_templates'][0];
+        $exported = BackupJson::decode($zip)['groups'][0]['billing_templates'][0];
         $zip->close();
         $this->assertSame('logo', $exported['images'][0]['name']);
         $this->assertNotNull($exported['footer_image']);

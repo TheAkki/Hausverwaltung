@@ -10,6 +10,18 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Große Backups und Wiederherstellen:** Backups entstehen im Hintergrund (Fortschritt
+  und Download in der Liste „Letzte Backups“ im Profil; ein Worker im Docker-Image,
+  `BACKUP_QUEUE=false` schaltet ihn auf schwachen Geräten ab). Der Import lädt das ZIP in
+  Teilen mit Prüfsumme hoch, so gehen auch Backups von mehreren GB (Standard bis 8 GB,
+  `BACKUP_MAX_MB`) durch. Neu ist **Ersetzen**: eigene Gruppen aus dem Backup auf dessen
+  Stand zurücksetzen, beim Gesamt-Backup den ganzen Bestand (fehlende Konten werden
+  gelöscht, außer dem Administrator). Ein zweites Hinzufügen desselben Backups fragt nach.
+  Auf dem Server `php artisan backup:export` und `backup:import` (auch über die
+  Standardein- und -ausgabe mit `docker compose exec -T`, cron-tauglich), dazu
+  `backup:cleanup` und `backup:work`. REST-API: `/api/backup/exports`, `/api/backup/uploads`,
+  `/api/backup/runs`; Cron-Skript und Python-Client nutzen sie (ältere Server weiter
+  direkt). Backup-Format 9; ältere Backups lassen sich weiter einspielen (nur hinzufügen).
 - **Version der Anwendung sichtbar:** Nach dem Anmelden steht unten auf jeder Seite die
   Version mit Bauzeitpunkt; das Profil hat einen Abschnitt „Über“ mit Versionskennung,
   Commit, Lizenz und Link zum Quellcode (`HV_SOURCE_URL`). Backups tragen die Version als

@@ -271,7 +271,11 @@ in [.env.docker.example](../.env.docker.example).
 Sichere das `storage`-Volume und die Datenbank regelmäßig, oder nutze den
 Backup-Export der Anwendung. Ein **verschlüsseltes Backup per Cronjob** auf dem Host,
 ohne dass Token oder Passwort in `ps`, crontab oder Protokollen erscheinen, richtest du
-mit [backup/hv-backup.sh](backup/README.md) ein. Eine SQLite-Datei bei laufendem Container nur zusammen mit
+mit [backup/hv-backup.sh](backup/README.md) ein. Ohne Netz geht es mit
+`docker compose exec -T app php artisan backup:export > backup.zip` (ebenda, „Backup auf
+dem Server“). Backups laufen im Hintergrund; den Worker startet der Container selbst.
+Auf einem schwachen Gerät (z. B. Raspberry Pi) kann `BACKUP_QUEUE=false` ihn abschalten,
+dann laufen Backups in der Anfrage selbst und eignen sich nur für kleine Datenmengen. Eine SQLite-Datei bei laufendem Container nur zusammen mit
 `database.sqlite-wal` kopieren, oder den Container vorher anhalten. Ohne das `storage`-Volume (und damit ohne Schlüssel)
 lassen sich verschlüsselte Daten nicht mehr lesen.
 

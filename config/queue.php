@@ -44,6 +44,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Backups (BackupRuns): eigene Verbindung, damit ein Export oder Import, der
+        // Stunden dauert, nicht nach retry_after ein zweites Mal startet.
+        'backup' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'backup',
+            'retry_after' => (int) env('BACKUP_MAX_RUNTIME', 21600) + 600,
+            'after_commit' => true,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

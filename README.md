@@ -47,8 +47,10 @@ Die Oberfläche ist auf Deutsch und Englisch verfügbar.
 - **Benutzer und Gruppen:** Daten gehören Benutzergruppen, Mitglieder mit den Rollen
   Administrator oder Benutzer. Hochgeladene Dateien sind nur für Mitglieder abrufbar.
 - **Backup:** Export und Import der eigenen Daten samt Dateien als ZIP, optional
-  verschlüsselt mit AES-256 – auch automatisch per Cronjob auf dem Server, siehe
-  [docker/backup](docker/backup/README.md).
+  verschlüsselt mit AES-256. Große Backups (mehrere GB) laufen im Hintergrund und
+  werden in Teilen hochgeladen; ein Import fügt hinzu oder ersetzt den alten Stand.
+  Auch automatisch per Cronjob oder mit `php artisan backup:export`/`backup:import`
+  auf dem Server, siehe [docker/backup](docker/backup/README.md).
 - **REST-API:**
   - nahezu alle Funktionen über Tokens (Laravel Sanctum);
   - interaktive Dokumentation unter `/api-docs`;

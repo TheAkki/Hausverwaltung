@@ -10,6 +10,7 @@ use App\Services\BackupService;
 use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -123,7 +124,7 @@ class BackupTenantDocumentsTest extends TestCase
         $path = $this->backupFile([]);
         $zip = new ZipArchive;
         $zip->open($path);
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $data['groups'][0]['tenants'][0]['documents'] = 'kaputt';
         $zip->addFromString('backup.json', json_encode($data));
         $zip->close();

@@ -12,6 +12,7 @@ use App\Services\BackupService;
 use App\Services\FinancialOverviewService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -38,7 +39,7 @@ class AccountBackupAndMigrationTest extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open($zipPath);
-        $backup = json_decode($zip->getFromName('backup.json'), true);
+        $backup = BackupJson::decode($zip);
         $zip->close();
 
         return collect($backup['groups'])->flatMap(fn (array $group) => $group['management_groups'] ?? [])
@@ -105,7 +106,7 @@ class AccountBackupAndMigrationTest extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open($zipPath);
-        $backup = json_decode($zip->getFromName('backup.json'), true);
+        $backup = BackupJson::decode($zip);
         $zip->addFromString('backup.json', json_encode($this->stripClaimAccounts($backup)));
         $zip->close();
     }

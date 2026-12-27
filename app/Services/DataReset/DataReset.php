@@ -41,6 +41,9 @@ class DataReset
         'sessions',
         'personal_access_tokens',
         'themes',
+        // Backup-Läufe: Ein laufender Upload oder Export überlebt den Reset (und ein
+        // Gesamt-Import, der den Reset nutzt, seinen eigenen Lauf).
+        'backup_runs',
         'cache',
         'cache_locks',
         'jobs',

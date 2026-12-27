@@ -19,6 +19,16 @@ info:
     `?encryption=aes-256` und dem Passwort im Header `X-Backup-Password` – nie in der
     Adresse (422), nur über HTTPS oder von diesem Rechner aus (sonst 422, abschaltbar mit
     `BACKUP_ENCRYPTION_REQUIRE_HTTPS=false`). Derselbe Header entschlüsselt beim Import.
+    **Große Backups** (Konzept.md "### Große Backups und Wiederherstellen") laufen im
+    Hintergrund: `POST /backup/exports` startet einen Export (202), `GET /backup/runs/{id}`
+    zeigt Stand und Fortschritt, `GET /backup/exports/{id}/download` liefert das fertige ZIP
+    (BACKUP_DOWNLOAD_TTL_HOURS lang). Ein Import lädt das ZIP in Teilen hoch:
+    `POST /backup/uploads` mit der Größe, dann `PUT /backup/uploads/{id}/chunks/{index}` je Teil
+    (Rohdaten, Größe `chunk_size`, Header `X-Chunk-Sha256`), zuletzt
+    `POST /backup/uploads/{id}/complete` mit `mode` `merge` (hinzufügen) oder `replace`
+    (eigene Gruppen bzw. beim Gesamt-Backup alles ersetzen). Ein zweites Hinzufügen
+    desselben Backups braucht `confirm_duplicate` (sonst 409 mit `reason: duplicate`).
+    Ein Fehler hat `message` und `reason` (`busy`, `duplicate`, `password` oder null).
     Ein fertiges Cron-Skript mit curl liegt in docker/backup. Für den Import eigener Daten (siehe
     scripts/api-client) legen Rechnungen mit `allocations`/`segments` ihre Kostenzeilen
     mit derselben Logik an wie der Seeder; `POST /invoices/{id}/bookings` und
@@ -44,8 +54,10 @@ info:
 
     **Berechtigungen der Tokens** (Konzept.md "### Berechtigungen"): `read` für jede
     lesende Anfrage (GET), `write` für alles, was anlegt, ändert, löscht oder importiert
-    (POST, PUT, PATCH, DELETE, auch `POST /backup`), `export` für den Backup-Download
-    (`GET /backup`, `GET /backup/full`). `POST /logout` und `GET /version` brauchen keine.
+    (POST, PUT, PATCH, DELETE, auch `POST /backup` und `/backup/uploads`), `export` für den
+    Backup-Download (`GET /backup`, `GET /backup/full`, `POST /backup/exports`, Download und
+    Löschen eines Exports; `GET /backup/runs` geht mit `read` oder `export`).
+    `POST /logout` und `GET /version` brauchen keine.
     Jeder Benutzer kann beliebig viele Tokens anlegen, jeden mit eigenem Namen (seiner
     Beschreibung) und eigenen Berechtigungen. Ein neu erstellter Token (Profil,
     `POST /tokens`, `POST /users/{user}/tokens`) hat keine Berechtigung; der Token von `POST /login` hat alle, ebenso Tokens von vor
@@ -1049,6 +1061,165 @@ paths:
         '200': { $ref: '#/components/responses/Zip' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+
+  /backup/runs:
+    get:
+      tags: [Backup]
+      summary: Die letzten 20 eigenen Backup-Läufe (Export und Import), neueste zuerst
+      description: Braucht die Berechtigung read oder export.
+      responses:
+        '200':
+          description: Läufe
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/BackupRun' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /backup/runs/{backupRun}:
+    get:
+      tags: [Backup]
+      summary: Stand eines Backup-Laufs (zum Abfragen, bis status done oder failed ist)
+      parameters:
+        - $ref: '#/components/parameters/BackupRunId'
+      responses:
+        '200': { $ref: '#/components/responses/BackupRun' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /backup/exports:
+    post:
+      tags: [Backup]
+      summary: Export im Hintergrund starten (optional verschlüsselt, mit full=true das Gesamt-Backup)
+      description: >-
+        Legt einen Lauf an und antwortet sofort mit 202. Das Gesamt-Backup darf nur der Administrator
+        (sonst 403). Läuft schon ein Backup des Benutzers, antwortet die API mit 409 (reason busy); reicht
+        der Speicher nicht, mit 507. Verschlüsselung wie bei GET /backup.
+      parameters:
+        - $ref: '#/components/parameters/BackupEncryption'
+        - $ref: '#/components/parameters/BackupPassword'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full: { type: boolean, default: false }
+      responses:
+        '202': { $ref: '#/components/responses/BackupRun' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/BackupRunError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '507': { $ref: '#/components/responses/BackupRunError' }
+  /backup/exports/{backupRun}:
+    delete:
+      tags: [Backup]
+      summary: Export samt Datei entfernen (nicht, solange er läuft)
+      parameters:
+        - $ref: '#/components/parameters/BackupRunId'
+      responses:
+        '204': { description: Entfernt }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/BackupRunError' }
+  /backup/exports/{backupRun}/download:
+    get:
+      tags: [Backup]
+      summary: Fertiges Backup herunterladen
+      description: >-
+        Nur solange download_url des Laufs gesetzt ist (status done, nicht abgelaufen); sonst 404. Mit
+        BACKUP_SENDFILE liefert nginx die Datei aus.
+      parameters:
+        - $ref: '#/components/parameters/BackupRunId'
+      responses:
+        '200': { $ref: '#/components/responses/Zip' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /backup/uploads:
+    post:
+      tags: [Backup]
+      summary: Upload in Teilen beginnen
+      description: >-
+        Prüft die Größe (höchstens BACKUP_MAX_MB, sonst 413) und den freien Speicher (507). Die Antwort nennt
+        chunk_size und chunks_total. Nicht abgeschlossene Uploads verfallen nach BACKUP_UPLOAD_TTL_HOURS.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [size]
+              properties:
+                size: { type: integer, minimum: 1, description: Größe des ZIP in Bytes }
+      responses:
+        '201': { $ref: '#/components/responses/BackupRun' }
+        '409': { $ref: '#/components/responses/BackupRunError' }
+        '413': { $ref: '#/components/responses/BackupRunError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: Zu viele Importe in kurzer Zeit }
+        '507': { $ref: '#/components/responses/BackupRunError' }
+  /backup/uploads/{backupRun}:
+    delete:
+      tags: [Backup]
+      summary: Upload oder Import samt Dateien entfernen (nicht, solange er läuft)
+      parameters:
+        - $ref: '#/components/parameters/BackupRunId'
+      responses:
+        '204': { description: Entfernt }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/BackupRunError' }
+  /backup/uploads/{backupRun}/chunks/{index}:
+    put:
+      tags: [Backup]
+      summary: Einen Teil hochladen (Rohdaten)
+      description: >-
+        Teile kommen der Reihe nach (ab 0); den zuletzt angenommenen Teil darf man noch einmal senden
+        (z. B. nach einem Netzfehler). Jeder Teil hat genau chunk_size Bytes, der letzte den Rest. Stimmen
+        Größe oder Prüfsumme nicht, antwortet die API mit 422 und nichts wird gespeichert.
+      parameters:
+        - $ref: '#/components/parameters/BackupRunId'
+        - { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }
+        - name: X-Chunk-Sha256
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+          description: SHA-256 des Teils, hexadezimal
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/BackupRun' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/BackupRunError' }
+        '422': { $ref: '#/components/responses/BackupRunError' }
+  /backup/uploads/{backupRun}/complete:
+    post:
+      tags: [Backup]
+      summary: Upload abschließen und den Import im Hintergrund starten
+      description: >-
+        Prüft das Archiv (Format, Größen, Passwort im Header X-Backup-Password) und antwortet mit 202. Ein
+        falsches oder fehlendes Passwort ergibt 422 mit reason password; der Upload bleibt erhalten und kann
+        mit dem richtigen Passwort erneut abgeschlossen werden. mode replace ersetzt bei einem Benutzer-Backup
+        nur eigene Gruppen aus dem Backup (per Gruppenkennung), beim Gesamt-Backup (nur Administrator) alle
+        Daten; Konten, die nicht im Backup stehen, werden gelöscht (außer dem Administrator).
+      parameters:
+        - $ref: '#/components/parameters/BackupRunId'
+        - $ref: '#/components/parameters/BackupPassword'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [merge, replace], default: merge }
+                confirm_duplicate: { type: boolean, default: false, description: Dasselbe Backup noch einmal hinzufügen }
+      responses:
+        '202': { $ref: '#/components/responses/BackupRun' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/BackupRunError' }
+        '422': { $ref: '#/components/responses/BackupRunError' }
+        '429': { description: Zu viele Importe in kurzer Zeit }
 
   /users:
     get:
@@ -3144,6 +3315,7 @@ components:
       in: query
       schema: { type: string, enum: [aes-256] }
       description: Backup mit AES-256 verschlüsseln; braucht den Header X-Backup-Password
+    BackupRunId: { name: backupRun, in: path, required: true, schema: { type: string, format: uuid } }
     BackupPassword:
       name: X-Backup-Password
       in: header
@@ -3309,6 +3481,24 @@ components:
             type: object
             properties:
               message: { type: string }
+    BackupRun:
+      description: Backup-Lauf
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/components/schemas/BackupRun' }
+    BackupRunError:
+      description: Fehler eines Backup-Laufs
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              reason: { type: string, nullable: true, enum: [busy, duplicate, password, null] }
+              errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
     Zip:
       description: ZIP-Archiv
       content:
@@ -3351,6 +3541,26 @@ components:
           schema: { $ref: '#/components/schemas/Cost' }
 
   schemas:
+    BackupRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [export, import] }
+        mode: { type: string, enum: [merge, replace], nullable: true }
+        status: { type: string, enum: [uploading, uploaded, queued, running, done, failed] }
+        full: { type: boolean, description: Gesamt-Backup }
+        encrypted: { type: boolean }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        message: { type: string, nullable: true, description: Ergebnis oder Fehlermeldung }
+        size: { type: integer, nullable: true, description: Größe in Bytes }
+        chunk_size: { type: integer, nullable: true, description: Größe eines Upload-Teils in Bytes }
+        chunks_received: { type: integer }
+        chunks_total: { type: integer }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+        download_url: { type: string, nullable: true }
     AnnualStatementCategory:
       type: object
       properties:

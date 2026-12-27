@@ -12,6 +12,7 @@ DEFAULT_TIMEOUT = 120
 DEVICE_NAME = "api-client"
 JSON_TYPE = "application/json"
 FALLBACK_FILE_TYPE = "application/octet-stream"
+BINARY_TYPE = "application/octet-stream"
 CRLF = "\r\n"
 STATUS_NO_CONTENT = 204
 SUMMARY_LENGTH = 300
@@ -108,8 +109,8 @@ class ApiClient:
     def get(self, path: str, params: dict | None = None):
         return self.request("GET", with_query(path, params))
 
-    def post(self, path: str, body=None):
-        return self.request("POST", path, body)
+    def post(self, path: str, body=None, headers: dict | None = None):
+        return self.request("POST", path, body, headers)
 
     def put(self, path: str, body=None):
         return self.request("PUT", path, body)
@@ -119,6 +120,10 @@ class ApiClient:
 
     def delete(self, path: str):
         return self.request("DELETE", path)
+
+    def put_bytes(self, path: str, data: bytes, headers: dict | None = None):
+        """Sendet Rohdaten (z. B. einen Teil eines Backup-Uploads) mit PUT."""
+        return self._send("PUT", path, data, BINARY_TYPE, headers)
 
     def upload(self, path: str, fields: dict, files: dict):
         body, content_type = encode_multipart(fields, files)
@@ -150,9 +155,9 @@ class ApiClient:
         except error.HTTPError as http_error:
             raise ApiError("GET", path, http_error.code, decode(http_error.read())) from http_error
 
-    def request(self, method: str, path: str, body=None):
+    def request(self, method: str, path: str, body=None, headers: dict | None = None):
         data = json.dumps(body).encode() if body is not None else None
-        return self._send(method, path, data, JSON_TYPE if data is not None else None)
+        return self._send(method, path, data, JSON_TYPE if data is not None else None, headers)
 
     def _build(self, method: str, path: str, data, content_type, extra_headers: dict | None = None):
         headers = {"Accept": JSON_TYPE}

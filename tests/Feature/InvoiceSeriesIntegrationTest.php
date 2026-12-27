@@ -26,6 +26,7 @@ use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -95,7 +96,7 @@ class InvoiceSeriesIntegrationTest extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open(app(BackupService::class)->export($this->user->fresh()));
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         return $data;

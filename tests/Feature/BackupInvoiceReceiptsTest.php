@@ -11,6 +11,7 @@ use App\Services\BackupService;
 use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -59,7 +60,7 @@ class BackupInvoiceReceiptsTest extends TestCase
         if ($change !== null) {
             $zip = new ZipArchive;
             $zip->open($path);
-            $data = json_decode((string) $zip->getFromName('backup.json'), true);
+            $data = BackupJson::decode($zip);
             $data['groups'][0]['management_groups'][0]['invoices'][0] = $change($data['groups'][0]['management_groups'][0]['invoices'][0]);
             $zip->addFromString('backup.json', (string) json_encode($data));
             $zip->close();

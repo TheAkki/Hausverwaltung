@@ -38,6 +38,12 @@ class ViewerWriteRoutesTest extends TestCase
         'api/login', 'api/logout', 'api/tokens', 'api/tokens/{tokenId}', 'api/users', 'api/users/{user}',
         'api/users/{user}/tokens', 'api/users/{user}/tokens/{tokenId}', 'api/groups', 'api/backup',
         'api/invoice-issuers/{invoiceIssuer}/copy', 'api/tenants/{tenant}/copy',
+        // Backup-Läufe gehören dem Konto; der Import selbst überspringt Viewer-Gruppen und
+        // ersetzt nur eigene (tests/Feature/Backup).
+        'backup/exports', 'backup/exports/{backupRun}', 'backup/uploads', 'backup/uploads/{backupRun}',
+        'backup/uploads/{backupRun}/chunks/{index}', 'backup/uploads/{backupRun}/complete',
+        'api/backup/exports', 'api/backup/exports/{backupRun}', 'api/backup/uploads', 'api/backup/uploads/{backupRun}',
+        'api/backup/uploads/{backupRun}/chunks/{index}', 'api/backup/uploads/{backupRun}/complete',
     ];
 
     /**

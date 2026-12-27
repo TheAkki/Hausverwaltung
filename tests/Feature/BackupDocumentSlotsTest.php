@@ -17,6 +17,7 @@ use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\Concerns\DocumentFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -55,7 +56,7 @@ class BackupDocumentSlotsTest extends TestCase
     {
         $zip = new ZipArchive;
         $zip->open(app(BackupService::class)->export($this->user->fresh()));
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
         $data['groups'][0][self::PERSONAL_FLAG] = false;
 

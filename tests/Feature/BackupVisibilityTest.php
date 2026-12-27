@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -58,7 +59,7 @@ class BackupVisibilityTest extends TestCase
         $path = app(BackupService::class)->export($user);
         $zip = new ZipArchive;
         $zip->open($path);
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
         unlink($path);
 
@@ -227,7 +228,7 @@ class BackupVisibilityTest extends TestCase
         $download = $this->get(route('api.backup.export'))->assertOk();
         $zip = new ZipArchive;
         $zip->open($download->getFile()->getPathname());
-        $this->assertStringContainsString('Erbengemeinschaft', (string) $zip->getFromName('backup.json'));
+        $this->assertStringContainsString('Erbengemeinschaft', BackupJson::text($zip));
         $zip->close();
 
         $upload = new UploadedFile($download->getFile()->getPathname(), 'backup.zip', 'application/zip', null, true);

@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -49,7 +50,7 @@ class LoanBackupAndMigrationTest extends TestCase
         if ($change !== null) {
             $zip = new ZipArchive;
             $zip->open($zipPath);
-            $zip->addFromString('backup.json', json_encode($change(json_decode($zip->getFromName('backup.json'), true))));
+            $zip->addFromString('backup.json', json_encode($change(BackupJson::decode($zip))));
             $zip->close();
         }
 

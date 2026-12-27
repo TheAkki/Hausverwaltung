@@ -402,7 +402,18 @@ Außerdem steht in der Datei `backup.json` unter `app_version`, mit welcher Vers
 
 Der **Admin-Account** kann zusätzlich über **„Alle Einstellungen exportieren“** ein Gesamt-Backup aller Benutzer, Gruppen, Themes, Abrechnungsvorlagen und Kostenkategorien erstellen. Ein solches Gesamt-Backup kann auch nur vom Admin-Account importiert werden; dabei werden die Berechtigungen (Gruppenmitgliedschaften und Rollen) aller Benutzer wiederhergestellt. Das Gesamt-Backup enthält deshalb – anders als ein Benutzer-Backup – die **Passwort-Hashes** (gesalzen, nie die Passwörter selbst): Fehlende Benutzer werden mit ihrem bisherigen Passwort wiederhergestellt, ihre persönliche Gruppe entsteht neu und nimmt die Daten aus dem Backup auf. Bewahre die Datei so sicher auf wie die Datenbank. Ein Konto ohne passenden Hash (z. B. aus einem älteren Backup oder nach einer Änderung des Hash-Verfahrens) bleibt gesperrt, bis über **„Passwort vergessen“** oder `php artisan hv:password <E-Mail-Adresse>` ein neues gesetzt wird.
 
-**Hinweis:** Der Import legt die enthaltenen Gruppen (außer der persönlichen) immer **neu** an, statt bestehende Gruppen zu überschreiben – ein versehentlicher Doppel-Import erzeugt also Duplikate, löscht aber niemals vorhandene Daten.
+### Große Backups, Hinzufügen und Ersetzen
+
+Ein Backup entsteht **im Hintergrund**: Nach einem Klick auf **„Daten exportieren“** erscheint es in der Liste **„Letzte Backups“** mit seinem Fortschritt, und sobald es fertig ist, mit einem Link **„Herunterladen“**. Du kannst die Seite währenddessen verlassen. Nach 24 Stunden löscht die Anwendung die Datei wieder (der Betreiber kann die Frist ändern); mit **„Entfernen“** geht es sofort.
+
+Beim **Import** lädt die Seite das ZIP in Teilen hoch, mit einer Prüfsumme je Teil – so gehen auch Backups von mehreren Gigabyte durch, ohne an eine Upload-Grenze des Webservers zu stoßen. Danach wird es im Hintergrund eingespielt, das Ergebnis steht in der Liste. Wähle dabei, was mit deinen Daten geschehen soll:
+
+- **Hinzufügen** (Standard): Die Gruppen aus dem Backup werden zusätzlich angelegt, nichts Vorhandenes wird gelöscht. Hast du dasselbe Backup schon einmal hinzugefügt, fragt die Seite nach, denn sonst entstünden alle Daten doppelt.
+- **Ersetzen**: Deine eigenen Gruppen aus dem Backup werden auf dessen Stand zurückgesetzt; alles, was du seitdem in ihnen geändert hast, ist danach weg (vorher eine Rückfrage). Gruppen, die nicht im Backup stehen, und Gruppen anderer Besitzer bleiben unverändert. Ersetzen geht nur mit Backups aus dieser Version oder neuer; ältere Backups lassen sich nur hinzufügen.
+
+Spielt der **Admin-Account** ein **Gesamt-Backup** mit „Ersetzen“ ein, wird der ganze Bestand auf den Stand des Backups gesetzt: Konten aus dem Backup bekommen ihr damaliges Passwort zurück (das eigene behält der Admin-Account), Konten, die nicht im Backup stehen, werden gelöscht – nur der Admin-Account bleibt immer.
+
+Auf dem Server selbst geht es auch ohne Browser und ohne Größengrenze: `php artisan backup:export` und `php artisan backup:import` (Anleitung für Docker in `docker/backup/` des Quellcodes).
 
 ### Verschlüsseltes Backup
 
@@ -412,7 +423,7 @@ Bewahre das Passwort sicher auf, etwa in einem Passwortmanager. **Ohne das Passw
 
 Die Anwendung nimmt das Passwort nur über eine HTTPS-Verbindung an oder, wenn du sie direkt auf demselben Rechner aufrufst (`localhost`). Ohne HTTPS im Heimnetz schaltet der Betreiber das mit `BACKUP_ENCRYPTION_REQUIRE_HTTPS=false` frei.
 
-Automatisch, etwa jede Nacht per Cronjob, erstellt der Betreiber verschlüsselte Backups über die REST-API: `GET /api/backup?encryption=aes-256` bzw. `GET /api/backup/full?encryption=aes-256`, das Passwort im Header `X-Backup-Password`. Ein fertiges Skript mit Anleitung liegt in `docker/backup/` des Quellcodes; Token und Passwort erscheinen dabei weder in der Prozessliste noch in Protokollen.
+Automatisch, etwa jede Nacht per Cronjob, erstellt der Betreiber verschlüsselte Backups über die REST-API: `POST /api/backup/exports?encryption=aes-256` startet es, das Passwort steht im Header `X-Backup-Password`; ist es fertig, liefert `GET /api/backup/exports/{id}/download` die Datei. Ein fertiges Skript mit Anleitung liegt in `docker/backup/` des Quellcodes; Token und Passwort erscheinen dabei weder in der Prozessliste noch in Protokollen.
 
 ## Version der Anwendung
 

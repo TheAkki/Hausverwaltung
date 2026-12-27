@@ -62,6 +62,16 @@ final class OrphanedFiles
     }
 
     /**
+     * Die gemerkten Pfade verwerfen, z. B. nachdem eine Transaktion mit Löschungen
+     * zurückgenommen wurde – sonst gälte der alte Stand im selben Prozess (Queue-Worker)
+     * beim nächsten Aufräumen weiter.
+     */
+    public static function forget(): void
+    {
+        app()->forgetInstance(self::SNAPSHOT);
+    }
+
+    /**
      * Nach dem Löschen: Aufräumen nach dem Festschreiben vormerken (ohne offene
      * Transaktion sofort). Mehrere Löschungen in einer Transaktion räumen einmal auf –
      * das erste Aufräumen verbraucht die gemerkten Pfade.

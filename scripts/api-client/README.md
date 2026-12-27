@@ -308,6 +308,22 @@ Zum Herunterladen braucht der Token die Berechtigung **Export**, zum Einspielen
 **Schreiben**. Eine vorhandene Datei bleibt erhalten, außer mit `--ueberschreiben`.
 Unverschlüsselt speichert das Script nur mit `--ohne-verschluesselung`.
 
+Der Server erstellt das Backup im Hintergrund; das Script wartet, bis es fertig ist
+(höchstens `--max-zeit` Sekunden, Standard 21600), lädt es herunter und löscht es danach
+auf dem Server. Beim Einspielen lädt es das ZIP in Teilen mit Prüfsumme hoch (ein Teil
+wird nach einem Netzfehler noch einmal gesendet) und wartet auf das Ergebnis:
+
+```bash
+python3 backup_einspielen.py backup.zip --ersetzen   # eigene Gruppen aus dem Backup ersetzen (mit Rückfrage)
+python3 backup_einspielen.py backup.zip --ersetzen --ja   # ohne Rückfrage, z. B. in einem Skript
+python3 backup_einspielen.py backup.zip --erneut     # dasselbe Backup noch einmal hinzufügen
+```
+
+Ohne `--ersetzen` fügt der Import hinzu. Ein schon einmal hinzugefügtes Backup lehnt der
+Server ab (alle Daten entstünden doppelt); am Terminal fragt das Script dann nach, sonst
+braucht es `--erneut`. Ein älterer Server ohne diese Endpunkte bekommt das Backup wie
+früher in einem Stück (dort nur Hinzufügen).
+
 **Das Backup-Passwort** nimmt das Script nie von der Kommandozeile (dort stünde es in
 `ps` und in der Shell-History). Es kommt aus der ersten dieser Quellen:
 

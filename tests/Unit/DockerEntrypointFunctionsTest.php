@@ -84,6 +84,8 @@ class DockerEntrypointFunctionsTest extends TestCase
                 'DB_PASSWORD' => false,
                 'DB_PORT' => false,
                 'DB_WAIT_TIMEOUT' => false,
+                'BACKUP_DIRECTORY' => false,
+                'BACKUP_QUEUE' => false,
             ],
         );
         $process->run();
@@ -198,6 +200,94 @@ class DockerEntrypointFunctionsTest extends TestCase
         foreach (['client_body', 'fastcgi', 'proxy', 'scgi', 'uwsgi'] as $subdir) {
             $this->assertDirectoryExists($this->work.'/nginx/'.$subdir);
         }
+    }
+
+    // --- Backups ---------------------------------------------------------------
+
+    // KI-generiert
+    public function test_backups_get_their_directories_the_download_location_and_the_worker(): void
+    {
+        $output = $this->assertSucceeds($this->probe('prepare_backups; echo "worker=$HV_BACKUP_WORKER"'));
+
+        $directory = $this->work.'/app/storage/app/private/backups';
+        foreach (['exports', 'uploads', 'work'] as $subdir) {
+            $this->assertDirectoryExists($directory.'/'.$subdir);
+            $this->assertSame(0700, fileperms($directory.'/'.$subdir) & 0777);
+        }
+        $this->assertSame(
+            "location /_backup-downloads/ {\n    internal;\n    alias {$directory}/exports/;\n}\n",
+            file_get_contents($this->work.'/nginx/backup-downloads.conf'),
+        );
+        $this->assertSame('worker=true', $output);
+        $this->assertStringContainsString("'sendfile_prefix' => '/_backup-downloads/'", (string) file_get_contents(__DIR__.'/../../config/backup.php'));
+    }
+
+    // KI-generiert
+    public function test_an_own_backup_directory_is_used(): void
+    {
+        $directory = $this->work.'/eigene-backups/';
+
+        $this->assertSucceeds($this->probe('prepare_backups', ['BACKUP_DIRECTORY' => $directory]));
+
+        $this->assertDirectoryExists($directory.'exports');
+        $this->assertStringContainsString('alias '.$this->work.'/eigene-backups/exports/;', (string) file_get_contents($this->work.'/nginx/backup-downloads.conf'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function backupQueueSwitches(): array
+    {
+        return [
+            'false' => ['false', 'false'],
+            'Off' => ['Off', 'false'],
+            '0' => ['0', 'false'],
+            'yes' => ['yes', 'true'],
+            '1' => ['1', 'true'],
+        ];
+    }
+
+    // KI-generiert
+    #[DataProvider('backupQueueSwitches')]
+    public function test_the_backup_queue_switches_the_worker(string $value, string $expected): void
+    {
+        $output = $this->assertSucceeds($this->probe('prepare_backups; echo "$HV_BACKUP_WORKER"', ['BACKUP_QUEUE' => $value]));
+
+        $this->assertSame($expected, $output);
+    }
+
+    // KI-generiert
+    public function test_an_unknown_backup_queue_value_stops_the_start(): void
+    {
+        $this->assertFailsWith($this->probe('prepare_backups', ['BACKUP_QUEUE' => 'vielleicht']), 'BACKUP_QUEUE muss true oder false sein');
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidBackupDirectories(): array
+    {
+        return [
+            'relativ' => ['backups'],
+            'Leerzeichen' => ['/var/meine backups'],
+            'Semikolon' => ['/var/backups;'],
+            'nach oben' => ['/var/www/../backups'],
+        ];
+    }
+
+    // KI-generiert
+    #[DataProvider('invalidBackupDirectories')]
+    public function test_an_unusable_backup_directory_stops_the_start(string $directory): void
+    {
+        $this->assertFailsWith($this->probe('prepare_backups', ['BACKUP_DIRECTORY' => $directory]), 'BACKUP_DIRECTORY muss ein absoluter Pfad');
+    }
+
+    // KI-generiert
+    public function test_the_entrypoint_prepares_the_backups_after_the_storage(): void
+    {
+        $entrypoint = (string) file_get_contents(dirname(self::FUNCTIONS_FILE).'/entrypoint.sh');
+
+        $this->assertMatchesRegularExpression('/^prepare_storage\nprepare_backups$/m', $entrypoint);
     }
 
     // --- Benutzer und Speicher -------------------------------------------------

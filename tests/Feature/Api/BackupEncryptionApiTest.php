@@ -15,6 +15,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -77,7 +78,7 @@ class BackupEncryptionApiTest extends TestCase
         $this->assertSame(ZipArchive::EM_AES_256, $zip->statName(BackupService::DATA_ENTRY)['encryption_method']);
         $this->assertFalse($zip->getFromName(BackupService::DATA_ENTRY));
         $zip->setPassword(self::PASSWORD);
-        $data = json_decode((string) $zip->getFromName(BackupService::DATA_ENTRY), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
         $this->assertSame('MG', $data['groups'][0]['management_groups'][0]['description']);
     }
@@ -117,7 +118,7 @@ class BackupEncryptionApiTest extends TestCase
 
         $zip = $this->zipOf($response);
         $zip->setPassword(self::PASSWORD);
-        $this->assertSame('full', json_decode((string) $zip->getFromName(BackupService::DATA_ENTRY), true)['type']);
+        $this->assertSame('full', BackupJson::decode($zip)['type']);
         $zip->close();
     }
 

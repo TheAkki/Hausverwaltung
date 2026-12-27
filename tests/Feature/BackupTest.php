@@ -22,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -137,7 +138,7 @@ class BackupTest extends TestCase
 
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($response->getFile()->getPathname()));
-        $json = json_decode((string) $zip->getFromName('backup.json'), true);
+        $json = BackupJson::decode($zip);
 
         $this->assertSame(BackupService::FORMAT, $json['format']);
         $this->assertSame('user', $json['type']);
@@ -314,7 +315,7 @@ class BackupTest extends TestCase
 
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($response->getFile()->getPathname()));
-        $json = json_decode((string) $zip->getFromName('backup.json'), true);
+        $json = BackupJson::decode($zip);
         $zip->close();
 
         $this->assertSame('full', $json['type']);
@@ -478,12 +479,13 @@ class BackupTest extends TestCase
         $response->assertOk();
         $response->assertSee(__('Daten exportieren'));
         $response->assertSee(route('backup.import'), false);
+        $response->assertSee(route('backup.exports.store'), false);
         // Der Gesamt-Export ist normalen Benutzern nicht sichtbar …
-        $response->assertDontSee(route('backup.export-full'), false);
+        $response->assertDontSee('name="full"', false);
 
         // … dem Administrator aber schon.
         $admin = User::factory()->create(['email' => config('app.admin_email')]);
         $this->actingAs($admin)->get(route('profile.edit'))
-            ->assertSee(route('backup.export-full'), false);
+            ->assertSee('name="full"', false);
     }
 }

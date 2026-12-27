@@ -28,6 +28,7 @@ use Database\Seeders\BillingTemplateSeeder;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -270,7 +271,7 @@ class BillingBalanceTest extends TestCase
         $zipPath = app(BackupService::class)->export($this->user->fresh());
         $zip = new ZipArchive;
         $zip->open($zipPath);
-        $data = json_decode((string) $zip->getFromName(BackupService::DATA_ENTRY), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         $exported = $data['groups'][0]['management_groups'][0]['management_units'][0]['rental_units'][0]['leases'][0]['special_advance_payments'];
@@ -302,7 +303,7 @@ class BillingBalanceTest extends TestCase
         $zipPath = app(BackupService::class)->export($this->user->fresh());
         $zip = new ZipArchive;
         $zip->open($zipPath);
-        $data = json_decode((string) $zip->getFromName(BackupService::DATA_ENTRY), true);
+        $data = BackupJson::decode($zip);
         unset($data['groups'][0]['management_groups'][0]['management_units'][0]['rental_units'][0]['leases'][0]['special_advance_payments']);
         $data['groups'][0]['personal'] = false;
         $zip->addFromString(BackupService::DATA_ENTRY, json_encode($data));

@@ -17,9 +17,16 @@
 #                          der Aufruf bleibt auf diesem Rechner, das Zertifikat passt trotzdem
 #                          (optional). Der Port kommt aus HV_BACKUP_URL – bei https:// 443 (Apache)
 #   HV_BACKUP_KEEP_DAYS    Backups löschen, die älter sind; 0 = nie (Standard: 30)
-#   HV_BACKUP_MAX_TIME     Abbruch nach so vielen Sekunden (Standard: 900)
+#   HV_BACKUP_MAX_TIME     Abbruch nach so vielen Sekunden, Warten und Download zusammen
+#                          (Standard: 21600 wie BACKUP_MAX_RUNTIME der Anwendung)
+#   HV_BACKUP_POLL_SECONDS Abstand der Abfragen, ob das Backup fertig ist (Standard: 5)
 #   HV_BACKUP_ALLOW_HTTP   true erlaubt http:// – nur zusammen mit
 #                          BACKUP_ENCRYPTION_REQUIRE_HTTPS=false in der .env der Anwendung
+#
+# Ablauf (Konzept.md "#### Hintergrund-Läufe"): Export starten (POST /backup/exports),
+# warten, bis er fertig ist (GET /backup/runs/{id}), herunterladen, prüfen, unter
+# seinem Namen ablegen und auf dem Server löschen. Ein älterer Server ohne diese
+# Endpunkte (404/405) liefert das Backup wie früher direkt (GET /backup[/full]).
 #
 # Ausgabe nur im Fehlerfall (für die Cron-Mail); Exit-Code 0 bei Erfolg.
 
@@ -31,10 +38,18 @@ CREDENTIAL_NAME=backup.curl
 DEFAULT_DIR=/var/backups/hausverwaltung
 DEFAULT_TYPE=full
 DEFAULT_KEEP_DAYS=30
-DEFAULT_MAX_TIME=900
+DEFAULT_MAX_TIME=21600
+DEFAULT_POLL_SECONDS=5
+# Höchstdauer einer einzelnen Abfrage (Start, Stand, Löschen) in Sekunden
+REQUEST_MAX_TIME=60
 ENCRYPTION=aes-256
 FILE_PREFIX=hausverwaltung
 HTTP_OK=200
+HTTP_ACCEPTED=202
+# Antworten eines Servers ohne Hintergrund-Läufe
+LEGACY_STATUSES='404 405'
+# Kennung eines Laufs (UUID); geht in die Adresse, deshalb streng geprüft
+RUN_ID_PATTERN='^[0-9a-f-]{36}$'
 ERROR_BODY_BYTES=500
 ZIP_MAGIC=504b0304
 # Platzhalter aus backup.curl.example, die ersetzt sein müssen
@@ -105,12 +120,79 @@ protocols_for() {
     esac
 }
 
+# Endpunkt des direkten Downloads (ältere Server) zum Typ.
 endpoint_for() {
     case "$1" in
         full) echo '/backup/full' ;;
         user) echo '/backup' ;;
         *) fail "$EXIT_CONFIG" "HV_BACKUP_TYPE muss full oder user sein: $1" ;;
     esac
+}
+
+# Wert eines Textfelds aus der JSON-Antwort der API (erstes Vorkommen).
+json_field() {
+    sed -n 's/.*"'"$1"'":"\([^"]*\)".*/\1/p' "$2" | head -n 1
+}
+
+# Eine Anfrage an die API; die Antwort steht danach in $answer, der Status wird
+# ausgegeben. Weitere Argumente gehen an curl.
+api() {
+    request_max_time=$1
+    shift
+    curl --silent --show-error --proto "$protocols" --max-time "$request_max_time" \
+        --config "$config" --header 'Accept: application/json' ${resolve:+--resolve} ${resolve:+"$resolve"} \
+        --output "$answer" --write-out '%{http_code}' "$@" \
+        || fail "$EXIT_DOWNLOAD" "Anfrage an die API fehlgeschlagen (curl)"
+}
+
+api_error() {
+    message=$(head -c "$ERROR_BODY_BYTES" "$answer" 2>/dev/null || true)
+    fail "$EXIT_DOWNLOAD" "API antwortet mit HTTP $1: $message"
+}
+
+# Startet den Export und gibt die Kennung des Laufs aus; "legacy", wenn der Server
+# keine Hintergrund-Läufe kennt.
+start_export() {
+    [ "$type" = full ] && full=true || full=false
+    status=$(api "$REQUEST_MAX_TIME" --request POST --header 'Content-Type: application/json' \
+        --data "{\"full\":$full}" "$url/backup/exports?encryption=$ENCRYPTION")
+    case " $LEGACY_STATUSES " in
+        *" $status "*) echo legacy; return 0 ;;
+    esac
+    [ "$status" = "$HTTP_ACCEPTED" ] || api_error "$status"
+    id=$(json_field id "$answer")
+    printf '%s' "$id" | grep -Eq "$RUN_ID_PATTERN" || fail "$EXIT_DOWNLOAD" "API nennt keinen gültigen Backup-Lauf"
+    echo "$id"
+}
+
+# Wartet, bis der Lauf fertig ist; bricht bei einem Fehler oder nach max_time ab.
+wait_for_run() {
+    id=$1
+    while :; do
+        status=$(api "$REQUEST_MAX_TIME" "$url/backup/runs/$id")
+        [ "$status" = "$HTTP_OK" ] || api_error "$status"
+        case "$(json_field status "$answer")" in
+            done) return 0 ;;
+            failed) fail "$EXIT_DOWNLOAD" "Backup fehlgeschlagen: $(json_field message "$answer")" ;;
+        esac
+        [ $(($(date +%s) - started)) -lt "$max_time" ] \
+            || fail "$EXIT_DOWNLOAD" "Zeitüberschreitung: Das Backup ist nach $max_time Sekunden nicht fertig (läuft der Backup-Worker?)"
+        sleep "$poll_seconds"
+    done
+}
+
+# Lädt das Archiv nach $part; $1 ist die Adresse.
+download() {
+    remaining=$((max_time - ($(date +%s) - started)))
+    [ "$remaining" -gt 0 ] || remaining=1
+    status=$(curl --silent --show-error --proto "$protocols" --max-time "$remaining" \
+        --config "$config" --header 'Accept: application/json' ${resolve:+--resolve} ${resolve:+"$resolve"} \
+        --output "$part" --write-out '%{http_code}' "$1") \
+        || fail "$EXIT_DOWNLOAD" "Download fehlgeschlagen (curl)"
+    if [ "$status" != "$HTTP_OK" ]; then
+        cp "$part" "$answer" 2>/dev/null || true
+        api_error "$status"
+    fi
 }
 
 # --resolve host:port:adresse aus der URL, damit der Aufruf den Rechner nicht verlässt.
@@ -166,40 +248,45 @@ main() {
     type=${HV_BACKUP_TYPE:-$DEFAULT_TYPE}
     keep_days=${HV_BACKUP_KEEP_DAYS:-$DEFAULT_KEEP_DAYS}
     max_time=${HV_BACKUP_MAX_TIME:-$DEFAULT_MAX_TIME}
+    poll_seconds=${HV_BACKUP_POLL_SECONDS:-$DEFAULT_POLL_SECONDS}
     is_number "$keep_days" || fail "$EXIT_CONFIG" "HV_BACKUP_KEEP_DAYS muss eine Zahl sein: $keep_days"
-    is_number "$max_time" || fail "$EXIT_CONFIG" "HV_BACKUP_MAX_TIME muss eine Zahl sein: $max_time"
+    is_number "$max_time" && [ "$max_time" -gt 0 ] || fail "$EXIT_CONFIG" "HV_BACKUP_MAX_TIME muss eine Zahl über 0 sein: $max_time"
+    is_number "$poll_seconds" || fail "$EXIT_CONFIG" "HV_BACKUP_POLL_SECONDS muss eine Zahl sein: $poll_seconds"
 
     protocols=$(protocols_for "$url")
-    endpoint=$(endpoint_for "$type")
+    legacy_endpoint=$(endpoint_for "$type")
     config=$(curl_config_path)
     check_curl_config "$config"
 
-    set --
+    resolve=
     if [ -n "${HV_BACKUP_RESOLVE:-}" ]; then
         resolve=$(resolve_option "$url" "$HV_BACKUP_RESOLVE")
-        set -- --resolve "$resolve"
     fi
 
     mkdir -p "$dir"
     [ -w "$dir" ] || fail "$EXIT_CONFIG" "Zielverzeichnis nicht beschreibbar: $dir"
 
     part="$dir/.$FILE_PREFIX-$$.part"
-    trap 'rm -f "$part"' EXIT
+    answer="$dir/.$FILE_PREFIX-$$.answer"
+    trap 'rm -f "$part" "$answer"' EXIT
     trap 'exit 1' INT TERM
+    started=$(date +%s)
 
-    status=$(curl --silent --show-error --proto "$protocols" --max-time "$max_time" \
-        --config "$config" --header 'Accept: application/json' "$@" \
-        --output "$part" --write-out '%{http_code}' \
-        "$url$endpoint?encryption=$ENCRYPTION") \
-        || fail "$EXIT_DOWNLOAD" "Download fehlgeschlagen (curl)"
-
-    if [ "$status" != "$HTTP_OK" ]; then
-        message=$(head -c "$ERROR_BODY_BYTES" "$part" 2>/dev/null || true)
-        fail "$EXIT_DOWNLOAD" "API antwortet mit HTTP $status: $message"
+    id=$(start_export)
+    if [ "$id" = legacy ]; then
+        download "$url$legacy_endpoint?encryption=$ENCRYPTION"
+    else
+        wait_for_run "$id"
+        download "$url/backup/exports/$id/download"
     fi
 
     check_archive "$part"
     mv "$part" "$dir/$FILE_PREFIX-$type-$(date +%Y-%m-%d_%H%M%S).zip"
+    # Die Kopie auf dem Server wird nicht mehr gebraucht (sonst löscht sie die Anwendung
+    # nach BACKUP_DOWNLOAD_TTL_HOURS selbst).
+    if [ "$id" != legacy ]; then
+        (api "$REQUEST_MAX_TIME" --request DELETE "$url/backup/exports/$id") > /dev/null 2>&1 || true
+    fi
     remove_old_backups "$dir" "$keep_days"
 }
 

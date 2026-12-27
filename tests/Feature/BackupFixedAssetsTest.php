@@ -10,6 +10,7 @@ use App\Models\InvoiceIssuer;
 use App\Models\ManagementGroup;
 use App\Services\BackupService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BackupJson;
 use Tests\Feature\Accounts\AccountFixtures;
 use Tests\TestCase;
 use ZipArchive;
@@ -40,7 +41,7 @@ class BackupFixedAssetsTest extends TestCase
         if ($change !== null) {
             $zip = new ZipArchive;
             $zip->open($zipPath);
-            $zip->addFromString(BackupService::DATA_ENTRY, json_encode($change(json_decode($zip->getFromName(BackupService::DATA_ENTRY), true))));
+            $zip->addFromString(BackupService::DATA_ENTRY, json_encode($change(BackupJson::decode($zip))));
             $zip->close();
         }
 
@@ -104,9 +105,10 @@ class BackupFixedAssetsTest extends TestCase
     }
 
     // KI-generiert
-    public function test_the_backup_version_is_eight(): void
+    public function test_the_backup_version_is_at_least_eight(): void
     {
-        $this->assertSame(8, BackupService::VERSION);
+        // Anlagegüter kamen mit Version 8; Version 9 lagert die Verwaltungsgruppen aus.
+        $this->assertGreaterThanOrEqual(8, BackupService::VERSION);
     }
 
     // KI-generiert

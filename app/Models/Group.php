@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 /**
  * A user group (Nutzergruppe) owned by a User, with members attached via a role-carrying pivot.
@@ -16,6 +17,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Group extends Model
 {
     use HasFactory;
+
+    /**
+     * Jede Gruppe bekommt beim Anlegen eine dauerhafte Kennung (uuid), die mit ins
+     * Backup geht (Konzept.md "#### Hinzufügen oder Ersetzen"). Sie ist nicht
+     * massenweise zuweisbar; nur der Backup-Import übernimmt eine aus dem Backup.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Group $group) {
+            $group->uuid ??= (string) Str::uuid();
+        });
+    }
 
     /**
      * @return BelongsTo<User, $this>

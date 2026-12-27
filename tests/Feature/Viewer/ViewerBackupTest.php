@@ -10,6 +10,7 @@ use App\Models\ManagementGroup;
 use App\Models\User;
 use App\Services\BackupService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -118,7 +119,7 @@ class ViewerBackupTest extends TestCase
         $path = app(BackupService::class)->exportFull(User::factory()->create(['email' => self::ADMIN_EMAIL]));
         $zip = new ZipArchive;
         $zip->open($path);
-        $data = json_decode((string) $zip->getFromName('backup.json'), true);
+        $data = BackupJson::decode($zip);
         $zip->close();
 
         $members = collect($data['groups'])->firstWhere('name', 'Gemeinsam')['members'];

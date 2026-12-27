@@ -11,6 +11,7 @@ use App\Support\FileStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BackupJson;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -42,7 +43,7 @@ class BackupAppVersionTest extends TestCase
     {
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($zipPath));
-        $json = json_decode((string) $zip->getFromName(BackupService::DATA_ENTRY), true);
+        $json = BackupJson::decode($zip);
         $zip->close();
         unlink($zipPath);
 
