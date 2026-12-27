@@ -58,6 +58,12 @@ services:
       # kann "php artisan backup:export --output=/backups/…" in ein eingebundenes
       # Verzeichnis schreiben (beschreibbar für UID 33):
       # - ./backups:/backups
+      # Arbeitsverzeichnis für große Backups auf einer anderen Platte (z. B. beim
+      # Raspberry Pi statt auf der SD-Karte): Upload, Auspacken und Export brauchen
+      # zeitweise ein Mehrfaches der Backup-Größe. Dazu in der .env
+      # BACKUP_DIRECTORY=/backup-work setzen; das Host-Verzeichnis muss UID 33
+      # gehören (docker/README.md, „Backups auf einer eigenen Platte“):
+      # - /mnt/platte/hv-backups:/backup-work
     # Passwort für verschlüsselte Backups als Datei, nie in der .env:
     # "php artisan backup:export --password-file=/run/secrets/hv_backup_password"
     # secrets:

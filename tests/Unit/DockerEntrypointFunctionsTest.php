@@ -283,6 +283,35 @@ class DockerEntrypointFunctionsTest extends TestCase
     }
 
     // KI-generiert
+    public function test_an_unwritable_backup_directory_stops_the_start_with_a_hint(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root darf in jedes Verzeichnis schreiben.');
+        }
+        $directory = $this->work.'/eingebunden';
+        mkdir($directory, 0500);
+
+        try {
+            $result = $this->probe('prepare_backups', ['BACKUP_DIRECTORY' => $directory]);
+        } finally {
+            chmod($directory, 0700);
+        }
+
+        $this->assertFailsWith($result, $directory.' ist nicht beschreibbar.');
+        $this->assertFailsWith($result, 'braucht ein eingebundenes Verzeichnis, das UID 33 gehört');
+    }
+
+    // KI-generiert
+    public function test_the_compose_template_and_the_env_example_name_the_same_backup_directory(): void
+    {
+        $compose = (string) file_get_contents(dirname(self::FUNCTIONS_FILE, 2).'/docker-compose.yml');
+        $env = (string) file_get_contents(dirname(self::FUNCTIONS_FILE, 2).'/.env.docker.example');
+
+        $this->assertStringContainsString('# - /mnt/platte/hv-backups:/backup-work', $compose);
+        $this->assertStringContainsString('# BACKUP_DIRECTORY=/backup-work', $env);
+    }
+
+    // KI-generiert
     public function test_the_entrypoint_prepares_the_backups_after_the_storage(): void
     {
         $entrypoint = (string) file_get_contents(dirname(self::FUNCTIONS_FILE).'/entrypoint.sh');

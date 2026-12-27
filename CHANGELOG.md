@@ -22,6 +22,8 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   `backup:cleanup` und `backup:work`. REST-API: `/api/backup/exports`, `/api/backup/uploads`,
   `/api/backup/runs`; Cron-Skript und Python-Client nutzen sie (ältere Server weiter
   direkt). Backup-Format 9; ältere Backups lassen sich weiter einspielen (nur hinzufügen).
+  Das Arbeitsverzeichnis kann auf eine eigene Platte (`BACKUP_DIRECTORY`, Vorlage
+  `/backup-work` in `docker-compose.yml`, z. B. beim Raspberry Pi statt der SD-Karte).
 - **Version der Anwendung sichtbar:** Nach dem Anmelden steht unten auf jeder Seite die
   Version mit Bauzeitpunkt; das Profil hat einen Abschnitt „Über“ mit Versionskennung,
   Commit, Lizenz und Link zum Quellcode (`HV_SOURCE_URL`). Backups tragen die Version als

@@ -43,6 +43,7 @@ BACKUP_DOWNLOAD_FILE_NAME=backup-downloads.conf
 BACKUP_DOWNLOAD_PREFIX=/_backup-downloads/
 # Ohne root und ohne Leerzeichen o. Ä.: der Pfad landet in der nginx-Konfiguration.
 BACKUP_DIRECTORY_PATTERN='^/[A-Za-z0-9._/-]*$'
+BACKUP_DIRECTORY_HINT="Ein BACKUP_DIRECTORY außerhalb von storage braucht ein eingebundenes Verzeichnis, das UID 33 gehört (docker/README.md, „Backups auf einer eigenen Platte“)."
 # Versionszeile beim Start: Produktname wie in config/about.php, Version aus der Datei
 # VERSION (vom Build gesetzt, siehe Dockerfile ARG APP_VERSION). Erlaubte Zeichen und
 # Länge wie in App\Support\AppVersion.
@@ -127,9 +128,9 @@ prepare_backups() {
     printf '%s' "$backup_directory" | grep -Eq "$BACKUP_DIRECTORY_PATTERN" && ! printf '%s' "$backup_directory" | grep -q '\.\.' \
         || fail "BACKUP_DIRECTORY muss ein absoluter Pfad aus Buchstaben, Ziffern, . _ - / sein (ist: $backup_directory)."
     for subdir in $BACKUP_SUBDIRS; do
-        mkdir -p "$backup_directory/$subdir" || fail "$backup_directory ist nicht beschreibbar."
+        mkdir -p "$backup_directory/$subdir" || fail "$backup_directory ist nicht beschreibbar. $BACKUP_DIRECTORY_HINT"
     done
-    chmod 700 "$backup_directory" "$backup_directory"/* || fail "$backup_directory ist nicht beschreibbar."
+    chmod 700 "$backup_directory" "$backup_directory"/* || fail "$backup_directory ist nicht beschreibbar. $BACKUP_DIRECTORY_HINT"
     mkdir -p "$NGINX_RUNTIME_DIR"
     printf 'location %s {\n    internal;\n    alias %s/exports/;\n}\n' "$BACKUP_DOWNLOAD_PREFIX" "${backup_directory%/}" \
         > "$NGINX_RUNTIME_DIR/$BACKUP_DOWNLOAD_FILE_NAME"

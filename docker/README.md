@@ -279,6 +279,33 @@ dann laufen Backups in der Anfrage selbst und eignen sich nur für kleine Datenm
 `database.sqlite-wal` kopieren, oder den Container vorher anhalten. Ohne das `storage`-Volume (und damit ohne Schlüssel)
 lassen sich verschlüsselte Daten nicht mehr lesen.
 
+### Backups auf einer eigenen Platte
+
+Hochgeladene und erzeugte Backups liegen standardmäßig im `storage`-Volume
+(`storage/app/private/backups`). Während eines Imports oder Exports braucht die Anwendung
+zeitweise ein Mehrfaches der Backup-Größe; bei großen Backups (bis `BACKUP_MAX_MB`,
+Standard 8 GB) oder wenig Platz, z. B. auf der SD-Karte eines Raspberry Pi, gehört das
+Arbeitsverzeichnis deshalb auf eine größere Platte:
+
+1. Verzeichnis auf dem Host anlegen, das dem Benutzer `www-data` im Container (UID 33)
+   gehört:
+
+   ```bash
+   sudo install -d -o 33 -g 33 -m 700 /mnt/platte/hv-backups
+   ```
+
+2. In `docker-compose.yml` beim Dienst `app` unter `volumes` die Vorlage
+   `- /mnt/platte/hv-backups:/backup-work` einkommentieren (Host-Pfad anpassen).
+3. In der `.env` `BACKUP_DIRECTORY=/backup-work` setzen und
+   `docker compose up -d` ausführen.
+
+Der Container ist schreibgeschützt (`read_only`): Ein `BACKUP_DIRECTORY` ohne
+eingebundenes Verzeichnis oder ein Verzeichnis ohne Schreibrecht für UID 33 bricht den
+Start mit einer Fehlermeldung ab. Die Anwendung verwaltet die Unterordner `exports`,
+`uploads` und `work` selbst und räumt dort auf – eigene Dateien nicht hineinlegen. Für
+Backups, die `php artisan backup:export --output=…` dauerhaft ablegen soll, ist die
+getrennte Vorlage `./backups:/backups` gedacht.
+
 ## Sicherheit
 
 - **Ohne root:** nginx, PHP-FPM und alle Befehle (auch `docker compose exec`) laufen als
