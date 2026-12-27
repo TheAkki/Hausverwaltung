@@ -25,11 +25,15 @@ class BackupEncryptionWebTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
     private const PASSWORD = 'ein-langes-test-passwort-123';
 
     protected function setUp(): void
     {
         parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
         Storage::fake(FileStorage::diskName());
     }
 
@@ -96,7 +100,7 @@ class BackupEncryptionWebTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user)->post(route('backup.export-full.submit'), $this->exportForm())->assertForbidden();
 
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         $response = $this->actingAs($admin)->post(route('backup.export-full.submit'), $this->exportForm())->assertOk();
 
         $this->assertSame('full', $this->backupData($response, self::PASSWORD)['type']);

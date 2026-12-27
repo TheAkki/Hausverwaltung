@@ -14,11 +14,20 @@ class UserGroupControllerTest extends TestCase
 {
     use CreatesApiFixtures, RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
+    }
+
     private const PASSWORD = 'Sicheres-Passwort-1';
 
     private function apiAdministrator(): User
     {
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         Sanctum::actingAs($admin, ['*']);
 
         return $admin;

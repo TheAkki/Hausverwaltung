@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\GroupRole;
 use App\Observers\UserObserver;
+use App\Services\AdministratorAccount;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -135,11 +136,12 @@ class User extends Authenticatable
     /**
      * Whether this user is the Administrator account (ADMIN_EMAIL, see
      * AdministratorAccount), which may additionally export/import ALL settings
-     * (Backup-Konzept), not just its own data.
+     * (Backup-Konzept), not just its own data. Without a configured ADMIN_EMAIL
+     * nobody is the Administrator, not even an account with an empty address.
      */
     public function isAdministrator(): bool
     {
-        return $this->email === strtolower((string) config('app.admin_email'));
+        return app(AdministratorAccount::class)->isAdministratorEmail($this->email);
     }
 
     /**

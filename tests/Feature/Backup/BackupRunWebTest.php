@@ -16,11 +16,15 @@ class BackupRunWebTest extends TestCase
 {
     use BackupRunFixtures, RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
     private const PASSWORD = 'ein-langes-backup-passwort';
 
     protected function setUp(): void
     {
         parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
         $this->setUpBackupRuns();
     }
 
@@ -100,7 +104,7 @@ class BackupRunWebTest extends TestCase
 
         $this->actingAs($user)->post(route('backup.exports.store'), ['full' => '1'])->assertForbidden();
 
-        $admin = User::factory()->create(['email' => strtolower((string) config('app.admin_email'))]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         $this->actingAs($admin)->postJson(route('backup.exports.store'), ['full' => true])
             ->assertAccepted()
             ->assertJsonPath('data.full', true);

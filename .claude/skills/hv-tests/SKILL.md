@@ -18,7 +18,13 @@ darf „grün“ gemeldet werden. Alle Befehle im Projektverzeichnis
 | Python-Tests | `cd scripts/api-client && python3 -m unittest discover -s tests -t .` | Sekunden |
 | Python-Linter | `cd scripts/api-client && python3 -m flake8 .` | Sekunden |
 
-Optional wie in der CI (brauchen Netz): `composer audit --locked`, `npm audit --omit=dev`.
+**Pflicht wie in der CI** (braucht Netz): die Audits `composer audit --locked` und
+`npm audit --omit=dev` – die CI bricht daran vor allen Tests ab, und neue
+Sicherheitsmeldungen erscheinen täglich. Am einfachsten mit
+`.claude/skills/hv-buildumgebung/scripts/audit-fix.sh` (mit `--beheben` werden nur
+die betroffenen Pakete angehoben; Details im Skill `hv-buildumgebung`). Ob ein Stand
+auf einem frischen Checkout wie in der CI grün ist (ohne eigene `.env`), prüft
+`.claude/skills/hv-buildumgebung/scripts/ci-build.sh`.
 
 ## 1. Code-Stil (Pint)
 

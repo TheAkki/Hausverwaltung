@@ -12,6 +12,15 @@ class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
+    }
+
     private const PASSWORD = 'Sicheres-Passwort-1';
 
     /**
@@ -126,7 +135,7 @@ class RegistrationTest extends TestCase
     public function test_the_administrator_can_still_create_users_on_the_web_when_disabled(): void
     {
         $this->disableRegistration();
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
 
         $this->actingAs($admin)
             ->post(route('users.store'), $this->registrationData('neu@example.com'))
@@ -139,7 +148,7 @@ class RegistrationTest extends TestCase
     public function test_the_administrator_can_still_create_users_via_the_api_when_disabled(): void
     {
         $this->disableRegistration();
-        Sanctum::actingAs(User::factory()->create(['email' => config('app.admin_email')]), ['*']);
+        Sanctum::actingAs(User::factory()->create(['email' => self::ADMIN_EMAIL]), ['*']);
 
         $this->postJson(route('api.users.store'), $this->registrationData('api@example.com'))->assertCreated();
 

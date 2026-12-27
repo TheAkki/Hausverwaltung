@@ -141,4 +141,27 @@ class AdministratorEmailReservedTest extends TestCase
             'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
         ])->assertSessionHasErrors(['email' => 'This email address is reserved for the administrator.']);
     }
+
+    // KI-generiert
+    public function test_without_a_configured_admin_email_nobody_is_the_administrator(): void
+    {
+        config(['app.admin_email' => '']);
+        $withoutEmail = User::factory()->create(['email' => '']);
+
+        $this->assertFalse($withoutEmail->isAdministrator());
+        $this->assertFalse(User::factory()->create()->isAdministrator());
+
+        config(['app.admin_email' => '   ']);
+        $this->assertFalse($withoutEmail->isAdministrator());
+    }
+
+    // KI-generiert
+    public function test_the_configured_admin_email_matches_regardless_of_case_and_spaces(): void
+    {
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
+
+        config(['app.admin_email' => '  '.strtoupper(self::ADMIN_EMAIL).' ']);
+
+        $this->assertTrue($admin->isAdministrator());
+    }
 }

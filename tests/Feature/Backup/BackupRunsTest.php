@@ -22,15 +22,19 @@ class BackupRunsTest extends TestCase
 {
     use BackupRunFixtures, RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
     protected function setUp(): void
     {
         parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
         $this->setUpBackupRuns();
     }
 
     private function admin(): User
     {
-        return User::factory()->create(['email' => strtolower((string) config('app.admin_email'))]);
+        return User::factory()->create(['email' => self::ADMIN_EMAIL]);
     }
 
     /** Führt $action aus und liefert die erwartete BackupRunException. */

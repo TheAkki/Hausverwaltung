@@ -30,6 +30,15 @@ class BackupTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
+    }
+
     /**
      * Baut eine kleine, aber vollständige Verwaltungsstruktur für den Benutzer:
      * Gruppe → Verwaltungsgruppe → Verwaltungseinheit → Mieteinheit → Mietvertrag
@@ -308,7 +317,7 @@ class BackupTest extends TestCase
         $user = User::factory()->create();
         $this->buildStructure($user);
 
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
 
         $response = $this->actingAs($admin)->get(route('backup.export-full'));
         $response->assertOk();
@@ -346,7 +355,7 @@ class BackupTest extends TestCase
         $member = User::factory()->create(['theme_id' => $theme->id]);
         $user->groups()->first()->users()->attach($member->id, ['role' => 'user']);
 
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         $zipPath = app(BackupService::class)->exportFull($admin);
 
         // "Zielsystem" simulieren: Mitglied, Theme und Vorlage existieren nicht mehr.
@@ -416,7 +425,7 @@ class BackupTest extends TestCase
     {
         Storage::fake(FileStorage::diskName());
 
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         $zipPath = app(BackupService::class)->exportFull($admin);
 
         $user = User::factory()->create();
@@ -484,7 +493,7 @@ class BackupTest extends TestCase
         $response->assertDontSee('name="full"', false);
 
         // … dem Administrator aber schon.
-        $admin = User::factory()->create(['email' => config('app.admin_email')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         $this->actingAs($admin)->get(route('profile.edit'))
             ->assertSee('name="full"', false);
     }

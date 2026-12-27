@@ -15,10 +15,19 @@ class UserControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
+    }
+
     // KI-generiert
     private function administrator(): User
     {
-        return User::factory()->create(['email' => config('app.admin_email')]);
+        return User::factory()->create(['email' => self::ADMIN_EMAIL]);
     }
 
     public function test_the_index_lists_all_users(): void

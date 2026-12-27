@@ -21,6 +21,8 @@ class BackupCommandsTest extends TestCase
 {
     use BackupRunFixtures, RefreshDatabase;
 
+    private const ADMIN_EMAIL = 'admin@example.test';
+
     private const PASSWORD = 'ein-langes-backup-passwort';
 
     /** Streams im Speicher; $terminal sagt, ob Ein- bzw. Ausgabe ein Terminal wären. */
@@ -29,6 +31,8 @@ class BackupCommandsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Unabhängig von ADMIN_EMAIL in der .env (in der CI leer)
+        config(['app.admin_email' => self::ADMIN_EMAIL]);
         $this->setUpBackupRuns();
         @mkdir($this->backupDirectory, 0700, true);
         $this->streams = new FakeConsoleStreams;
@@ -64,7 +68,7 @@ class BackupCommandsTest extends TestCase
 
     public function test_export_writes_a_complete_private_full_backup(): void
     {
-        $admin = User::factory()->create(['email' => config('app.admin_email', 'admin@example.org')]);
+        $admin = User::factory()->create(['email' => self::ADMIN_EMAIL]);
         $target = $this->target('gesamt.zip');
 
         $this->artisan('backup:export', ['--output' => $target])->assertSuccessful();
