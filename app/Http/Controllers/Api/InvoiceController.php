@@ -26,6 +26,7 @@ use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceBookingRecorder;
 use App\Services\InvoiceSeries\InvoiceForecastWriter;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
+use App\Services\InvoiceSeries\OnceInvoiceSync;
 use App\Services\InvoiceSeries\SeriesInputResolver;
 use App\Services\Tags\RecordTags;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -418,11 +420,17 @@ class InvoiceController extends Controller
             $validated['invoice_issuer_account_id'] = null;
         }
 
-        $invoice->update(collect($validated)->except([InvoiceReceipts::FIELD_FILES, InvoiceReceipts::FIELD_REMOVE])->all());
+        // Betrag/Termin einer einmaligen Rechnung: Kostenzeile und automatische Zahlung ziehen mit.
+        $costSync = DB::transaction(function () use ($invoice, $validated) {
+            $before = OnceInvoiceSync::snapshot($invoice);
+            $invoice->update(collect($validated)->except([InvoiceReceipts::FIELD_FILES, InvoiceReceipts::FIELD_REMOVE])->all());
+
+            return app(OnceInvoiceSync::class)->follow($invoice, $before);
+        });
         $this->attachUpload($request, $invoice);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return response()->json($invoice->load('tags', 'receipts'));
+        return response()->json([...$invoice->load('tags', 'receipts', 'costs')->toArray(), OnceInvoiceSync::RESPONSE_FIELD => $costSync]);
     }
 
     /**

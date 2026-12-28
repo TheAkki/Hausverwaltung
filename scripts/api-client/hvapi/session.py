@@ -44,6 +44,13 @@ class Session:
         self.report = report
         self.dry_run = dry_run
         self._cache: dict[str, list] = {}
+        # Datensätze, die in diesem Lauf schon einem Eintrag der Datendatei zugeordnet oder
+        # neu angelegt wurden – je API-Pfad. Ein zweiter Eintrag darf sie nicht noch einmal
+        # über ähnliche Merkmale "wiederfinden".
+        self._claimed: dict[str, set[int]] = {}
+        # Wessen Datensätze durchsucht wurden (je API-Pfad, z. B. die Rechnungssteller der
+        # Rechnungen) – für den Abschlussbericht über nicht zugeordnete Datensätze.
+        self._searched: dict[str, dict[int, Record]] = {}
 
     # --- Lesen ----------------------------------------------------------------
 
@@ -83,6 +90,20 @@ class Session:
         for key, items in self._cache.items():
             if key.startswith(f"{path}?"):
                 items.append(item)
+
+    def claim(self, path: str, record_id: int | None) -> None:
+        if record_id is not None:
+            self._claimed.setdefault(path, set()).add(record_id)
+
+    def is_claimed(self, path: str, record_id: int | None) -> bool:
+        return record_id in self._claimed.get(path, set())
+
+    def note_search(self, path: str, owner: Record) -> None:
+        if owner.id is not None:
+            self._searched.setdefault(path, {})[owner.id] = owner
+
+    def searched(self, path: str) -> list:
+        return list(self._searched.get(path, {}).values())
 
     # --- Schreiben ------------------------------------------------------------
 

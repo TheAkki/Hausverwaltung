@@ -26,6 +26,11 @@
 
     <div class="py-12">
         <div class="max-w-[1536px] mx-auto sm:px-6 lg:px-8 space-y-6">
+            @if (session(\App\Http\Controllers\InvoiceController::COST_SYNC_FLASH) === \App\Services\InvoiceSeries\OnceInvoiceSync::MANUAL)
+                <p class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-cost-sync-manual>
+                    {{ __('Betrag oder Termin wurden geändert. Die Kostenzeilen und Zahlungen wurden nicht angepasst, weil die Rechnung mehrere Kostenzeilen oder eigene Zahlungen hat – bitte prüfen.') }}
+                </p>
+            @endif
             @unless ($canEdit)
                 <x-read-only-notice />
             @endunless

@@ -107,9 +107,11 @@ class InvoiceLookupTest(unittest.TestCase):
         self.stored(invoice_issuer_id=self.other_issuer.id)
         match = self.stored()
 
-        found = self.hv._find_invoice(self.issuer, self.management_group, "2026-01-05", 45, (), "Wasser")
+        found = self.hv._match_invoice(self.issuer, self.management_group, {
+            "invoice_date": "2026-01-05", "periodicity": "once", "amount": 45, "description": "Wasser"})
 
-        self.assertEqual(match["id"], found["id"])
+        self.assertEqual(match["id"], found.candidate["id"])
+        self.assertIsNone(found.reason)
 
     def test_a_missing_invoice_is_created_and_found_again_without_a_new_request(self):
         first = self.hv.invoice(self.issuer, self.management_group, "2026-01-05", amount=45, description="Wasser")

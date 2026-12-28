@@ -3,7 +3,7 @@
 from .base import Base, costable_ref, management_group_of, without_none
 from .client import ApiError
 from .report import CREATED, EXISTING, UPDATED
-from .session import DataError, Record, date_only, describe
+from .session import DataError, Record, date_only, describe, normalize, same
 from .tags import tag_names
 
 PERIODICITY_ONCE = "once"
@@ -14,8 +14,18 @@ SETTLED_VIA_BILLING = "settled_via_billing"
 SERIES_FIELD = "invoice_series_id"
 # Darlehenskonto: Kredit, dem der Tilgungsanteil der Zahlungen gutgeschrieben wird.
 LOAN_ACCOUNT_FIELD = "loan_account_id"
-# Pflichtfelder von PUT /invoices/{id}, aus der vorhandenen Rechnung übernommen.
-INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date")
+# Pflichtfelder von PUT /invoices/{id}, aus der vorhandenen Rechnung übernommen;
+# disable_amount_cap, weil PUT es ohne Angabe ausschaltet.
+INVOICE_UPDATE_FIELDS = ("invoice_issuer_id", "amount", "invoice_date", "disable_amount_cap")
+# Ergebnis von PUT /invoices/{id}: Kostenzeile und automatische Zahlung mitgezogen oder nicht.
+COST_SYNC_FIELD = "cost_sync"
+COST_SYNC_MANUAL = "manual"
+# Woran eine geänderte Rechnung wiedererkannt wurde (Bericht).
+MATCHED_BY_NUMBER = "Rechnungsnummer"
+MATCHED_BY_INVOICE_DATE = "Rechnungsdatum"
+MATCHED_BY_BOOKING_DATE = "Buchungsdatum"
+# Felder, die eine wiedererkannte Rechnung aus der Datendatei übernimmt.
+CORRECTABLE_FIELDS = ("invoice_date", "booking_date", "invoice_number", "description")
 
 # Mietzahlung mit Monat: (datum, monat).
 RENT_PAYMENT_PARTS = 2
@@ -57,7 +67,11 @@ class Invoices(Base):
         account_type=ACCOUNT_LOAN)``): Der Anteil der Tilgungskategorien jeder Zahlung wird
         ihm gutgeschrieben. Eine Angabe gilt auch für eine schon vorhandene Rechnung.
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
-        Beschreibung.
+        Beschreibung. Passt keine genau, gilt eine noch nicht zugeordnete Rechnung desselben
+        Rechnungsstellers und derselben Zuordnung als dieselbe, wenn sie die gleiche
+        Rechnungsnummer hat (der Betrag darf abweichen) oder bei gleichem Betrag das
+        Rechnungs- oder das Buchungsdatum übereinstimmt; ihre abweichenden Angaben werden
+        übernommen. Passen mehrere, wird eine neue angelegt und als mögliche Dublette gemeldet.
         """
         if series is not None:
             fields = {**fields, SERIES_FIELD: series.id}
@@ -65,15 +79,23 @@ class Invoices(Base):
             fields = {**fields, LOAN_ACCOUNT_FIELD: loan_account.id}
         management_group = management_group_of(costable)
         label = f"{issuer.label} {invoice_date} {fields.get('description') or ''}".strip()
+        wanted = {"invoice_date": invoice_date, "periodicity": periodicity,
+                  "amount": segments[0]["amount"] if segments else amount, **fields}
+        match = InvoiceMatch()
         record = self.session.ensure(
             "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account, series, loan_account],
-            find=lambda: self._find_invoice(issuer, costable, invoice_date, amount, segments, fields.get("description")),
+            find=lambda: match.found(self._match_invoice(issuer, costable, wanted)),
             create=lambda: self._appended(INVOICES, self._invoice_body(
                 issuer, costable, invoice_date, periodicity, amount, allocations, segments,
                 billing_interval, issuer_account, account, {**fields, **self._tags_field(tags)})),
             context={"management_group": management_group, "billing_interval": billing_interval, "account": account},
         )
-        if record.existed and (allocations or segments):
+        self.session.claim(INVOICES, record.id)
+        self._after_match(record, match, wanted, label)
+        # Nicht mitgezogen (Aufteilung, eigene Zahlungen): keine weiteren Termine am neuen
+        # Datum ergänzen, sonst stünde dieselbe Leistung doppelt in den Kosten.
+        manual = match.reason is not None and record.data.get(COST_SYNC_FIELD) == COST_SYNC_MANUAL
+        if record.existed and (allocations or segments) and not manual:
             self.extend_series(record, allocations, segments, billing_interval, fields)
         settled = fields.get(SETTLED_VIA_BILLING)
         if record.existed and settled is not None and record.data.get(SETTLED_VIA_BILLING) != settled:
@@ -101,8 +123,8 @@ class Invoices(Base):
     def _update_fields(self, invoice: Record, changes: dict) -> str:
         """Einzelne Felder einer vorhandenen Rechnung ändern; die Pflichtfelder von PUT
         kommen aus der Rechnung selbst."""
-        body = {field: invoice.data.get(field) for field in INVOICE_UPDATE_FIELDS}
-        body["invoice_date"] = date_only(body["invoice_date"])
+        body = without_none({field: invoice.data.get(field) for field in INVOICE_UPDATE_FIELDS})
+        body["invoice_date"] = date_only(body.get("invoice_date"))
         invoice.data.update(self.client.put(f"{INVOICES}/{invoice.id}", {**body, **changes}))
         self.session.forget(INVOICES)
         return UPDATED
@@ -123,16 +145,105 @@ class Invoices(Base):
             self.session.report.record(UPDATED, "Termine ergänzt", invoice.label)
         invoice.data.update(response)
 
-    def _find_invoice(self, issuer: Record, costable: Record, invoice_date: str, amount, segments, description):
-        """Alle Rechnungen eines Rechnungsstellers werden einmal geladen und hier
-        durchsucht – nicht je Rechnung eine eigene Anfrage."""
-        nominal = segments[0]["amount"] if segments else amount
-        candidates = self.session.cached(INVOICES, {"invoice_issuer_id": issuer.id, "show_completed": True})
-        return next((candidate for candidate in candidates
-                     if candidate.get("invoice_issuer_id") == issuer.id
-                     and f"{candidate.get('costable_type')}:{candidate.get('costable_id')}" == costable_ref(costable)
-                     and date_only(candidate.get("invoice_date")) == invoice_date
-                     and self.matches(candidate, {"amount": nominal, "description": description})), None)
+    def _match_invoice(self, issuer: Record, costable: Record, wanted: dict) -> "InvoiceMatch":
+        """Sucht die Rechnung unter den noch nicht zugeordneten Rechnungen des Stellers (alle
+        einmal geladen, nicht je Rechnung eine Anfrage): zuerst genau, dann über die
+        Rechnungsnummer, dann über Betrag und Rechnungs- oder Buchungsdatum."""
+        self.session.note_search(INVOICES, issuer)
+        assigned = [candidate for candidate in self._issuer_invoices(issuer)
+                    if f"{candidate.get('costable_type')}:{candidate.get('costable_id')}" == costable_ref(costable)]
+        # Genau gleich: auch eine in diesem Lauf schon angegebene (erneute Angabe, z. B. um
+        # Termine zu ergänzen) – eine noch nicht zugeordnete zuerst.
+        exact = sorted((candidate for candidate in assigned
+                        if date_only(candidate.get("invoice_date")) == wanted["invoice_date"]
+                        and self.matches(candidate, {"amount": wanted["amount"], "description": wanted.get("description")})),
+                       key=lambda candidate: self.session.is_claimed(INVOICES, candidate.get("id")))
+        if exact:
+            return InvoiceMatch(exact[0])
+        # Ähnlich: nur noch nicht zugeordnete, sonst fände ein zweiter Eintrag mit gleichem
+        # Datum und Betrag (zwei Gebühren am selben Tag) die Rechnung des ersten.
+        similar = [candidate for candidate in assigned
+                   if not self.session.is_claimed(INVOICES, candidate.get("id"))
+                   and normalize(candidate.get("periodicity")) == normalize(wanted["periodicity"])]
+        number = normalize(wanted.get("invoice_number"))
+        if number is not None:
+            by_number = [c for c in similar if normalize(c.get("invoice_number")) == number]
+            if by_number:
+                return self._pick(by_number, wanted, MATCHED_BY_NUMBER)
+        by_date = [c for c in similar if same(c.get("amount"), wanted["amount"])
+                   and date_only(c.get("invoice_date")) == wanted["invoice_date"]]
+        if by_date:
+            return self._pick(by_date, wanted, MATCHED_BY_INVOICE_DATE)
+        booking_date = wanted.get("booking_date")
+        by_booking = [c for c in similar if booking_date is not None and same(c.get("amount"), wanted["amount"])
+                      and date_only(c.get("booking_date")) == booking_date]
+        return self._pick(by_booking, wanted, MATCHED_BY_BOOKING_DATE) if by_booking else InvoiceMatch()
+
+    def _issuer_invoices(self, issuer: Record) -> list:
+        return self.session.cached(INVOICES, {"invoice_issuer_id": issuer.id, "show_completed": True})
+
+    def _pick(self, candidates: list, wanted: dict, reason: str) -> "InvoiceMatch":
+        """Eine passende Rechnung, bei mehreren die mit gleicher Beschreibung; bleibt es
+        mehrdeutig, keine (dann wird angelegt und vor einer Dublette gewarnt)."""
+        if len(candidates) > 1:
+            described = [c for c in candidates if same(c.get("description"), wanted.get("description"))]
+            candidates = described if described else candidates
+        if len(candidates) == 1:
+            return InvoiceMatch(candidates[0], reason)
+        return InvoiceMatch(ambiguous=candidates)
+
+    def _after_match(self, record: Record, match: "InvoiceMatch", wanted: dict, label: str) -> None:
+        """Wiedererkannt über Nummer oder Datum: abweichende Angaben übernehmen. Mehrdeutig:
+        neu angelegt, als mögliche Dublette melden."""
+        if match.ambiguous and not record.existed:
+            others = "; ".join(self._describe(candidate) for candidate in match.ambiguous)
+            self.session.report.notice("Rechnung", label, f"mögliche Dublette von: {others}")
+            return
+        if not record.existed or match.reason is None:
+            return
+        changes = self._corrections(record.data, wanted)
+        if changes:
+            self.session.apply("Rechnung angepasst", f"{label} (erkannt an {match.reason}: {', '.join(changes)})",
+                               [record], lambda: self._correct(record, changes, label))
+
+    @staticmethod
+    def _corrections(current: dict, wanted: dict) -> dict:
+        changes = {}
+        for field in CORRECTABLE_FIELDS:
+            value = wanted.get(field)
+            have = date_only(current.get(field)) if field.endswith("_date") else current.get(field)
+            if value is not None and not same(have, value):
+                changes[field] = value
+        if not same(current.get("amount"), wanted["amount"]):
+            changes["amount"] = wanted["amount"]
+        return changes
+
+    def _correct(self, invoice: Record, changes: dict, label: str) -> str:
+        outcome = self._update_fields(invoice, changes)
+        moves_term = {"amount", "booking_date", "invoice_date"} & set(changes)
+        if moves_term and (invoice.data.get(COST_SYNC_FIELD) == COST_SYNC_MANUAL
+                           or invoice.data.get("periodicity") != PERIODICITY_ONCE):
+            self.session.report.problem("Rechnung angepasst", label,
+                                        "Betrag oder Termin geändert – Kostenzeilen und Zahlungen bitte von Hand prüfen "
+                                        "(Aufteilung, eigene Zahlungen oder wiederkehrende Rechnung)")
+        return outcome
+
+    @staticmethod
+    def _describe(invoice: dict) -> str:
+        number = invoice.get("invoice_number")
+        parts = [date_only(invoice.get("invoice_date")), f"{normalize(invoice.get('amount'))} €",
+                 invoice.get("description"), f"Nr. {number}" if number else None, f"ID {invoice.get('id')}"]
+        return " ".join(str(part) for part in parts if part)
+
+    def finish(self) -> None:
+        """Nach dem Lauf: Rechnungen der verwendeten Rechnungssteller, die keinem Eintrag der
+        Datendatei zugeordnet wurden – veraltet (in der Datendatei geändert) oder doppelt.
+        Nur als Hinweis; gelöscht wird nichts."""
+        for issuer in self.session.searched(INVOICES):
+            for candidate in self._issuer_invoices(issuer):
+                if not self.session.is_claimed(INVOICES, candidate.get("id")):
+                    self.session.report.notice("Rechnung", f"{issuer.label} {self._describe(candidate)}",
+                                               "steht auf dem Server, aber nicht in der Datendatei")
 
     def _invoice_body(self, issuer, costable, invoice_date, periodicity, amount, allocations, segments,
                       billing_interval, issuer_account, account, fields) -> dict:
@@ -251,3 +362,18 @@ class Invoices(Base):
         if len(entry) != RENT_PAYMENT_PARTS:
             raise DataError(f"Mietzahlung {entry!r}: erwartet (datum, monat)")
         return without_none({"booking_date": entry[0], "month": entry[1]})
+
+
+class InvoiceMatch:
+    """Ergebnis der Suche nach einer Rechnung: die gefundene (``reason`` None bei genauem
+    Treffer, sonst das Merkmal) oder mehrere mögliche (``ambiguous``)."""
+
+    def __init__(self, candidate: dict | None = None, reason: str | None = None, ambiguous=()):
+        self.candidate = candidate
+        self.reason = reason
+        self.ambiguous = list(ambiguous)
+
+    def found(self, other: "InvoiceMatch") -> dict | None:
+        """Übernimmt das Ergebnis einer Suche und liefert die gefundene Rechnung."""
+        self.candidate, self.reason, self.ambiguous = other.candidate, other.reason, other.ambiguous
+        return self.candidate

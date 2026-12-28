@@ -29,6 +29,8 @@ class FakeApi:
         # Checkbox je (Mietvertrag, Platzhalter) und Dokumenten-Warnung je (Gruppe, Platzhalter).
         self.document_checks = {}
         self.warning_settings = {}
+        # KI-generiert: Antwort von PUT /invoices/{id} – Kostenzeile/Zahlung mitgezogen?
+        self.cost_sync = "unchanged"
 
     # --- Hilfen -----------------------------------------------------------
 
@@ -489,7 +491,7 @@ class FakeApi:
     def update_invoice(self, invoice_id, body, query, files):
         invoice = self._get("invoices", invoice_id)
         invoice.update(body)
-        return invoice
+        return {**invoice, "cost_sync": self.cost_sync}
 
     # KI-generiert
     def add_receipt(self, invoice_id, body, query, files):

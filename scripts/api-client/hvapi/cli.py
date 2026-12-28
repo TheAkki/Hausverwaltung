@@ -86,7 +86,12 @@ def main(kind: str, argv=None, out=print, environ=None, client_factory=ApiClient
         client, logged_in = connect(args.url or environ.get(ENV_URL) or DEFAULT_URL, environ, client_factory)
         if args.dry_run:
             out("Trockenlauf: es wird nichts geändert.")
-        function(build_target(kind, Session(client, report, args.dry_run), args.datei, environ, out))
+        target = build_target(kind, Session(client, report, args.dry_run), args.datei, environ, out)
+        function(target)
+        # Abschluss nach allen Einträgen, z. B. Rechnungen, die nur noch auf dem Server stehen.
+        finish = getattr(target, "finish", None)
+        if finish is not None:
+            finish()
         if logged_in:
             client.logout()
     except (SetupError, DataError) as setup_error:

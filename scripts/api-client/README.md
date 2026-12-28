@@ -61,6 +61,8 @@ Datei und startest das Script erneut. Zum Schluss steht eine Zusammenfassung da:
 Ergebnis: 3 angelegt, 18 vorhanden, 9 aktualisiert.
 ```
 
+Hinweise (z. B. eine mögliche Dublette) stehen darunter; sie ändern den Exit-Code nicht.
+
 - Exit-Code `0`: alles in Ordnung.
 - Exit-Code `1`: einzelne Datensätze hatten Probleme. Sie werden mit der Meldung der API
   aufgelistet, die davon abhängigen Datensätze übersprungen. Daten korrigieren und erneut
@@ -134,7 +136,7 @@ def importieren(hv):
 | `fixed_asset(vg, bezeichnung, anschaffung, kosten, useful_life_years=… oder depreciation_rate=…, type="movable", management_unit=…, invoice=…, disposal_date=…, disposal_type=…, notes=…)` | Anlagegut für die Abschreibung (AfA): beweglich mit Nutzungsdauer in Jahren oder Gebäude (`type="building"`, nur der Gebäudeanteil) mit AfA-Satz in Prozent – genau eines von beiden; Abgang `"sale"` oder `"scrapping"`. Alle übrigen Werte gelten auch für ein vorhandenes | Verwaltungsgruppe, Bezeichnung, Anschaffung, Rechnung |
 | `transfer(vg, von_konto, nach_konto, datum, betrag, file=…)` | Umbuchung (positiver Betrag), optional mit Beleg | Konten, Datum, Betrag |
 | `balance(vg, konto, datum, zeitpunkt, kontostand, notiz=None)` | Saldenbuchung: Kontostand zu Beginn (`"start"`) oder am Ende (`"end"`) des Tages, die Buchungshöhe berechnet die Anwendung; ein geänderter Kontostand oder eine geänderte Notiz wird übernommen | Konto, Datum, Zeitpunkt |
-| `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung |
+| `invoice(rechnungssteller, zuordnung, datum, wiederholung, …)` | Rechnung, siehe unten | Rechnungssteller, Zuordnung, Datum, Betrag, Beschreibung; geändert: Rechnungsnummer oder Betrag mit Rechnungs- bzw. Buchungsdatum (siehe „Geänderte Rechnungen“) |
 | `series(rechnungssteller, zuordnung, wiederholung, beginn, [(kategorie, betrag)], recurrence_end=None, issuer_account=None, description=None)` | Serie: wiederkehrende Ausgabe mit eigener Rechnung je Termin (z. B. Jahresabo), siehe unten | Rechnungssteller, Zuordnung, Wiederholung, Beginn, Beschreibung |
 | `bookings(rechnung, [(datum, betrag oder [(kategorie, betrag)])])` | tatsächliche Abbuchungen | – (erneut senden ändert nichts) |
 | `tag(rechnung oder forderung, ["Heizung", …])` | Tags genau auf diese Namen setzen (leere Liste entfernt alle); unveränderte Tags senden nichts | – |
@@ -197,6 +199,26 @@ def importieren(hv):
   "2026-07-01", "amount": 110}]`.
 - **Erneute Angabe:** Gibst du eine vorhandene Rechnung erneut mit neuer Laufzeit an,
   etwa nach einer Vertragsverlängerung, ergänzt das Script die fehlenden Termine.
+- **Geänderte Rechnungen:** Korrigierst du in der Datendatei Datum, Betrag, Nummer oder
+  Beschreibung einer schon importierten Rechnung, findet das Script sie trotzdem wieder,
+  statt eine zweite anzulegen. Infrage kommen nur Rechnungen desselben Rechnungsstellers,
+  derselben Zuordnung und Wiederholung, die in diesem Lauf noch keinem Eintrag zugeordnet
+  sind:
+  1. gleiche Rechnungsnummer – der Betrag darf abweichen;
+  2. sonst gleicher Betrag und gleiches Rechnungsdatum;
+  3. sonst gleicher Betrag und gleiches Buchungsdatum.
+
+  Die abweichenden Angaben (Rechnungs- und Buchungsdatum, Nummer, Beschreibung, Betrag)
+  werden übernommen; im Bericht steht z. B. „Rechnung angepasst: … (erkannt an
+  Buchungsdatum: invoice_date)“. Bei einer einmaligen Rechnung mit einer Kostenzeile und
+  nur der automatischen Zahlung ziehen beide mit. Ist sie aufgeteilt oder in Raten bezahlt,
+  meldet der Bericht ein Problem – dann Kostenzeilen und Zahlungen in der Anwendung prüfen.
+  Passen mehrere Rechnungen gleich gut (auch nach der Beschreibung), legt das Script eine
+  neue an und gibt einen Hinweis „mögliche Dublette“. Mit `--dry-run` siehst du vorher,
+  welche Rechnung woran erkannt würde.
+- **Nur noch auf dem Server:** Nach dem Lauf listet der Bericht als Hinweis die Rechnungen
+  der verwendeten Rechnungssteller, die keinem Eintrag der Datendatei zugeordnet wurden –
+  meist eine veraltete Fassung oder eine Dublette. Gelöscht wird nichts.
 - **Belege** (`file`): Pfad zu einer PDF-, Word- oder Bilddatei (bis 32 MB), relativ zur
   Datendatei, oder eine Liste solcher Pfade – eine Rechnung kann mehrere Belege haben,
   z. B. `file=["belege/rechnung.pdf", "belege/gutschrift.pdf"]`. Das Script lädt die

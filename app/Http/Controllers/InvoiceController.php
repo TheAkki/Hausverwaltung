@@ -22,6 +22,7 @@ use App\Services\InvoiceReceipts;
 use App\Services\InvoiceSeries\CostableManagementGroup;
 use App\Services\InvoiceSeries\InvalidSeriesException;
 use App\Services\InvoiceSeries\InvoiceSeriesService;
+use App\Services\InvoiceSeries\OnceInvoiceSync;
 use App\Services\Tags\RecordTags;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -39,6 +41,9 @@ use Illuminate\View\View;
  */
 class InvoiceController extends Controller
 {
+    /** Session-Hinweis: Betrag/Termin geändert, Kostenzeilen und Zahlungen nicht mitgezogen (OnceInvoiceSync). */
+    public const COST_SYNC_FLASH = 'invoice-cost-sync';
+
     use ProvidesInvoiceFormData;
 
     /** Höchstzahl der Forderungen, die die Suche nach einem Tag zusätzlich zeigt. */
@@ -389,13 +394,21 @@ class InvoiceController extends Controller
             $validated['invoice_issuer_account_id'] = null;
         }
 
-        $invoice->update(collect($validated)->except([InvoiceReceipts::FIELD_FILES, InvoiceReceipts::FIELD_REMOVE])->all());
+        // Betrag/Termin einer einmaligen Rechnung: Kostenzeile und automatische Zahlung ziehen mit.
+        $costSync = DB::transaction(function () use ($invoice, $validated) {
+            $before = OnceInvoiceSync::snapshot($invoice);
+            $invoice->update(collect($validated)->except([InvoiceReceipts::FIELD_FILES, InvoiceReceipts::FIELD_REMOVE])->all());
+
+            return app(OnceInvoiceSync::class)->follow($invoice, $before);
+        });
         $this->attachUpload($request, $invoice);
         app(RecordTags::class)->syncIfGiven($invoice, $tags);
 
-        return $invoice->costable instanceof Lease
+        $redirect = $invoice->costable instanceof Lease
             ? redirect()->route('leases.show', $invoice->costable)->withFragment('rechnungen')
             : redirect()->route('invoices.show', $invoice);
+
+        return $costSync === OnceInvoiceSync::MANUAL ? $redirect->with(self::COST_SYNC_FLASH, $costSync) : $redirect;
     }
 
     /**

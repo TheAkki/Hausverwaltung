@@ -1163,5 +1163,6 @@
     "hochgeladen": "uploaded",
     "läuft": "running",
     "wartet": "waiting",
-    "wird hochgeladen": "uploading"
+    "wird hochgeladen": "uploading",
+    "Betrag oder Termin wurden geändert. Die Kostenzeilen und Zahlungen wurden nicht angepasst, weil die Rechnung mehrere Kostenzeilen oder eigene Zahlungen hat – bitte prüfen.": "Amount or due date were changed. The cost lines and payments were not adjusted because the invoice has several cost lines or its own payments – please check."
 }
