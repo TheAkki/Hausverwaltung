@@ -106,7 +106,7 @@ def importieren(hv):
 | `personal_group()` | deine persönliche Gruppe („Gruppe von <Name>“); ihr Name wird von der API gelesen, nicht erraten | – |
 | `group(name, create=False)` | Gruppe, in der du Mitglied bist; mit `create=True` legst du sie selbst an, falls es sie noch nicht gibt | Name |
 | `group_landlord(gruppe, …)` | Vermieter der Gruppe | – |
-| `tenant(gruppe, …, documents=[…])` | Mieter, optional mit Dokumenten (Pfade relativ zur Datendatei) | Name und Anschrift |
+| `tenant(gruppe, …, documents=[…])` | Mieter, optional mit Dokumenten (Pfade relativ zur Datendatei). Weitere Angaben wie `iban`, `email` oder `mobile_phone` gelten auch für einen vorhandenen Mieter; was die Datendatei nicht nennt, bleibt | Name und Anschrift |
 | `copy_tenant(mieter, gruppe, documents=False)` | Mieter in eine andere Gruppe kopieren, mit `documents=True` samt Dokumenten; ein gleicher Mieter dort wird verwendet und um fehlende Dokumente ergänzt | Name und Anschrift |
 | `move_tenant(mieter, gruppe)` | Mieter samt Dokumenten in eine andere Gruppe verschieben; nur ohne Mietvertrag, sonst ein Problem im Bericht (dann `copy_tenant`) | – |
 | `tenant_document(mieter, pfad)` | weiteres Dokument eines Mieters, z. B. eine Selbstauskunft; ein Dokument mit demselben Dateinamen wird nicht noch einmal hochgeladen | Dateiname |

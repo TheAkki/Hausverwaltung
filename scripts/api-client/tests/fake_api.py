@@ -147,6 +147,7 @@ class FakeApi:
                 (r"/leases/(\d+)/document-checks", self.set_document_checks),
                 (r"/groups/(\d+)/document-warnings", self.set_document_warnings),
                 (r"/maintenance-contracts/(\d+)", self.updater("maintenance-contracts")),
+                (r"/tenants/(\d+)", self.updater("tenants")),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
             "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account),

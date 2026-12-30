@@ -4,9 +4,11 @@ import os
 
 from .base import SEPARATOR, Base, without_none
 from .report import CREATED, DELETED, EXISTING, UPDATED
-from .session import FAILED, DataError, Record
+from .session import FAILED, DataError, Record, same
 
 TENANT_KEY_FIELDS = ("first_name", "last_name", "street", "postal_code", "city")
+# Pflichtfelder von PUT /tenants/{id} außer den Schlüsselfeldern.
+TENANT_GROUP_FIELD = "user_group_id"
 ISSUER_KEY_FIELDS = ("name", "postal_code", "city")
 TEMPLATE_TEXT_FIELDS = ("content", "css_content", "header", "footer")
 # Kennzeichen einer Tilgungskategorie (Anteil für das Darlehenskonto einer Rechnung).
@@ -91,16 +93,34 @@ class MasterData(Base):
 
     def tenant(self, group: Record, documents=(), **fields) -> Record:
         """Mieter; wiedererkannt an Name und Anschrift. ``documents`` sind Dateien des
-        Mieters (z. B. Ausweiskopie, Selbstauskunft), relativ zur Datendatei."""
+        Mieters (z. B. Ausweiskopie, Selbstauskunft), relativ zur Datendatei. Weitere
+        Angaben (z. B. ``iban``, ``email``) gelten auch für einen vorhandenen Mieter;
+        was die Datendatei nicht nennt, bleibt unverändert."""
         key = {field: fields.get(field) for field in TENANT_KEY_FIELDS}
         tenant = self.session.ensure(
             "Mieter", " ".join(str(v) for v in (fields.get("first_name"), fields.get("last_name")) if v), [group],
             find=lambda: self.first_match(self.session.cached("/tenants"), {"user_group_id": group.id, **key}),
             create=lambda: self._appended("/tenants", {**fields, "user_group_id": group.id}),
         )
+        if tenant.existed:
+            self._sync_tenant(tenant, fields)
         for path in self._as_paths(documents):
             self.tenant_document(tenant, path)
         return tenant
+
+    def _sync_tenant(self, tenant: Record, fields: dict) -> bool:
+        """Vorhandenen Mieter an die übrigen Angaben der Datendatei angleichen."""
+        changes = {field: value for field, value in fields.items()
+                   if field not in TENANT_KEY_FIELDS and not same(tenant.data.get(field), value)}
+        if not changes:
+            return False
+        return self.session.apply("Mieter", tenant.label, [tenant], lambda: self._put_tenant(tenant, changes))
+
+    def _put_tenant(self, tenant: Record, changes: dict) -> str:
+        body = {field: tenant.data.get(field) for field in (TENANT_GROUP_FIELD, *TENANT_KEY_FIELDS)}
+        # Die zwischengespeicherte Mieterliste hält denselben Datensatz – dort mit angleichen.
+        tenant.data.update(self.client.put(f"/tenants/{tenant.id}", {**body, **changes}))
+        return UPDATED
 
     def tenant_document(self, tenant: Record, path: str) -> bool:
         """Dokument eines Mieters hochladen, relativ zur Datendatei. Hat der Mieter schon
