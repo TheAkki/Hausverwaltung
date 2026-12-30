@@ -52,6 +52,10 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
   REST-API (`POST /api/tenants/{id}/copy`, `…/move`) und den Python-Client
   (`copy_tenant`, `move_tenant`). Mit Mietvertrag ist die Gruppe auch beim Bearbeiten
   gesperrt.
+- **Forderungen erneut importieren:** Der Python-Client gleicht eine schon vorhandene
+  Forderung an die Datendatei an – Betrag sowie, wenn angegeben, Buchungsdatum und Notiz
+  (ein nachträglich eingetragenes `booking_date` kam bisher nicht an). Fehlt die Angabe in
+  der Datei, bleibt der Wert auf dem Server unverändert.
 - **Neuer Mietvertrag:** Abgelaufene Mietverträge werden nicht mehr zur Referenz
   angeboten, und nach der Wahl der Mieteinheit stehen nur noch Mieter zur Wahl, die ihr
   zugewiesen werden können.

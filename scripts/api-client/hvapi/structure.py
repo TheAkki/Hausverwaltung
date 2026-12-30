@@ -25,6 +25,8 @@ ACCOUNT_UPDATE_FIELDS = ("name", "description", "is_default", "start_date", "ini
 # Pflichtfelder von PUT /settlement-claims/{id}, aus der vorhandenen Forderung übernommen.
 CLAIM_UPDATE_FIELDS = ("billing_interval_id", "date", "amount", "booking_date", "notes")
 CLAIM_DATE_FIELDS = ("date", "booking_date")
+# Angaben der Datendatei, die auch für eine schon vorhandene Forderung gelten (wenn angegeben).
+CLAIM_SYNC_FIELDS = ("booking_date", "notes")
 SPECIAL_ADVANCE_KIND = "Sondervorauszahlung"
 SPECIAL_ADVANCES = "/special-advance-payments"
 # Felder einer Sondervorauszahlung, die auch eine schon vorhandene übernimmt (wie der Seeder).
@@ -319,7 +321,9 @@ class Structure(Base):
         Mietvertrag oder – für Leerstand – an einer Mieteinheit; ``file`` ist
         ein Beleg, relativ zur Datendatei. ``tags`` sind ihre Tags (Liste oder "BKA, 2025");
         eine Angabe gilt auch für eine schon vorhandene Forderung. ``account`` ist das Konto,
-        auf dem sie mit ``booking_date`` im Kontostand zählt (ohne Angabe das Defaultkonto)."""
+        auf dem sie mit ``booking_date`` im Kontostand zählt (ohne Angabe das Defaultkonto).
+        Wiedererkannt an Mietvertrag, Abrechnungsintervall und Datum; Betrag, Konto und – wenn
+        angegeben – ``booking_date`` und ``notes`` gelten auch für eine vorhandene Forderung."""
         owner_type = self._claim_owner_type(lease)
         record = self.session.ensure(
             "Forderung", f"{lease.label}: {date}", [lease, billing_interval] + ([account] if account else []),
@@ -332,21 +336,36 @@ class Structure(Base):
         )
         if record.existed and tags is not None:
             self.tag(record, tags)
-        if record.existed and account is not None and record.data.get("account_id") != account.id:
-            self._move_claim(record, account)
+        if record.existed:
+            self._sync_claim(record, self._claim_changes(record, amount, fields), account)
         if file is not None:
             self.attach_file(record, file)
         return record
 
-    def _move_claim(self, record: Record, account: Record) -> bool:
-        """Vorhandene Forderung auf ein anderes Konto umbuchen (wie bei Rechnungen)."""
-        return self.session.apply("Forderung", f"{record.label}: Konto {account.label}", [record, account],
-                                  lambda: self._put_claim_account(record, account))
+    @staticmethod
+    def _claim_changes(record: Record, amount: float, fields: dict) -> dict:
+        """Angaben der Datendatei, die von der vorhandenen Forderung abweichen."""
+        wanted = {"amount": amount, **{field: fields[field] for field in CLAIM_SYNC_FIELDS if field in fields}}
+        current = {field: record.data.get(field) for field in wanted}
+        current.update({field: date_only(current[field]) for field in CLAIM_DATE_FIELDS if field in current})
+        return {field: value for field, value in wanted.items() if not same(current[field], value)}
 
-    def _put_claim_account(self, record: Record, account: Record) -> str:
+    def _sync_claim(self, record: Record, changes: dict, account: Record | None) -> bool:
+        """Vorhandene Forderung angleichen: abweichende Werte und – wie bei Rechnungen – ein
+        anderes Konto in einem Aufruf."""
+        move = account is not None and record.data.get("account_id") != account.id
+        if not changes and not move:
+            return False
+        label = f"{record.label}: Konto {account.label}" if move else record.label
+        return self.session.apply("Forderung", label, [record] + ([account] if move else []),
+                                  lambda: self._put_claim(record, changes, account if move else None))
+
+    def _put_claim(self, record: Record, changes: dict, account: Record | None) -> str:
         values = {field: record.data.get(field) for field in CLAIM_UPDATE_FIELDS}
         values.update({field: date_only(values[field]) for field in CLAIM_DATE_FIELDS})
-        record.data = self.client.put(f"/settlement-claims/{record.id}", {**values, "account_id": account.id})
+        values.update(changes)
+        body = {**values, **({} if account is None else {"account_id": account.id})}
+        record.data = self.client.put(f"/settlement-claims/{record.id}", body)
         for owner_type, field in CLAIM_OWNER_FIELDS.items():
             if record.data.get(field):
                 self.session.forget(f"{CLAIM_OWNER_PATHS[owner_type]}/{record.data[field]}")
