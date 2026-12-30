@@ -114,13 +114,14 @@ def importieren(hv):
 | `issuer_account(rechnungssteller, kundennummer, …)` | Kundenaccount, z. B. Strom und Wasser getrennt; unter derselben Kundennummer sind mehrere Accounts mit verschiedener `description` möglich (z. B. Fernwärme und Betriebskostenabrechnung) | Kundennummer und Beschreibung |
 | `unused_issuer_accounts(gruppe)` | leere Kundenaccounts der Gruppe (von keiner Rechnung verwendet) als Liste; nur für Admins der Gruppe, liest auch im Trockenlauf | – |
 | `delete_unused_issuer_accounts(gruppe, accounts=None)` | leere Kundenaccounts löschen – alle oder nur die übergebenen Einträge aus `unused_issuer_accounts()`; ein inzwischen verwendeter Account bleibt und erscheint als Problem; im Trockenlauf nur „geplant“ | – |
-| `category(gruppe, name, …)` | eigene Kategorie, Unterkategorie als `"Haupt::Unter"` | Name |
+| `category(gruppe, name, …, is_loan_repayment=False)` | eigene Kategorie, Unterkategorie als `"Haupt::Unter"`; `is_loan_repayment=True` macht sie zur Tilgungskategorie (gilt beim Anlegen; eine Unterkategorie übernimmt die Schalter ihrer Hauptkategorie) | Name |
 | `billing_template(gruppe, name, header_image=…, footer_image=…, images={"unterschrift": "dateien/u.png"}, content=…)` | Vorlage der Betriebskostenabrechnung mit Kopf-, Fußbild und weiteren Bildern (`$images['unterschrift']`); geänderte Texte werden beim nächsten Lauf übernommen, ein vorhandenes Kopf-/Fußbild bleibt, ein fehlendes wird ergänzt; weitere Bilder werden ergänzt bzw. bei anderem Dateinamen ersetzt | Name |
-| `management_group(gruppe, beschreibung, kontosystem_enabled=False)` | Verwaltungsgruppe; mit `kontosystem_enabled=True` wird das Kontensystem auch in einer vorhandenen Gruppe eingeschaltet (ausgeschaltet wird es nie) | Beschreibung |
+| `management_group(gruppe, beschreibung, kontosystem_enabled=False, variable_cost_forecast_mode=None, billing_start=None)` | Verwaltungsgruppe; mit `kontosystem_enabled=True` wird das Kontensystem auch in einer vorhandenen Gruppe eingeschaltet (ausgeschaltet wird es nie). Prognosemodus (`"last_booking"`, `"regression"`, `"none"`) und Abrechnungsbeginn (`"JJJJ-MM-TT"`) gelten, wenn angegeben, auch für eine vorhandene | Beschreibung |
 | `management_group_landlord(vg, …)` | abweichender Vermieter der Verwaltungsgruppe | – |
 | `billing_interval(vg, beginn, ende)` | Abrechnungsjahr; schließt an die vorhandenen an | Beginn und Ende |
 | `account(vg, name, startdatum, startsaldo=0.0, …)` | Konto (Kontensystem); Startdatum und Startsaldo bilden die Initialbuchung – davor kann nichts gebucht werden; beide gelten auch für ein vorhandenes Konto. `account_type=` ist `ACCOUNT_BANK`, `ACCOUNT_LOAN` oder `ACCOUNT_CONTRIBUTION` (ohne Angabe beim Anlegen Bankkonto, bei einem vorhandenen unverändert) | Name |
 | `allocation_key(vg, kategorie, schlüssel)` | Abrechnungsschlüssel: `person_count`, `area`, `individual`, `rental_unit` | – |
+| `maintenance_contract(vg, name, art, anbieter, beginn, end_date=None)` | Wartungsvertrag, z. B. Heizungswartung; das Ende gilt auch für einen vorhandenen | Name, Art, Anbieter, Beginn |
 | `management_unit(vg, straße, plz, ort)` | Haus | Anschrift |
 | `rental_unit(haus, typ, beschreibung, …)` | Wohnung, Garage, Stellplatz | Typ und Beschreibung |
 | `lease(einheit, beginn, tenants=[…] oder coupled_to=…, intervals=[…], documents=[…])` | Mietvertrag mit Mietintervallen und Dokumenten (Pfade relativ zur Datendatei) | Mieteinheit und Beginn |
@@ -130,7 +131,7 @@ def importieren(hv):
 | `document_status(vertrag)` | Zustand aller Platzhalter (`present`, `missing`, `pending`, `unchecked`; ein gekoppelter Mietvertrag hat `coupled: true` und wird nie geprüft); liest auch im Trockenlauf | – |
 | `document_warnings(gruppe, {"DSGVO": {"active": True, "warning_start": "Beginn Mietvertrag"}, …})` | Dokumenten-Warnung der Gruppe (nur Admins); Zeitpunkte: Erstellen, Mietvertrag hinterlegt, Beginn Mietvertrag, Ende Mietvertrag | – |
 | `missing_documents()` | fehlende Dokumente aller sichtbaren Mietverträge, die ältesten zuerst | – |
-| `settlement_claim(vertrag, abrechnungsjahr, datum, betrag, file=…, tags=[…], account=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg, Tags und Konto (ohne Angabe das Defaultkonto; mit `booking_date` zählt sie im Kontostand, ein anderes Konto bucht eine vorhandene um) | Abrechnungsjahr und Datum |
+| `settlement_claim(vertrag oder mieteinheit, abrechnungsjahr, datum, betrag, file=…, tags=[…], account=…)` | Nachzahlung (+) oder Erstattung (−), optional mit Beleg, Tags und Konto (ohne Angabe das Defaultkonto; mit `booking_date` zählt sie im Kontostand, ein anderes Konto bucht eine vorhandene um); an einer Mieteinheit für Kosten des Leerstands | Abrechnungsjahr und Datum |
 | `special_advance_payment(vertrag, abrechnungsjahr, datum, betrag, booking_date=…, notes=…, account=…, file=…)` | Sondervorauszahlung des Mieters (Betrag positiv), auf derselben Ebene wie eine Forderung; gebucht mindert sie das Ergebnis der Abrechnung. Betrag, Buchungsdatum, Notiz und Konto gelten auch für eine vorhandene | Abrechnungsjahr und Datum |
 | `external_repayment(vg, kredit, datum, betrag, comment=None, file=None)` | Externe Sondertilgung eines Kredits (positiver Betrag, keine Gegenbuchung), optional mit Beleg; Kommentar und Beleg gelten auch für eine vorhandene | Konto, Datum, Betrag |
 | `fixed_asset(vg, bezeichnung, anschaffung, kosten, useful_life_years=… oder depreciation_rate=…, type="movable", management_unit=…, invoice=…, disposal_date=…, disposal_type=…, notes=…)` | Anlagegut für die Abschreibung (AfA): beweglich mit Nutzungsdauer in Jahren oder Gebäude (`type="building"`, nur der Gebäudeanteil) mit AfA-Satz in Prozent – genau eines von beiden; Abgang `"sale"` oder `"scrapping"`. Alle übrigen Werte gelten auch für ein vorhandenes | Verwaltungsgruppe, Bezeichnung, Anschaffung, Rechnung |
@@ -197,6 +198,19 @@ def importieren(hv):
 - **Betragsintervalle** (`segments`): wenn sich der Betrag ab einem Datum ändert, z. B.
   `[{"start_date": "2026-01-01", "end_date": "2026-06-30", "amount": 100}, {"start_date":
   "2026-07-01", "amount": 110}]`.
+- **Händische Termine** (`periodicity="manual"`, `occurrences=[(datum, betrag), …]`):
+  Termine mit eigenem Betrag, z. B. Abschläge nach Plan des Versorgers.
+- **Genaue Kostenzeilen und Zahlungen** (`costs=`, `payments=`): So schreibt ein Export mit
+  `php artisan export:python` die Rechnungen (siehe „Daten eines Kontos übertragen“).
+  - `costs=[(termin, kategorie, betrag, abrechnungsjahr), …]`, optional mit Notiz und
+    abweichender Zuordnung als 5. und 6. Wert, z. B. `("2026-01-05", "Wasser", 30.0, bi,
+    None, vertrag)`.
+  - `payments=[(termin, zahlungsdatum, betrag), …]`, optional mit Konto als 4. Wert; ohne
+    Konto passt eine vorhandene Zahlung auf jedem Konto.
+  - Die Anwendung rechnet dann nichts nach: keine eigenen Kostenzeilen, keine Prognose,
+    keine Betragsprüfung. Ein erneuter Lauf setzt die Rechnung genau auf diese Zeilen
+    (fehlende werden angelegt, übrige gelöscht). Zwei gleiche Rechnungen bleiben zwei
+    Rechnungen, weil jede vorhandene nur einmal je Lauf verwendet wird.
 - **Erneute Angabe:** Gibst du eine vorhandene Rechnung erneut mit neuer Laufzeit an,
   etwa nach einer Vertragsverlängerung, ergänzt das Script die fehlenden Termine.
 - **Geänderte Rechnungen:** Korrigierst du in der Datendatei Datum, Betrag, Nummer oder
@@ -362,6 +376,38 @@ im Header `X-Backup-Password` zur API, nur über HTTPS oder an diesen Rechner
 
 Für einen Cronjob auf dem Server ohne Python gibt es
 [docker/backup/hv-backup.sh](../../docker/backup/README.md) mit curl.
+
+## Daten eines Kontos übertragen
+
+Der Administrator des Servers exportiert alle Daten eines Kontos als Datendatei samt
+Belegen, Dokumenten und Vorlagenbildern:
+
+```bash
+php artisan export:python anna@example.org --output=anna.zip              # alle Gruppen des Kontos
+php artisan export:python anna@example.org --scope=admin --output=anna.zip  # persönliche und Admin-Gruppen
+php artisan export:python anna@example.org --scope=personal > anna.zip      # nur die persönliche Gruppe
+docker compose exec -T app php artisan export:python anna@example.org > anna.zip   # im Docker-Container
+```
+
+Das ZIP enthält den Ordner `hausverwaltung-daten/` mit `daten.py` (eine Funktion
+`importieren(hv)` wie in diesem Kapitel) und den Unterordnern `belege/`, `dokumente/` und
+`dateien/`. Die Datei hängt nicht am exportierten Konto: Die persönliche Gruppe wird zur
+persönlichen Gruppe dessen, der importiert, gemeinsame Gruppen werden über ihren Namen
+gefunden oder angelegt. So kannst du die Daten auf einen anderen Server oder in ein
+anderes Konto übertragen:
+
+```bash
+unzip anna.zip -d ~/uebertrag
+python3 daten_importieren.py ~/uebertrag/hausverwaltung-daten/daten.py --dry-run
+python3 daten_importieren.py ~/uebertrag/hausverwaltung-daten/daten.py
+```
+
+Ein erneuter Lauf ändert nichts mehr. Nicht übertragen werden Mitglieder und Rollen der
+Gruppen (das richtet der Administrator ein), Tags ohne Rechnung oder Forderung und
+API-Tokens. Was der Export nicht vollständig schreiben konnte (etwa eine fehlende Datei
+im Speicher), meldet er als „Hinweis“ auf der Fehlerausgabe und als Kommentar in
+`daten.py`. Die Datei enthält persönliche Daten: Das ZIP ist nur für seinen Besitzer
+lesbar (`chmod 600`).
 
 ## Eigene Daten ablegen
 

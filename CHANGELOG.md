@@ -10,6 +10,18 @@ Erste öffentliche Version unter der GNU General Public License, Version 2 oder 
 
 ### Enthalten
 
+- **Daten eines Kontos übertragen:** `php artisan export:python <E-Mail>` schreibt alle
+  Daten eines Kontos (`--scope=all`, `admin` oder `personal`) als ZIP mit einer
+  Datendatei `daten.py` für den Python-Client und den Belegen, Dokumenten und
+  Vorlagenbildern. Die Datei hängt nicht am exportierten Konto und lässt sich mit
+  `daten_importieren.py` in ein anderes Konto oder auf einen anderen Server einspielen;
+  ein erneuter Lauf ändert nichts. Rechnungen stehen mit ihren genauen Kostenzeilen und
+  Zahlungen da (`costs=`, `payments=` im Client). Dafür neu im Client:
+  `maintenance_contract`, Prognosemodus und Abrechnungsbeginn bei `management_group`,
+  `is_loan_repayment` bei `category`, Forderungen an einer leerstehenden Mieteinheit und
+  händische Termine (`occurrences=`). Die REST-API nimmt bei Kostenzeilen und Zahlungen
+  `check_amount=false` an (keine Betragsprüfung) und `refresh_forecast=false` jetzt auch
+  beim Löschen; der Abruf einer Mieteinheit enthält ihre Forderungen.
 - **Große Backups und Wiederherstellen:** Backups entstehen im Hintergrund (Fortschritt
   und Download in der Liste „Letzte Backups“ im Profil; ein Worker im Docker-Image,
   `BACKUP_QUEUE=false` schaltet ihn auf schwachen Geräten ab). Der Import lädt das ZIP in

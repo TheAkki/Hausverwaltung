@@ -1,7 +1,7 @@
 """Rechnungen mit Beleg, Abbuchungen und Mieteingänge."""
 
 from .base import Base, costable_ref, management_group_of, without_none
-from .client import ApiError
+from .client import ApiError, with_query
 from .report import CREATED, EXISTING, UPDATED
 from .session import DataError, Record, date_only, describe, normalize, same
 from .tags import tag_names
@@ -30,6 +30,21 @@ CORRECTABLE_FIELDS = ("invoice_date", "booking_date", "invoice_number", "descrip
 # Mietzahlung mit Monat: (datum, monat).
 RENT_PAYMENT_PARTS = 2
 
+# Genaue Kostenzeilen und Zahlungen einer Rechnung (z. B. aus einem Export):
+# Kostenzeile (termin, kategorie, betrag, abrechnungsintervall[, notiz[, zuordnung]]),
+# Zahlung (termin, zahlungsdatum, betrag[, konto]).
+COST_PARTS = (4, 6)
+PAYMENT_PARTS = (3, 4)
+COSTS = "/costs"
+COSTS_KIND = "Kostenzeilen"
+PAYMENTS_KIND = "Zahlungen"
+# Ohne automatische Kostenzeilen bzw. Prognose: der Import legt alle Zeilen selbst an.
+GENERATE_COSTS = "generate_costs"
+REFRESH_FORECAST = "refresh_forecast"
+# Der Stand gilt, wie er ist: auch über dem Rechnungsbetrag (echte Abbuchungen dürfen das).
+CHECK_AMOUNT = "check_amount"
+EXACT_FLAGS = {REFRESH_FORECAST: False, CHECK_AMOUNT: False}
+
 # Datensätze, die einen Beleg haben können, und ihr API-Pfad (…/{id}/file).
 FILE_ENDPOINTS = {"Forderung": "/settlement-claims", "Sondervorauszahlung": "/special-advance-payments",
                   "Umbuchung": "/account-transfers", "Sondertilgung": "/external-repayments"}
@@ -43,7 +58,8 @@ class Invoices(Base):
     def invoice(self, issuer: Record, costable: Record, invoice_date: str, periodicity: str = PERIODICITY_ONCE,
                 amount: float | None = None, allocations=(), segments=(), billing_interval: Record | None = None,
                 issuer_account: Record | None = None, file: str | list[str] | None = None, account: Record | None = None,
-                tags=None, series: Record | None = None, loan_account: Record | None = None, **fields) -> Record:
+                tags=None, series: Record | None = None, loan_account: Record | None = None,
+                costs=None, payments=None, occurrences=(), **fields) -> Record:
         """Rechnung mit Aufteilung auf Kategorien, z. B. ``allocations=[("Zinsen", 300),
         ("Tilgung", 200)]`` (Betrag None: bei einem Anteil der ganze Betrag, sonst 0).
 
@@ -66,6 +82,14 @@ class Invoices(Base):
         ``loan_account`` ist das Darlehenskonto (ein Kredit, ``account(...,
         account_type=ACCOUNT_LOAN)``): Der Anteil der Tilgungskategorien jeder Zahlung wird
         ihm gutgeschrieben. Eine Angabe gilt auch für eine schon vorhandene Rechnung.
+        ``costs`` sind die genauen Kostenzeilen ``[(termin, kategorie, betrag, intervall),
+        …]`` (optional mit Notiz und abweichender Zuordnung als 5. und 6. Wert), ``payments``
+        die genauen Zahlungen ``[(termin, zahlungsdatum, betrag, konto), …]`` – so legt sie
+        ein Export mit ``php artisan export:python`` ab. Mit ``costs`` rechnet die Anwendung
+        keine Termine aus; die Rechnung hat danach genau diese Kostenzeilen bzw. Zahlungen
+        (fehlende werden angelegt, andere entfernt), auch eine schon vorhandene.
+        ``occurrences`` sind die Termine einer händischen Rechnung (``periodicity="manual"``)
+        als ``[(datum, betrag), …]``.
         Wiedererkannt wird die Rechnung an Rechnungssteller, Zuordnung, Datum, Betrag und
         Beschreibung. Passt keine genau, gilt eine noch nicht zugeordnete Rechnung desselben
         Rechnungsstellers und derselben Zuordnung als dieselbe, wenn sie die gleiche
@@ -78,24 +102,27 @@ class Invoices(Base):
         if loan_account is not None:
             fields = {**fields, LOAN_ACCOUNT_FIELD: loan_account.id}
         management_group = management_group_of(costable)
+        exact = costs is not None
         label = f"{issuer.label} {invoice_date} {fields.get('description') or ''}".strip()
         wanted = {"invoice_date": invoice_date, "periodicity": periodicity,
                   "amount": segments[0]["amount"] if segments else amount, **fields}
         match = InvoiceMatch()
         record = self.session.ensure(
             "Rechnung", label, [issuer, costable, billing_interval, issuer_account, account, series, loan_account],
-            find=lambda: match.found(self._match_invoice(issuer, costable, wanted)),
+            find=lambda: match.found(self._match_invoice(issuer, costable, wanted, exclusive=exact)),
             create=lambda: self._appended(INVOICES, self._invoice_body(
                 issuer, costable, invoice_date, periodicity, amount, allocations, segments,
-                billing_interval, issuer_account, account, {**fields, **self._tags_field(tags)})),
-            context={"management_group": management_group, "billing_interval": billing_interval, "account": account},
+                billing_interval, issuer_account, account,
+                {**fields, **self._tags_field(tags), **self._exact_fields(exact, segments, occurrences)})),
+            context={"management_group": management_group, "billing_interval": billing_interval, "account": account,
+                     "costable": costable},
         )
         self.session.claim(INVOICES, record.id)
         self._after_match(record, match, wanted, label)
         # Nicht mitgezogen (Aufteilung, eigene Zahlungen): keine weiteren Termine am neuen
         # Datum ergänzen, sonst stünde dieselbe Leistung doppelt in den Kosten.
         manual = match.reason is not None and record.data.get(COST_SYNC_FIELD) == COST_SYNC_MANUAL
-        if record.existed and (allocations or segments) and not manual:
+        if record.existed and (allocations or segments) and not manual and not exact:
             self.extend_series(record, allocations, segments, billing_interval, fields)
         settled = fields.get(SETTLED_VIA_BILLING)
         if record.existed and settled is not None and record.data.get(SETTLED_VIA_BILLING) != settled:
@@ -110,7 +137,22 @@ class Invoices(Base):
             self.tag(record, tags)
         for path in ([file] if isinstance(file, str) else file or []):
             self.attach_file(record, path)
+        if exact:
+            self.exact_costs(record, costs)
+        if payments is not None:
+            self.exact_payments(record, payments)
         return record
+
+    @staticmethod
+    def _exact_fields(exact: bool, segments, occurrences) -> dict:
+        """Mit genauen Kostenzeilen legt die Anwendung keine eigenen an – außer bei
+        Betragsintervallen, die nur dieser Weg speichert (sie werden danach ersetzt)."""
+        fields = {}
+        if exact and not segments:
+            fields[GENERATE_COSTS] = False
+        if occurrences:
+            fields["occurrences"] = [{"occurrence_date": date, "amount": amount} for date, amount in occurrences]
+        return fields
 
     @staticmethod
     def _tags_field(tags) -> dict:
@@ -145,10 +187,12 @@ class Invoices(Base):
             self.session.report.record(UPDATED, "Termine ergänzt", invoice.label)
         invoice.data.update(response)
 
-    def _match_invoice(self, issuer: Record, costable: Record, wanted: dict) -> "InvoiceMatch":
+    def _match_invoice(self, issuer: Record, costable: Record, wanted: dict, exclusive: bool = False) -> "InvoiceMatch":
         """Sucht die Rechnung unter den noch nicht zugeordneten Rechnungen des Stellers (alle
         einmal geladen, nicht je Rechnung eine Anfrage): zuerst genau, dann über die
-        Rechnungsnummer, dann über Betrag und Rechnungs- oder Buchungsdatum."""
+        Rechnungsnummer, dann über Betrag und Rechnungs- oder Buchungsdatum. ``exclusive``
+        (genaue Kostenzeilen): auch genau gleiche Rechnungen sind verschiedene, eine schon
+        zugeordnete wird nicht noch einmal gefunden."""
         self.session.note_search(INVOICES, issuer)
         assigned = [candidate for candidate in self._issuer_invoices(issuer)
                     if f"{candidate.get('costable_type')}:{candidate.get('costable_id')}" == costable_ref(costable)]
@@ -156,7 +200,8 @@ class Invoices(Base):
         # Termine zu ergänzen) – eine noch nicht zugeordnete zuerst.
         exact = sorted((candidate for candidate in assigned
                         if date_only(candidate.get("invoice_date")) == wanted["invoice_date"]
-                        and self.matches(candidate, {"amount": wanted["amount"], "description": wanted.get("description")})),
+                        and self.matches(candidate, {"amount": wanted["amount"], "description": wanted.get("description")})
+                        and not (exclusive and self.session.is_claimed(INVOICES, candidate.get("id")))),
                        key=lambda candidate: self.session.is_claimed(INVOICES, candidate.get("id")))
         if exact:
             return InvoiceMatch(exact[0])
@@ -253,7 +298,8 @@ class Invoices(Base):
             "periodicity": periodicity, "invoice_issuer_account_id": issuer_account.id if issuer_account else None,
             "billing_interval_id": billing_interval.id if billing_interval else None,
             "account_id": account.id if account else None,
-            "allocations": self._allocations(allocations, group_id) or None,
+            # Ohne automatische Kostenzeilen keine Aufteilung (sie wählte den Weg mit Prognose).
+            "allocations": None if fields.get(GENERATE_COSTS) is False else self._allocations(allocations, group_id) or None,
         })
         if segments:
             return {**body, "segments": [self._segment(segment, group_id) for segment in segments]}
@@ -336,6 +382,72 @@ class Invoices(Base):
                           "billing_interval_id": share[2].id if len(share) > 2 and share[2] else None})
             for share in amounts]}
 
+    def exact_costs(self, invoice: Record, entries) -> bool:
+        """Setzt die Kostenzeilen einer Rechnung auf genau ``entries``: ``[(termin,
+        kategorie, betrag, intervall[, notiz[, zuordnung]]), …]``. Fehlende werden angelegt,
+        andere entfernt; die Prognose rechnet dabei nichts nach."""
+        entries = list(entries)
+        return self.session.apply(COSTS_KIND, f"{invoice.label} ({len(entries)})",
+                                  [invoice, *self._records_in(entries, (3, 5))],
+                                  lambda: self._write_costs(invoice, entries))
+
+    def _write_costs(self, invoice: Record, entries: list) -> str:
+        entries = [self._parts(entry, COST_PARTS, "Kostenzeile") for entry in entries]
+        group_id = management_group_of(invoice).data.get("user_group_id")
+        wanted = [self._cost_row(invoice, entry, group_id) for entry in entries]
+        current = (self.session.get(f"{INVOICES}/{invoice.id}") or {}).get("costs") or []
+        missing, stale = pair_rows(wanted, current, cost_key)
+        for row in stale:
+            self.client.delete(with_query(f"{COSTS}/{row['id']}", {REFRESH_FORECAST: False}))
+        for row in missing:
+            self.client.post(COSTS, {**row, **EXACT_FLAGS})
+        return UPDATED if missing or stale else EXISTING
+
+    def _cost_row(self, invoice: Record, entry, group_id: int | None) -> dict:
+        period_date, category, amount, interval = entry[:4]
+        note = entry[4] if len(entry) > 4 else None
+        costable = entry[5] if len(entry) > 5 and entry[5] is not None else invoice.context.get("costable")
+        costable_type, _, costable_id = costable_ref(costable).partition(":")
+        return {"invoice_id": invoice.id, "costable_type": costable_type, "costable_id": int(costable_id),
+                "billing_interval_id": interval.id, "cost_category_id": self.category_id(category, group_id),
+                "amount": amount, "period_date": period_date, "note": note}
+
+    def exact_payments(self, invoice: Record, entries) -> bool:
+        """Setzt die Zahlungen einer Rechnung auf genau ``entries``: ``[(termin,
+        zahlungsdatum, betrag[, konto]), …]``. Fehlende werden angelegt, andere entfernt;
+        ohne Konto zählt eine Zahlung auf jedem Konto (die Anwendung wählt das Defaultkonto)."""
+        entries = list(entries)
+        return self.session.apply(PAYMENTS_KIND, f"{invoice.label} ({len(entries)})",
+                                  [invoice, *self._records_in(entries, (3,))],
+                                  lambda: self._write_payments(invoice, entries))
+
+    def _write_payments(self, invoice: Record, entries: list) -> str:
+        entries = [self._parts(entry, PAYMENT_PARTS, "Zahlung") for entry in entries]
+        path = f"{INVOICES}/{invoice.id}/payments"
+        wanted = [without_none({"period_date": entry[0], "payment_date": entry[1], "amount": entry[2],
+                                "account_id": entry[3].id if len(entry) > 3 and entry[3] is not None else None})
+                  for entry in entries]
+        current = self.session.get(path) or []
+        missing, stale = pair_rows(wanted, current, payment_key)
+        for row in stale:
+            self.client.delete(with_query(f"/invoice-payments/{row['id']}", {REFRESH_FORECAST: False}))
+        for row in missing:
+            self.client.post(path, {**row, **EXACT_FLAGS})
+        return UPDATED if missing or stale else EXISTING
+
+    @staticmethod
+    def _records_in(entries: list, positions: tuple) -> list:
+        """Die Datensätze (Intervall, Konto, Zuordnung) an diesen Stellen der Einträge –
+        fehlt einer noch, ist die Änderung nur geplant bzw. wird übersprungen."""
+        return [entry[position] for entry in entries if isinstance(entry, (list, tuple))
+                for position in positions if len(entry) > position and isinstance(entry[position], Record)]
+
+    @staticmethod
+    def _parts(entry, sizes: tuple, what: str) -> tuple:
+        if not isinstance(entry, (list, tuple)) or not sizes[0] <= len(entry) <= sizes[1]:
+            raise DataError(f"{what} {entry!r}: erwartet {sizes[0]} bis {sizes[1]} Werte")
+        return tuple(entry)
+
     def rent_payments(self, lease: Record, dates) -> bool:
         """Eingegangene Mietzahlungen. Ein Eintrag ist ein Datum oder (datum, monat) mit
         monat als "JJJJ-MM" – nur nötig, wenn die Anwendung den bezahlten Monat nicht
@@ -362,6 +474,34 @@ class Invoices(Base):
         if len(entry) != RENT_PAYMENT_PARTS:
             raise DataError(f"Mietzahlung {entry!r}: erwartet (datum, monat)")
         return without_none({"booking_date": entry[0], "month": entry[1]})
+
+
+def cost_key(row: dict, wanted: dict | None = None) -> tuple:
+    """Merkmale einer Kostenzeile, an denen eine gewünschte wiedererkannt wird."""
+    return (date_only(row.get("period_date")), row.get("cost_category_id"), row.get("billing_interval_id"),
+            normalize(row.get("amount")), normalize(row.get("note")), row.get("costable_type"),
+            row.get("costable_id"))
+
+
+def payment_key(row: dict, wanted: dict | None = None) -> tuple:
+    """Merkmale einer Zahlung; ohne gewünschtes Konto zählt jedes Konto."""
+    reference = row if wanted is None else wanted
+    account = row.get("account_id") if "account_id" in reference else None
+    return (date_only(row.get("period_date")), date_only(row.get("payment_date")), normalize(row.get("amount")), account)
+
+
+def pair_rows(wanted: list, current: list, key) -> tuple[list, list]:
+    """Ordnet gewünschte Zeilen vorhandenen zu (jede höchstens einmal). Liefert die
+    fehlenden gewünschten und die übrigen vorhandenen Zeilen."""
+    left = list(current)
+    missing = []
+    for row in wanted:
+        match = next((index for index, have in enumerate(left) if key(have, row) == key(row)), None)
+        if match is None:
+            missing.append(row)
+        else:
+            left.pop(match)
+    return missing, left
 
 
 class InvoiceMatch:

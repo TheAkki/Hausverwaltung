@@ -9,6 +9,8 @@ from .session import FAILED, DataError, Record
 TENANT_KEY_FIELDS = ("first_name", "last_name", "street", "postal_code", "city")
 ISSUER_KEY_FIELDS = ("name", "postal_code", "city")
 TEMPLATE_TEXT_FIELDS = ("content", "css_content", "header", "footer")
+# Kennzeichen einer Tilgungskategorie (Anteil für das Darlehenskonto einer Rechnung).
+LOAN_REPAYMENT_FIELD = "is_loan_repayment"
 # Feld von GET /user mit der persönlichen Gruppe (fehlt bei Servern vor dieser Funktion).
 PERSONAL_GROUP_FIELD = "personal_group"
 PERSONAL_GROUP_LABEL = "persönliche Gruppe"
@@ -194,18 +196,23 @@ class MasterData(Base):
         self.client.delete(f"{unused_accounts_path(group)}/{account_id}")
         return DELETED
 
-    def category(self, group: Record, name: str, is_relevant_for_billing: bool = True, is_tax_relevant: bool = True) -> Record:
+    def category(self, group: Record, name: str, is_relevant_for_billing: bool = True, is_tax_relevant: bool = True,
+                 is_loan_repayment: bool = False) -> Record:
         """Eigene Kostenkategorie; Unterkategorien mit "Haupt::Unter" (die Hauptkategorie
-        muss schon existieren; sie bestimmt Abrechnungs- und Steuerrelevanz)."""
+        muss schon existieren; sie bestimmt Abrechnungs- und Steuerrelevanz).
+        ``is_loan_repayment`` kennzeichnet eine Tilgungskategorie (Anteil für das
+        Darlehenskonto)."""
         return self.session.ensure(
             "Kategorie", name, [group],
             find=lambda: self.first_match(self.session.cached("/cost-categories"), {"name": name, "user_group_id": group.id}),
-            create=lambda: self._create_category(group, name, is_relevant_for_billing, is_tax_relevant),
+            create=lambda: self._create_category(group, name, is_relevant_for_billing, is_tax_relevant, is_loan_repayment),
         )
 
-    def _create_category(self, group: Record, name: str, billing: bool, tax: bool) -> dict:
+    def _create_category(self, group: Record, name: str, billing: bool, tax: bool, loan: bool = False) -> dict:
         parent, _, own = name.rpartition(SEPARATOR)
         body = {"user_group_id": group.id, "name": own, "is_relevant_for_billing": billing, "is_tax_relevant": tax}
+        if loan:
+            body[LOAN_REPAYMENT_FIELD] = True
         if parent:
             body["parent_id"] = self.category_id(parent, group.id)
         return self._created("/cost-categories", body)

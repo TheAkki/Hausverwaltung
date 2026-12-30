@@ -52,7 +52,8 @@ class RentalUnitController extends Controller
 
     public function show(RentalUnit $rentalUnit): JsonResponse
     {
-        $rentalUnit->load('leases.tenants');
+        // Forderungen einer leerstehenden Mieteinheit: ein Import findet sie hier wieder.
+        $rentalUnit->load('leases.tenants', 'settlementClaims.tags');
 
         return response()->json($rentalUnit);
     }

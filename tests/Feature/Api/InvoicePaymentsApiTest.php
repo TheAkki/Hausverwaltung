@@ -10,10 +10,12 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\ManagementGroup;
 use App\Models\User;
+use App\Services\InvoiceSeries\ForecastRefresher;
 use Database\Seeders\CostCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Mockery\MockInterface;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
 use Tests\TestCase;
 
@@ -199,6 +201,37 @@ class InvoicePaymentsApiTest extends TestCase
 
         $this->deleteJson(route('api.invoice-payments.destroy', $id))->assertNoContent();
         $this->assertSame([], $this->payments($invoice));
+    }
+
+    // KI-generiert: Ein Import eines Stands (export:python) bucht die Zahlungen genau so,
+    // wie sie waren – ohne Betragsprüfung und ohne die Prognose neu zu rechnen.
+    public function test_an_import_may_exceed_the_amount_and_skips_the_forecast(): void
+    {
+        $invoice = $this->invoice(['booking_date' => null]);
+        $this->mock(ForecastRefresher::class, fn (MockInterface $mock) => $mock->shouldNotReceive('refreshInvoice'));
+        $flags = ['refresh_forecast' => false, 'check_amount' => false];
+
+        $id = $this->postJson(route('api.invoices.payments.store', $invoice), [
+            'payment_date' => '2021-05-18', 'amount' => 9999, ...$flags,
+        ])->assertCreated()->json('id');
+        $this->putJson(route('api.invoice-payments.update', $id), ['payment_date' => '2021-05-19', 'amount' => 8888, ...$flags])
+            ->assertOk();
+        $this->deleteJson(route('api.invoice-payments.destroy', $id).'?refresh_forecast=0')->assertNoContent();
+
+        $this->assertSame([], $this->payments($invoice));
+    }
+
+    // KI-generiert
+    public function test_without_flags_a_payment_refreshes_the_forecast_and_checks_the_amount(): void
+    {
+        $invoice = $this->invoice(['booking_date' => null]);
+        $this->mock(ForecastRefresher::class, fn (MockInterface $mock) => $mock->shouldReceive('refreshInvoice')->twice());
+
+        $id = $this->postJson(route('api.invoices.payments.store', $invoice), ['payment_date' => '2021-05-18', 'amount' => 10])
+            ->assertCreated()->json('id');
+        $this->postJson(route('api.invoices.payments.store', $invoice), ['payment_date' => '2021-05-18', 'amount' => 9999])
+            ->assertUnprocessable();
+        $this->deleteJson(route('api.invoice-payments.destroy', $id))->assertNoContent();
     }
 
     // KI-generiert

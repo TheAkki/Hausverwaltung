@@ -20,6 +20,7 @@ class FakeApi:
         self.calls = []
         self.failures = {}
         self.data = defaultdict(list)
+        self.queries = []
         for name in GLOBAL_CATEGORIES:
             self._add("cost-categories", {"name": name, "user_group_id": None})
         self.rent_unmatched = set()
@@ -31,6 +32,8 @@ class FakeApi:
         self.warning_settings = {}
         # KI-generiert: Antwort von PUT /invoices/{id} – Kostenzeile/Zahlung mitgezogen?
         self.cost_sync = "unchanged"
+        # KI-generiert: Konto, das eine Zahlung ohne Angabe bekommt (Defaultkonto).
+        self.default_account = None
 
     # --- Hilfen -----------------------------------------------------------
 
@@ -61,6 +64,8 @@ class FakeApi:
         parts = urlsplit(path)
         route, query = parts.path, parse_qs(parts.query)
         self.calls.append((method, route, body))
+        # KI-generiert: Suchparameter je Aufruf (z. B. DELETE …?refresh_forecast=0)
+        self.queries.append((method, route, query))
         for (fail_method, pattern), statuses in self.failures.items():
             if fail_method == method and re.fullmatch(pattern, route) and statuses:
                 raise ApiError(method, route, statuses.pop(0), {"message": "abgelehnt", "errors": {"feld": ["kaputt"]}})
@@ -86,6 +91,8 @@ class FakeApi:
                 (r"/management-groups/(\d+)/fixed-assets", self.list_fixed_assets),
                 (r"/management-units", self.plain("management-units")), (r"/rental-units", self.plain("rental-units")),
                 (r"/leases", self.plain("leases")), (r"/leases/(\d+)", self.show_lease), (r"/invoices", self.list_invoices),
+                (r"/invoices/(\d+)", self.show_invoice), (r"/invoices/(\d+)/payments", self.list_payments),
+                (r"/rental-units/(\d+)", self.show_rental_unit),
                 (r"/invoice-series", self.list_series),
                 (r"/tags", self.list_tags),
                 (r"/leases/(\d+)/document-status", self.document_status),
@@ -120,6 +127,8 @@ class FakeApi:
                 (r"/tenants/(\d+)/copy", self.copy_tenant), (r"/tenants/(\d+)/move", self.move_tenant),
                 (r"/account-transfers/(\d+)/file", self.file_attacher("transfers")),
                 (r"/invoices/(\d+)/bookings", self.book), (r"/leases/(\d+)/rent-payments/book", self.book_rent),
+                (r"/costs", self.creator("costs")), (r"/invoices/(\d+)/payments", self.create_payment),
+                (r"/maintenance-contracts", self.creator("maintenance-contracts")),
             ],
             "PUT": [
                 (r"/groups/(\d+)/landlord", self.ok), (r"/management-groups/(\d+)/landlord", self.ok),
@@ -137,10 +146,12 @@ class FakeApi:
                 (r"/users/(\d+)/tokens/(\d+)", self.set_token_abilities),
                 (r"/leases/(\d+)/document-checks", self.set_document_checks),
                 (r"/groups/(\d+)/document-warnings", self.set_document_warnings),
+                (r"/maintenance-contracts/(\d+)", self.updater("maintenance-contracts")),
             ],
             "PATCH": [(r"/groups/(\d+)/members/(\d+)", self.set_role)],
             "DELETE": [(r"/groups/(\d+)/unused-issuer-accounts/(\d+)", self.delete_unused_issuer_account),
-                       (r"/tags/(\d+)", self.delete_tag)],
+                       (r"/tags/(\d+)", self.delete_tag), (r"/costs/(\d+)", self.deleter("costs")),
+                       (r"/invoice-payments/(\d+)", self.deleter("payments"))],
         }.get(method, [])
 
     # --- Allgemein ----------------------------------------------------------
@@ -287,7 +298,8 @@ class FakeApi:
                      "balance_bookings": [b for b in self.data["balances"] if b["account_id"] == a["id"]],
                      "external_repayments": [r for r in self.data["external-repayments"] if r["account_id"] == a["id"]]}
                     for a in self.data["accounts"] if a["management_group_id"] == int(group_id)]
-        return {**self._get("management-groups", group_id), "accounts": accounts}
+        contracts = [c for c in self.data["maintenance-contracts"] if c["management_group_id"] == int(group_id)]
+        return {**self._get("management-groups", group_id), "accounts": accounts, "maintenance_contracts": contracts}
 
     def create_account(self, body, query, files):
         """POST /accounts: Startdatum (Initialbuchung) ist Pflicht."""
@@ -332,7 +344,7 @@ class FakeApi:
     def show_lease(self, lease_id, body, query, files):
         return {**self._get("leases", lease_id),
                 "lease_intervals": [i for i in self.data["lease-intervals"] if i["lease_id"] == int(lease_id)],
-                "settlement_claims": [c for c in self.data["settlement-claims"] if c["lease_id"] == int(lease_id)],
+                "settlement_claims": [c for c in self.data["settlement-claims"] if c.get("lease_id") == int(lease_id)],
                 "special_advance_payments": [p for p in self.data["special-advance-payments"]
                                              if p["lease_id"] == int(lease_id)],
                 "documents": [d for d in self.data["lease-documents"] if d["lease_id"] == int(lease_id)]}
@@ -429,10 +441,20 @@ class FakeApi:
             raise ApiError("POST", "/invoices", 422, {"message": "nur am Mietvertrag",
                                                       "errors": {"settled_via_billing": ["nur am Mietvertrag"]}})
         body = {**body, "tags": self._tag_objects(body.get("tags") or [])}
-        return self._add("invoices", {**body, "amount": body.get("amount") or body["segments"][0]["amount"],
+        return self._add("invoices", {**body, "amount": self._invoice_amount(body),
                                       "costable_type": costable_type, "costable_id": int(costable_id),
                                       "settled_via_billing": body.get("settled_via_billing", costable_type == "lease"),
                                       "receipts": [], "costs": [{"id": 0}]})
+
+    # KI-generiert
+    @staticmethod
+    def _invoice_amount(body):
+        """Wie die echte API: Betrag, sonst der des ersten Intervalls, sonst die Summe der Termine."""
+        if body.get("amount") is not None:
+            return body["amount"]
+        if body.get("segments"):
+            return body["segments"][0]["amount"]
+        return sum(occurrence["amount"] for occurrence in body.get("occurrences") or [])
 
     # KI-generiert
     def _tag_objects(self, names, group_id=None):
@@ -487,6 +509,32 @@ class FakeApi:
         costable_type, _, costable_id = body["costable"].partition(":")
         values = {key: value for key, value in body.items() if key != "costable"}
         return self._add("invoice-series", {**values, "costable_type": costable_type, "costable_id": int(costable_id)})
+
+    # KI-generiert
+    def show_invoice(self, invoice_id, body, query, files):
+        """GET /invoices/{id}: mit den Kostenzeilen, die über /costs angelegt wurden."""
+        return {**self._get("invoices", invoice_id),
+                "costs": [c for c in self.data["costs"] if c["invoice_id"] == int(invoice_id)]}
+
+    # KI-generiert
+    def list_payments(self, invoice_id, body, query, files):
+        return [p for p in self.data["payments"] if p["invoice_id"] == int(invoice_id)]
+
+    # KI-generiert
+    def create_payment(self, invoice_id, body, query, files):
+        """Wie die echte API: ohne Konto das Defaultkonto der Rechnung (hier: Konto 0)."""
+        return self._add("payments", {"account_id": self.default_account, **body, "invoice_id": int(invoice_id)})
+
+    # KI-generiert
+    def show_rental_unit(self, unit_id, body, query, files):
+        return {**self._get("rental-units", unit_id),
+                "settlement_claims": [c for c in self.data["settlement-claims"] if c.get("rental_unit_id") == int(unit_id)]}
+
+    # KI-generiert
+    def deleter(self, kind):
+        def delete(item_id, body, query, files):
+            self.data[kind] = [item for item in self.data[kind] if item["id"] != int(item_id)]
+        return delete
 
     def update_invoice(self, invoice_id, body, query, files):
         invoice = self._get("invoices", invoice_id)

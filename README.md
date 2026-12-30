@@ -54,7 +54,11 @@ Die Oberfläche ist auf Deutsch und Englisch verfügbar.
 - **REST-API:**
   - nahezu alle Funktionen über Tokens (Laravel Sanctum);
   - interaktive Dokumentation unter `/api-docs`;
-  - Python-Client für Datenimport und Backup in [scripts/api-client](scripts/api-client/README.md).
+  - Python-Client für Datenimport und Backup in [scripts/api-client](scripts/api-client/README.md);
+  - `php artisan export:python <E-Mail>` exportiert die Daten eines Kontos als
+    Datendatei für diesen Client (ZIP mit Belegen und Dokumenten), etwa um sie auf einen
+    anderen Server oder in ein anderes Konto zu übertragen, siehe
+    [Daten eines Kontos übertragen](scripts/api-client/README.md#daten-eines-kontos-übertragen).
 - **Themes:** eigene Farbschemata per CSS.
 
 Die Bedienung beschreibt die [Bedienungsanleitung](resources/docs/anleitung.md). Sie ist

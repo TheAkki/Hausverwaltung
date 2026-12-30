@@ -184,6 +184,42 @@ class CostControllerTest extends TestCase
         $this->assertNull(Cost::find($cost->id));
     }
 
+    // KI-generiert: Import eines Stands – die Kostenzeilen dürfen den Betrag übersteigen.
+    public function test_an_import_may_exceed_the_invoice_amount(): void
+    {
+        $user = $this->apiUser();
+        $managementGroup = $this->makeManagementGroup($user);
+        $invoice = $this->makeInvoice($user, $managementGroup);
+        $cost = $this->makeCost($invoice, $managementGroup, 90);
+
+        $this->postJson(route('api.costs.store'), $this->payload($invoice, $managementGroup, ['check_amount' => false]))
+            ->assertCreated();
+        $this->putJson(route('api.costs.update', $cost), [
+            'billing_interval_id' => $cost->billing_interval_id, 'cost_category_id' => $cost->cost_category_id,
+            'amount' => 150, 'check_amount' => false,
+        ])->assertOk();
+
+        $this->assertEqualsWithDelta(210.0, (float) $invoice->costs()->sum('amount'), 0.001);
+    }
+
+    // KI-generiert
+    public function test_deleting_a_cost_row_refreshes_the_forecast_unless_switched_off(): void
+    {
+        $user = $this->apiUser();
+        $managementGroup = $this->makeManagementGroup($user);
+        $invoice = $this->makeInvoice($user, $managementGroup, [
+            'periodicity' => 'monthly', 'recurrence_start' => '2026-01-01', 'recurrence_end' => '2026-12-31',
+        ]);
+        $kept = $this->makeCost($invoice, $managementGroup);
+        $removed = $this->makeCost($invoice, $managementGroup, 10);
+        $this->mock(ForecastRefresher::class, fn (MockInterface $mock) => $mock->shouldReceive('refresh')->once());
+
+        $this->deleteJson(route('api.costs.destroy', $removed).'?refresh_forecast=0')->assertNoContent();
+        $this->deleteJson(route('api.costs.destroy', $kept))->assertNoContent();
+
+        $this->assertSame(0, $invoice->costs()->count());
+    }
+
     public function test_a_foreign_cost_row_cannot_be_deleted(): void
     {
         $owner = User::factory()->create();

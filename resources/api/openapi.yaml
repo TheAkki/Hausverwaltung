@@ -34,8 +34,9 @@ info:
     mit derselben Logik an wie der Seeder; `POST /invoices/{id}/bookings` und
     `POST /leases/{id}/rent-payments/book` buchen Abbuchungen bzw. Mieteingänge nach
     ihrem Datum. Für einen Import, der jede Kostenzeile selbst anlegt, schalten
-    `generate_costs` (Rechnungen) und `refresh_forecast` (Kostenzeilen) die automatisch
-    erzeugten Kostenzeilen ab.
+    `generate_costs` (Rechnungen) und `refresh_forecast` (Kostenzeilen, Zahlungen) die automatisch
+    erzeugten Kostenzeilen ab; `check_amount: false` lässt Kostenzeilen und Zahlungen über
+    dem Rechnungsbetrag zu (Import eines Stands, z. B. aus `php artisan export:python`).
 
     **Gruppen und Stammdaten:** Mieter, Rechnungssteller und eigene Kategorien gehören
     zur selben Benutzergruppe wie die Verwaltungsgruppe, in der sie verwendet werden
@@ -357,7 +358,7 @@ paths:
       - { name: rentalUnit, in: path, required: true, schema: { type: integer } }
     get:
       tags: [Mieteinheiten]
-      summary: Mieteinheit anzeigen (inkl. Mietverträge und Mieter)
+      summary: Mieteinheit anzeigen (inkl. Mietverträge, Mieter und Forderungen mit Tags)
       responses:
         '200': { $ref: '#/components/responses/RentalUnit' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -817,6 +818,8 @@ paths:
     delete:
       tags: [Rechnungen]
       summary: Zahlung löschen
+      parameters:
+        - { name: refresh_forecast, in: query, required: false, schema: { type: boolean, default: true }, description: '0/false = offene Termine danach nicht neu prognostizieren (Import)' }
       responses:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1001,6 +1004,8 @@ paths:
     delete:
       tags: [Kosten]
       summary: Kostenzeile löschen
+      parameters:
+        - { name: refresh_forecast, in: query, required: false, schema: { type: boolean, default: true }, description: '0/false = bei wiederkehrenden Rechnungen keine Prognose-Kostenzeilen ergänzen (Import)' }
       responses:
         '204': { description: Gelöscht }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3719,6 +3724,8 @@ components:
         - type: object
           properties:
             management_unit_id: { type: integer }
+            leases: { type: array, readOnly: true, description: 'Mietverträge mit Mietern (nur in der Einzelansicht)', items: { $ref: '#/components/schemas/Lease' } }
+            settlement_claims: { type: array, readOnly: true, description: 'Forderungen mit Tags, auch die des Leerstands (nur in der Einzelansicht; Felder wie SettlementClaimInput)', items: { type: object } }
 
     ManagementGroupInput:
       type: object
@@ -3967,6 +3974,7 @@ components:
         period_date: { type: string, format: date, nullable: true }
         note: { type: string, nullable: true }
         refresh_forecast: { type: boolean, default: true, description: 'false = bei wiederkehrenden Rechnungen keine Prognose-Kostenzeilen ergänzen (Import)' }
+        check_amount: { type: boolean, default: true, description: 'false = nicht prüfen, ob die Kostenzeilen des Termins den Rechnungsbetrag übersteigen (Import eines Stands, wie disable_amount_cap nur für diese Anfrage)' }
     Cost:
       allOf:
         - $ref: '#/components/schemas/Timestamps'
@@ -3998,6 +4006,8 @@ components:
         amount: { type: number, description: Vorzeichen wie die Rechnung (negativ bei Rückzahlungen) }
         account_id: { type: integer, nullable: true, description: 'Konto (Kontensystem); ohne Angabe das Defaultkonto. Auch bei einem Mietvertrag (bezahlt vom Konto, angerechnet dem Mieter). Verboten ohne Kontensystem (422)' }
         period_date: { type: string, format: date, nullable: true, description: 'Termin; nur bei wiederkehrenden Rechnungen, ohne Angabe der nächstgelegene offene' }
+        refresh_forecast: { type: boolean, default: true, description: 'false = offene Termine danach nicht neu prognostizieren (Import)' }
+        check_amount: { type: boolean, default: true, description: 'false = mehr als den fälligen Betrag des Termins zulassen (Import eines Stands, wie disable_amount_cap nur für diese Anfrage)' }
     RentPayment:
       allOf:
         - $ref: '#/components/schemas/Timestamps'

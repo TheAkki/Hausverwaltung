@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Backup\BackupRunner;
 use App\Services\Backup\BackupRuns;
 use App\Services\Backup\BackupStorage;
+use App\Support\ArchiveDelivery;
 use App\Support\BackupPasswordFile;
 use App\Support\ConsoleStreams;
 use Illuminate\Console\Attributes\Description;
@@ -31,18 +32,13 @@ use Illuminate\Console\Command;
 #[Description('Erstellt ein Backup (ohne --user das Gesamt-Backup) und wartet, bis es fertig ist')]
 class ExportBackup extends Command
 {
-    public const STDOUT = '-';
+    public const STDOUT = ArchiveDelivery::STDOUT;
 
-    private const PART_SUFFIX = '.part';
-
-    /** Rechte der Zieldatei: nur ihr Besitzer (das Backup enthält alle Daten). */
-    private const FILE_MODE = 0600;
-
-    public function handle(BackupRuns $runs, BackupRunner $runner, BackupStorage $storage, BackupPasswordFile $passwordFile, ConsoleStreams $streams): int
+    public function handle(BackupRuns $runs, BackupRunner $runner, BackupStorage $storage, BackupPasswordFile $passwordFile, ConsoleStreams $streams, ArchiveDelivery $delivery): int
     {
         $output = (string) $this->option('output');
 
-        if ($output === self::STDOUT && $streams->outputIsTerminal()) {
+        if ($delivery->refusesTerminal($output)) {
             return $this->failWith($streams, __('Die Standardausgabe ist ein Terminal. Leite sie in eine Datei um oder nutze --output.'));
         }
 
@@ -59,7 +55,7 @@ class ExportBackup extends Command
         }
 
         try {
-            $this->deliver($storage->path((string) $run->file_path), $output, $streams);
+            $delivery->deliver($storage->path((string) $run->file_path), $output);
         } catch (\RuntimeException $exception) {
             return $this->failWith($streams, $exception->getMessage());
         } finally {
@@ -82,42 +78,6 @@ class ExportBackup extends Command
 
         return User::where('email', strtolower(trim((string) $email)))->first()
             ?? throw new \RuntimeException(__('Kein Konto mit der E-Mail-Adresse :email.', ['email' => $email]));
-    }
-
-    /**
-     * Kopiert das fertige Archiv auf die Standardausgabe bzw. nach "<ziel>.part" und
-     * benennt es erst dann um.
-     */
-    private function deliver(string $source, string $output, ConsoleStreams $streams): void
-    {
-        $input = fopen($source, 'rb');
-
-        if ($output === self::STDOUT) {
-            stream_copy_to_stream($input, $streams->output());
-            fflush($streams->output());
-            fclose($input);
-
-            return;
-        }
-
-        $part = $output.self::PART_SUFFIX;
-        $target = @fopen($part, 'wb');
-
-        if ($target === false) {
-            fclose($input);
-            throw new \RuntimeException(__('Die Zieldatei :path ist nicht beschreibbar.', ['path' => $output]));
-        }
-
-        $copied = stream_copy_to_stream($input, $target);
-        fclose($input);
-        fclose($target);
-
-        if ($copied !== filesize($source) || ! @rename($part, $output)) {
-            @unlink($part);
-            throw new \RuntimeException(__('Die Zieldatei :path ist nicht beschreibbar.', ['path' => $output]));
-        }
-
-        chmod($output, self::FILE_MODE);
     }
 
     private function say(ConsoleStreams $streams, string $message): void

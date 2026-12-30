@@ -5,7 +5,7 @@ Anlagegüter."""
 
 import os
 
-from .base import Base, management_group_of
+from .base import Base, management_group_of, without_none
 from .report import EXISTING, UPDATED
 from .session import Record, date_only, same
 from .tags import tag_names
@@ -40,23 +40,56 @@ FIXED_ASSET_FIELDS = ("type", "description", "acquisition_date", "acquisition_co
                       "depreciation_rate", "management_unit_id", "invoice_id", "disposal_date", "disposal_type", "notes")
 FIXED_ASSET_DATE_FIELDS = ("acquisition_date", "disposal_date")
 LEASE_INTERVAL_FIELDS = ("start_date", "end_date", "rent_amount", "occupant_count", "utility_advance_payment", "notes")
+# Einstellungen einer Verwaltungsgruppe, die auch eine schon vorhandene übernimmt.
+MANAGEMENT_GROUP_SETTINGS = ("variable_cost_forecast_mode", "billing_start")
+FORECAST_MODES = ("last_booking", "regression", "none")
+# Eine Forderung gehört zu einem Mietvertrag oder zu einer (leerstehenden) Mieteinheit.
+CLAIM_OWNER_FIELDS = {"lease": "lease_id", "rental_unit": "rental_unit_id"}
+CLAIM_OWNER_PATHS = {"lease": "/leases", "rental_unit": "/rental-units"}
+MAINTENANCE_KIND = "Wartungsvertrag"
+MAINTENANCE_CONTRACTS = "/maintenance-contracts"
+MAINTENANCE_KEY_FIELDS = ("name", "type", "provider", "start_date")
 
 
 class Structure(Base):
-    def management_group(self, group: Record, description: str, kontosystem_enabled: bool = False) -> Record:
+    def management_group(self, group: Record, description: str, kontosystem_enabled: bool = False,
+                         variable_cost_forecast_mode: str | None = None, billing_start: str | None = None) -> Record:
         """Verwaltungsgruppe; wiedererkannt an der Beschreibung in allen eigenen Gruppen.
         Mit ``kontosystem_enabled=True`` wird das Kontensystem auch in einer schon
-        vorhandenen Gruppe eingeschaltet (nie ausgeschaltet – Konten und Buchungen bleiben)."""
+        vorhandenen Gruppe eingeschaltet (nie ausgeschaltet – Konten und Buchungen bleiben).
+        ``variable_cost_forecast_mode`` (Prognosemodus: last_booking, regression, none) und
+        ``billing_start`` gelten auch für eine schon vorhandene; ohne Angabe bleiben sie."""
+        if variable_cost_forecast_mode is not None and variable_cost_forecast_mode not in FORECAST_MODES:
+            raise ValueError(f"Prognosemodus {variable_cost_forecast_mode!r}: erlaubt sind {', '.join(FORECAST_MODES)}.")
+        settings = without_none({"variable_cost_forecast_mode": variable_cost_forecast_mode, "billing_start": billing_start})
         record = self.session.ensure(
             "Verwaltungsgruppe", description, [group],
             find=lambda: self.first_match(self.session.cached("/management-groups"), {"description": description}),
             create=lambda: self._created("/management-groups", {
-                "description": description, "user_group_id": group.id, "kontosystem_enabled": kontosystem_enabled}),
+                "description": description, "user_group_id": group.id, "kontosystem_enabled": kontosystem_enabled,
+                **settings}),
             context={"costable_type": "management_group"},
         )
         if kontosystem_enabled and record.existed and not record.data.get(KONTOSYSTEM_FIELD):
             self.session.apply(KONTOSYSTEM_LABEL, record.label, [record], lambda: self._enable_kontosystem(record))
+        if record.existed and not self._settings_match(record.data, settings):
+            self.session.apply("Einstellungen", record.label, [record], lambda: self._update_settings(record, settings))
         return record
+
+    @staticmethod
+    def _settings_match(current: dict, settings: dict) -> bool:
+        return all(same(date_only(current.get(field)), value) for field, value in settings.items())
+
+    def _update_settings(self, management_group: Record, settings: dict) -> str:
+        """Prognosemodus bzw. Abrechnungsbeginn ändern; Standardvorlage sendet der Client
+        nicht und ändert sie daher nicht."""
+        current = self.session.get(f"/management-groups/{management_group.id}")
+        self.client.put(f"/management-groups/{management_group.id}", {
+            "description": current["description"], "user_group_id": current["user_group_id"],
+            KONTOSYSTEM_FIELD: bool(current.get(KONTOSYSTEM_FIELD)), **settings})
+        management_group.data.update(settings)
+        self.session.forget("/management-groups")
+        return UPDATED
 
     def _enable_kontosystem(self, management_group: Record) -> str:
         """Schaltet nur das Kontensystem ein; Beschreibung und Benutzergruppe bleiben,
@@ -282,17 +315,20 @@ class Structure(Base):
 
     def settlement_claim(self, lease: Record, billing_interval: Record, date: str, amount: float,
                          file: str | None = None, tags=None, account: Record | None = None, **fields) -> Record:
-        """Forderung aus der Betriebskostenabrechnung (positiv = Nachzahlung); ``file`` ist
+        """Forderung aus der Betriebskostenabrechnung (positiv = Nachzahlung) an einem
+        Mietvertrag oder – für Leerstand – an einer Mieteinheit; ``file`` ist
         ein Beleg, relativ zur Datendatei. ``tags`` sind ihre Tags (Liste oder "BKA, 2025");
         eine Angabe gilt auch für eine schon vorhandene Forderung. ``account`` ist das Konto,
         auf dem sie mit ``booking_date`` im Kontostand zählt (ohne Angabe das Defaultkonto)."""
+        owner_type = self._claim_owner_type(lease)
         record = self.session.ensure(
             "Forderung", f"{lease.label}: {date}", [lease, billing_interval] + ([account] if account else []),
             find=lambda: self._find_claim(lease, billing_interval, date),
-            create=lambda: self._created_in(self._lease_path(lease), "/settlement-claims", {
+            create=lambda: self._created_in(self._claim_owner_path(lease), "/settlement-claims", {
                 **fields, **({} if tags is None else {"tags": tag_names(tags)}),
                 **({} if account is None else {"account_id": account.id}),
-                "lease_id": lease.id, "billing_interval_id": billing_interval.id, "date": date, "amount": amount}),
+                CLAIM_OWNER_FIELDS[owner_type]: lease.id, "billing_interval_id": billing_interval.id,
+                "date": date, "amount": amount}),
         )
         if record.existed and tags is not None:
             self.tag(record, tags)
@@ -311,11 +347,24 @@ class Structure(Base):
         values = {field: record.data.get(field) for field in CLAIM_UPDATE_FIELDS}
         values.update({field: date_only(values[field]) for field in CLAIM_DATE_FIELDS})
         record.data = self.client.put(f"/settlement-claims/{record.id}", {**values, "account_id": account.id})
-        self.session.forget(f"/leases/{record.data.get('lease_id')}")
+        for owner_type, field in CLAIM_OWNER_FIELDS.items():
+            if record.data.get(field):
+                self.session.forget(f"{CLAIM_OWNER_PATHS[owner_type]}/{record.data[field]}")
         return UPDATED
 
+    @staticmethod
+    def _claim_owner_type(owner: Record) -> str:
+        owner_type = owner.context.get("costable_type", "lease")
+        if owner_type not in CLAIM_OWNER_FIELDS:
+            raise ValueError(f"Eine Forderung gehört zu einem Mietvertrag oder einer Mieteinheit, nicht zu {owner.kind}.")
+        return owner_type
+
+    def _claim_owner_path(self, owner: Record) -> str:
+        return f"{CLAIM_OWNER_PATHS[self._claim_owner_type(owner)]}/{owner.id}"
+
     def _find_claim(self, lease: Record, billing_interval: Record, date: str) -> dict | None:
-        claims = self._lease_details(lease).get("settlement_claims") or []
+        cached = self.session.cached(self._claim_owner_path(lease))
+        claims = (cached[0] if cached else {}).get("settlement_claims") or []
         return next((claim for claim in claims
                      if claim.get("billing_interval_id") == billing_interval.id and date_only(claim.get("date")) == date), None)
 
@@ -413,6 +462,34 @@ class Structure(Base):
         return next((t for t in account.get("transfers_out") or []
                      if t.get("to_account_id") == target.id and date_only(t.get("transfer_date")) == transfer_date
                      and same(t.get("amount"), amount)), None)
+
+    def maintenance_contract(self, management_group: Record, name: str, type: str, provider: str, start_date: str,
+                             end_date: str | None = None) -> Record:
+        """Wartungsvertrag der Verwaltungsgruppe (z. B. Heizungswartung); wiedererkannt an
+        Name, Art, Anbieter und Beginn. Das Ende gilt auch für einen schon vorhandenen."""
+        key = {"name": name, "type": type, "provider": provider, "start_date": start_date}
+        record = self.session.ensure(
+            MAINTENANCE_KIND, f"{management_group.label}: {name}", [management_group],
+            find=lambda: self._find_maintenance_contract(management_group, key),
+            create=lambda: self._created_in(self._details_path(management_group), MAINTENANCE_CONTRACTS, {
+                **key, "end_date": end_date, "management_group_id": management_group.id}),
+        )
+        if record.existed and not same(date_only(record.data.get("end_date")), end_date):
+            self.session.apply(MAINTENANCE_KIND, record.label, [record],
+                               lambda: self._put_maintenance_contract(management_group, record, key, end_date))
+        return record
+
+    def _find_maintenance_contract(self, management_group: Record, key: dict) -> dict | None:
+        contracts = self._details(management_group).get("maintenance_contracts") or []
+        return next((contract for contract in contracts
+                     if all(same(date_only(contract.get(field)) if field == "start_date" else contract.get(field), key[field])
+                            for field in MAINTENANCE_KEY_FIELDS)), None)
+
+    def _put_maintenance_contract(self, management_group: Record, record: Record, key: dict, end_date: str | None) -> str:
+        record.data = self.client.put(f"{MAINTENANCE_CONTRACTS}/{record.id}", {
+            **key, "end_date": end_date, "management_group_id": management_group.id})
+        self.session.forget(self._details_path(management_group))
+        return UPDATED
 
     def fixed_asset(self, management_group: Record, description: str, acquisition_date: str, acquisition_cost: float,
                     useful_life_years: int | None = None, depreciation_rate: float | None = None,

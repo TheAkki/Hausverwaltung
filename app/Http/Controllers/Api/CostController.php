@@ -27,11 +27,19 @@ use Illuminate\Http\Request;
 class CostController extends Controller
 {
     /**
-     * Mit "refresh_forecast: false" ergänzt store()/update() bei wiederkehrenden
-     * Rechnungen keine Prognose-Kostenzeilen – für Importe, die alle Zeilen selbst
-     * anlegen.
+     * Mit "refresh_forecast: false" ergänzt store()/update()/destroy() bei
+     * wiederkehrenden Rechnungen keine Prognose-Kostenzeilen – für Importe, die alle
+     * Zeilen selbst anlegen.
      */
     public const REFRESH_FORECAST = 'refresh_forecast';
+
+    /**
+     * Mit "check_amount: false" prüfen store()/update() nicht, ob die Kostenzeilen eines
+     * Termins den Rechnungsbetrag übersteigen – für Importe eines Stands, in dem echte
+     * Abbuchungen (/bookings) höher waren. Wie "disable_amount_cap" an der Rechnung, nur
+     * für diese eine Anfrage.
+     */
+    public const CHECK_AMOUNT = 'check_amount';
 
     public function store(Request $request, ForecastRefresher $refresher): JsonResponse
     {
@@ -60,7 +68,7 @@ class CostController extends Controller
             'amount' => [
                 'required',
                 'numeric',
-                ...($invoice->disable_amount_cap ? [] : [new CostSumWithinInvoiceAmount($existingSum, $invoice->effectiveAmount())]),
+                ...($this->checksAmount($request, $invoice) ? [new CostSumWithinInvoiceAmount($existingSum, $invoice->effectiveAmount())] : []),
             ],
             'period_date' => ['nullable', 'date'],
             'note' => ['nullable', 'string'],
@@ -101,7 +109,7 @@ class CostController extends Controller
             'amount' => [
                 'required',
                 'numeric',
-                ...($cost->invoice->disable_amount_cap ? [] : [new CostSumWithinInvoiceAmount($existingSum, $cost->invoice->effectiveAmount())]),
+                ...($this->checksAmount($request, $cost->invoice) ? [new CostSumWithinInvoiceAmount($existingSum, $cost->invoice->effectiveAmount())] : []),
             ],
             'period_date' => ['nullable', 'date'],
             'note' => ['nullable', 'string'],
@@ -118,7 +126,7 @@ class CostController extends Controller
         return response()->json($cost);
     }
 
-    public function destroy(Cost $cost, ForecastRefresher $refresher): JsonResponse
+    public function destroy(Request $request, Cost $cost, ForecastRefresher $refresher): JsonResponse
     {
         $invoice = $cost->invoice;
         $this->authorize('update', $invoice);
@@ -126,9 +134,16 @@ class CostController extends Controller
 
         $cost->delete();
 
-        $this->refreshVariableForecast($refresher, $invoice, $costCategory);
+        if ($request->boolean(self::REFRESH_FORECAST, true)) {
+            $this->refreshVariableForecast($refresher, $invoice, $costCategory);
+        }
 
         return response()->json(status: 204);
+    }
+
+    private function checksAmount(Request $request, Invoice $invoice): bool
+    {
+        return ! $invoice->disable_amount_cap && $request->boolean(self::CHECK_AMOUNT, true);
     }
 
     private function refreshVariableForecast(ForecastRefresher $refresher, Invoice $invoice, CostCategory $costCategory, ?int $excludeCostId = null): void

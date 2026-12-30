@@ -63,6 +63,8 @@ class Tags(Base):
         self.session.forget(TAG_ENDPOINTS[record.kind])
         if record.data.get("lease_id"):
             self.session.forget(f"/leases/{record.data['lease_id']}")
+        if record.data.get("rental_unit_id"):
+            self.session.forget(f"/rental-units/{record.data['rental_unit_id']}")
         return UPDATED
 
     def tags(self, group: Record | None = None, name: str | None = None) -> list[dict]:

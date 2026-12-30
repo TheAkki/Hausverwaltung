@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\RentalUnit;
+use App\Models\SettlementClaim;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Api\Concerns\CreatesApiFixtures;
@@ -62,6 +63,21 @@ class RentalUnitControllerTest extends TestCase
 
         $this->getJson(route('api.rental-units.show', $lease->rentalUnit))
             ->assertOk()->assertJsonPath('leases.0.tenants.0.last_name', 'Mustermann');
+    }
+
+    // KI-generiert: Forderungen an einer leerstehenden Einheit sind beim Abruf dabei,
+    // damit ein Import sie wiederfindet.
+    public function test_a_rental_unit_shows_its_settlement_claims_with_tags(): void
+    {
+        $user = $this->apiUser();
+        $rentalUnit = $this->makeRentalUnit($user);
+        SettlementClaim::create([
+            'rental_unit_id' => $rentalUnit->id, 'date' => '2026-05-01', 'amount' => 12.5,
+            'billing_interval_id' => $rentalUnit->managementUnit->managementGroup->billingIntervals()->first()->id,
+        ]);
+
+        $this->getJson(route('api.rental-units.show', $rentalUnit))
+            ->assertOk()->assertJsonCount(1, 'settlement_claims')->assertJsonPath('settlement_claims.0.tags', []);
     }
 
     public function test_a_rental_unit_can_be_updated(): void
