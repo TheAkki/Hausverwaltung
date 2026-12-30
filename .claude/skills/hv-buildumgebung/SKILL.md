@@ -96,7 +96,14 @@ Schritte in CI-Reihenfolge: `composer`, `audit-php`, `pint`, `build`, `audit-npm
 - Ein Komplettlauf dauert etwa 5 Minuten (die PHP-Suite allein 3). Im Vordergrund
   mit Bash-`timeout` 600000 starten; reicht das nicht, mit `run_in_background` und
   auf die Meldung warten – nicht mit `sleep` pollen.
-- Je Schritt steht „grün“ oder „FEHLER“; bei einem Fehler zeigt das Skript das Ende
+- Je Schritt steht „grün“ oder „FEHLER“, bei Pint und den Tests mit Zahlen aus dem
+  Protokoll, z. B. `php-tests grün (2 skipped, 2870 passed (9100 assertions))`,
+  `js-tests grün (82 Tests, 82 bestanden)`, `python-tests grün (364 Tests)`,
+  `pint grün (823 Dateien)` – diese Zahlen in Berichte übernehmen. Sie liest
+  `scripts/step_summary.py`; ändert sich das Ausgabeformat eines Werkzeugs, fehlen
+  nur die Zahlen, das Ergebnis bleibt richtig. Tests: `cd
+  .claude/skills/hv-buildumgebung/scripts && python3 -m unittest test_step_summary &&
+  python3 -m flake8 --max-line-length=130 .` Bei einem Fehler zeigt das Skript das Ende
   des Protokolls (ohne Farbcodes). In der leeren Umgebung gibt `php artisan test`
   die normale Konsolenausgabe aus, nicht die JSON-Zeile wie in der Agenten-Sitzung:
   fehlgeschlagene Tests und die Zeile „Tests: … failed …“ stehen am Ende. Das volle

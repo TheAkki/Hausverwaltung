@@ -24,6 +24,9 @@
 set -euo pipefail
 
 PROJECT="$(git rev-parse --show-toplevel)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Liest die Zahlen (Tests, Dateien) aus dem Protokoll eines Schritts.
+STEP_SUMMARY="$SCRIPT_DIR/step_summary.py"
 WORKFLOW="$PROJECT/.github/workflows/tests.yml"
 TIMEOUT_SECONDS=1800
 WORK_PREFIX="hv-buildumgebung"
@@ -156,6 +159,18 @@ show_failure() {
     tail -n "$LOG_LINES" "$log" | sed -E 's/\x1b\[[0-9;]*m//g' | cut -c1-"$LINE_CHARS"
 }
 
+# "grün" bzw. "FEHLER", ergänzt um die Zahlen aus dem Protokoll, wenn es welche gibt.
+# Ein Fehler beim Auslesen ändert das Ergebnis des Schritts nicht.
+step_result() {
+    local status="$1" step="$2" log="$3" details
+    details="$(python3 -I "$STEP_SUMMARY" "$step" "$log" 2>/dev/null || true)"
+    if [ -n "$details" ]; then
+        echo "$status ($details)"
+    else
+        echo "$status"
+    fi
+}
+
 declare -A RESULTS=()
 failed=0
 for step in "${STEPS[@]}"; do
@@ -163,10 +178,10 @@ for step in "${STEPS[@]}"; do
     log="$WORK/.ci-$step.log"
     printf '%-14s ' "$step"
     if (cd "$WORK" && run_clean "${COMMANDS[$step]}") >"$log" 2>&1; then
-        RESULTS[$step]="grün"
-        echo "grün"
+        RESULTS[$step]="$(step_result grün "$step" "$log")"
+        echo "${RESULTS[$step]}"
     else
-        RESULTS[$step]="FEHLER"
+        RESULTS[$step]="$(step_result FEHLER "$step" "$log")"
         failed=1
         show_failure "$log"
         if ! $keep_going; then

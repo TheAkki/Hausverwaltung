@@ -21,6 +21,9 @@ set -euo pipefail
 PROJECT="$(git rev-parse --show-toplevel)"
 IMAGE_REPO="hv-release-check"
 VERSION_PREFIX="0.0.0-releasecheck.g"
+# Kennung für ein Image aus dem Arbeitsordner: Es ist nicht der Commit, auch wenn die
+# Commit-ID in der Version steht (Semver-Vorabkennung, von AppVersion akzeptiert).
+WORKING_TREE_MARK="arbeitsstand"
 TEST_ADMIN_EMAIL="admin@example.invalid"
 CONTAINER_PORT=8080
 BIND_ADDRESS="127.0.0.1"
@@ -60,10 +63,13 @@ commit="$(git -C "$PROJECT" rev-parse --verify --quiet "$rev^{commit}")" \
     || { echo "Unbekannter Commit: $rev" >&2; exit 2; }
 short="$(git -C "$PROJECT" rev-parse --short "$commit")"
 suffix="$short"
-$working_tree && suffix="${short}-arbeitsstand"
+version="$VERSION_PREFIX$short"
+if $working_tree; then
+    suffix="${short}-$WORKING_TREE_MARK"
+    version="$version.$WORKING_TREE_MARK"
+fi
 image="$IMAGE_REPO:$suffix"
 container="$IMAGE_REPO-$suffix-$$"
-version="$VERSION_PREFIX$short"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/$IMAGE_REPO.XXXXXX")"
 
 cleanup() {

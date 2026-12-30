@@ -64,6 +64,8 @@ Genau die Schritte aus `tests.yml` in einer leeren Umgebung (ca. 5 Minuten, Bash
 600000 oder Hintergrund). Hat der Nutzer noch nicht eingecheckte Änderungen, die ins
 Release sollen, zusätzlich `--arbeitsstand` bauen und das im Bericht sagen – das
 Release selbst ist immer der Commit. Fehler eingrenzen wie im Skill `hv-buildumgebung`.
+Die Testzahlen für den Bericht stehen hinter „grün“ in der Zusammenfassung (z. B.
+`php-tests grün (2870 passed (9100 assertions))`).
 
 ### 4. Docker-Image bauen und starten
 
@@ -76,7 +78,9 @@ Baut wie `docker-publish.yml` (`FAIL_ON_AUDIT=true`, `APP_VERSION`) aus den
 eingecheckten Dateien (`git archive`), startet den Container gehärtet wie
 `docker-compose.yml` (read-only, `cap-drop ALL`, tmpfs) mit SQLite und
 `admin@example.invalid` auf `127.0.0.1` mit zufälligem Port und prüft `/up`, `/login`
-und die Datei `VERSION`. Container, Volume und Image werden danach gelöscht
+und die Datei `VERSION` (`0.0.0-releasecheck.g<commit>`, mit `--arbeitsstand`
+zusätzlich `.arbeitsstand`, damit das Image nicht als der Commit durchgeht).
+Container, Volume und Image werden danach gelöscht
 (`--behalten` lässt das Image stehen). Gebaut wird nur für die eigene Plattform; die
 CI baut zusätzlich arm64. Dauer beim ersten Mal ca. 5–10 Minuten (PHP-Erweiterungen),
 danach aus dem Cache schneller.
@@ -129,7 +133,8 @@ nennen, nicht als grün.
   Härtung in `docker-compose.yml`), `docker-smoke.sh` nachziehen. Neue private Pfade
   in `.gitignore` auch in `PRIVATE_PATHS` von `release_check.py` aufnehmen.
 - Tests des Prüfskripts: `cd .claude/skills/hv-release/scripts && python3 -m unittest
-  test_release_check && python3 -m flake8 --max-line-length=130 .`
+  test_release_check && python3 -m flake8 --max-line-length=130 .`; die Zahlen in
+  `ci-build.sh` testet `test_step_summary` im Skill `hv-buildumgebung`.
 
 ## Bericht
 
